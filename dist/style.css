@@ -1048,8 +1048,8 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   .mark h1{font-size:32px}
   #arena,#lobby{border-radius:26px}
   #opponents{padding:12px 24px 13px;gap:14px}
-  .opponent{--portrait:min(62px,6.4dvh);max-width:128px;font-size:15px}
-  .crowded .opponent{--portrait:min(54px,5.8dvh);max-width:104px;font-size:13.5px}
+  .opponent{--portrait:clamp(56px,4.4vw,76px);max-width:128px;font-size:15px}
+  .crowded .opponent{--portrait:clamp(48px,3.65vw,62px);max-width:104px;font-size:13.5px}
   #middle{
     --cw:max(108px,min(168px,23cqw,calc((100cqh - 52px)*.64)));
     gap:clamp(56px,12cqw,148px);
@@ -2264,14 +2264,6 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 @media(prefers-reduced-motion:reduce){.stolen-ghost{animation:none}}
 
 @media (min-width:900px) and (min-height:600px){
-  #stage #risk,#risk .riskCopy small,#stock b,.opponent strong{font-size:16px}
-  .opponent b,.handCount{font-size:14px}
-  .handCount{min-width:20px;height:20px}
-  .opponent .seatBubble,.facePop{font-size:15px}
-  #current{font-size:19px}
-  #current span{font-size:15px}
-  #hintline,#hintline.warn-pill,#hintline .inspectLabel{font-size:15px}
-  #commands .cta:not(.ghost),#commands:has(#play:disabled) #draw{font-size:20px}
   .medals,.historyRow{font-size:16px}
   .historyRow i,.historyRow .histTag{font-size:15px}
   #awning #seats.room,#you #micMenu button,#onlineLounge #roomPanel button{font-size:15px}
@@ -2369,7 +2361,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 @media(prefers-reduced-motion:reduce){#catSpeech,#catSpeech.waiting{animation:none}}
 /* A shallow table only has one line between the seat row and the risk meter. */
 @media(orientation:landscape),(max-height:620px){
-  #catSpeech{max-width:min(100% - 12px,18em);font-size:12px}
+  #catSpeech{max-width:min(100% - 12px,18em)}
 }
 #arena:has(>#targetRail:not([hidden])) #catSpeech{visibility:hidden}
 
@@ -2397,4 +2389,66 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 .aiSwitch:disabled{opacity:.82;cursor:default}
 @media(prefers-reduced-motion:no-preference){
   .aiSwitch i::before{transition:transform .16s ease-out}
+}
+
+/* Keep the table type independent of the card rail and its exposed indices. */
+#venue{
+  --seat-type:clamp(11px,3.2vw,13.5px);
+  --bubble-type:clamp(11px,3.4vw,13.5px);
+  --risk-type:clamp(12px,3.2vw,14px);
+  --turn-type:clamp(13px,3.6vw,15px);
+  --primary-type:clamp(14px,3.8vw,16px);
+  --secondary-type:clamp(11px,3vw,13px);
+  --hint-type:clamp(11px,2.9vw,12.5px);
+}
+.opponent strong{font-size:var(--seat-type)}
+.opponent .seatBubble,#catSpeech,#catSpeech.waiting{font-size:var(--bubble-type)}
+#stage #risk{font-size:var(--risk-type)}
+#current{font-size:var(--turn-type)}
+#commands .cta:not(.ghost),#commands:has(#play:disabled) #draw{font-size:var(--primary-type)}
+#commands .cta.ghost{font-size:var(--secondary-type)}
+#hintline,#hintline.warn-pill,#hintline .inspectLabel{font-size:var(--hint-type)}
+@media(orientation:landscape) and (max-height:539px){
+  #venue{
+    --seat-type:clamp(11px,3dvh,12px);
+    --bubble-type:clamp(11px,3dvh,12px);
+    --risk-type:clamp(12px,3dvh,13px);
+    --turn-type:clamp(13px,3.5dvh,15px);
+  }
+}
+@media(min-width:900px) and (min-height:600px){
+  #venue{
+    --seat-type:clamp(14px,calc(10px + .43vw),18px);
+    --bubble-type:clamp(14px,1.1vw,18px);
+    --risk-type:clamp(15px,1.2vw,20px);
+    --turn-type:clamp(16px,calc(12px + .55vw),22px);
+    --primary-type:clamp(16px,calc(14px + .45vw),21px);
+    --secondary-type:clamp(13px,1vw,17px);
+    --hint-type:clamp(13px,calc(11px + .3vw),16px);
+    --self-size:clamp(38px,3vw,52px);
+    --statusH:calc(var(--self-size) + 8px);
+  }
+  .opponent b,.handCount,.opponent .bombMark{font-size:clamp(13px,calc(8px + .45vw),16px)}
+  .handCount,.opponent .bombMark{min-width:1.45em;height:1.45em}
+  .miniFan{width:1.85em;height:1.2em}
+  .miniFan i{width:.78em;height:1.1em}
+  #stock b,#risk .riskCopy small{font-size:var(--risk-type)}
+  #catSpeech{max-width:calc(10em + 22px);padding:5px 9px}
+  @media(max-height:940px){
+    #catSpeech{max-width:calc(16em + 22px);padding-block:3px}
+    #opponents{padding-bottom:calc(20px + var(--bubble-type))}
+  }
+  .facePop{font-size:var(--bubble-type)}
+  #current span{font-size:var(--hint-type)}
+  #commands .cta,#commands .cta.ghost{padding-inline:clamp(8px,.8vw,14px)}
+  #mytable:not(:has(.overflowing,.dense,#micBtn:not([hidden]))) .playerbar{
+    --side:calc(2 * var(--self-size) + 4px);
+    grid-template-columns:var(--side) 1fr var(--side);
+  }
+  #self img,#faceBtn{width:var(--self-size);height:var(--self-size)}
+  #faceBtn svg{width:92%;height:92%}
+  .lobbyQuick,.lobbyRules,#lobbyCaption,.onlineNote,.onlineField label,.fillToggle{font-size:clamp(13px,1vw,16px)}
+  #lobbySeats button,.roomSeatsRow button,.modeTabs button,.aiSwitch{font-size:clamp(14px,1.05vw,17px)}
+  .aiSwitch small{font-size:clamp(11px,.85vw,14px)}
+  #lobbyStart{font-size:clamp(20px,1.55vw,25px)}
 }
