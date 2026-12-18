@@ -129,6 +129,21 @@ let aiMode=true,available=false,personas=[],budget=MiaoAI.roundBudget;
 let requestAI,speechTimer,speaker=0,onlineSpeech,aiRound;
 try{aiMode=localStorage.getItem('miao.aiMode')!=='rules'}catch{}
 const aiEnabled=()=>aiMode&&available;
+function paintAISwitches(){
+  for(const id of ['soloAI','roomAI']){
+    const el=$(id),hint=$(id+'Hint');
+    const noBots=id==='roomAI'&&onlineRoom?.fillBots===false;
+    el.disabled=!available||noBots;
+    el.setAttribute('aria-checked',String(aiEnabled()&&!noBots));
+    hint.hidden=available&&!noBots;
+    hint.textContent=noBots?'未启用补位':'普通电脑';
+  }
+}
+function toggleAI(){
+  aiMode=!aiMode;
+  try{localStorage.setItem('miao.aiMode',aiMode?'ai':'rules')}catch{}
+  paintAISwitches();
+}
 function aiButton(){
   const enabled=aiEnabled();
   return button('toggleAI',icon('paw')+'AI 对话：'+(enabled?'开':'关'),'',
@@ -146,6 +161,7 @@ async function checkBrain(){
     const res=await fetch('/api/ai-status',{signal:ctrl.signal});
     if(!res.ok||(await res.json()).available!==true||ctrl.signal.aborted)return;
     available=true;
+    paintAISwitches();
     if(modal==='menu')showMenu(true);
     if(!aiMode||presentation!=='play')return;
     if(onlineMode)syncRoomAI();
@@ -241,6 +257,7 @@ function renderOnlineLounge(room){
   const hostBox=$('roomHostOpts');
   if(hostBox){
     hostBox.hidden=!room.isHost;
+    paintAISwitches();
     if(room.isHost){
       const row=$('roomSeatsRow');
       if(row)row.innerHTML=Array.from({length:7},(_,i)=>{
@@ -438,7 +455,7 @@ function lobby(n,refocus=false){
     const seatsNames=['你','团子','乌龙','麻薯','泡芙','阿橘','墨墨','青豆'];
     roster.innerHTML=Array.from({length:n},(_,i)=>'<span class="rosterChip'+(i===0?' selfChip':'')+'">'+avatar(i)+'<em>'+seatsNames[i]+'</em></span>').join('');
   }
-  $('lobbyCaption').textContent='每席 '+STARTING+' 张 · 炸弹 '+(n-1)+' 张 · 上滑甩牌或点牌即出';
+  $('lobbyCaption').textContent='每席 '+STARTING+' 张 · 炸弹 '+(n-1)+' 张\n上滑甩牌或点牌即出';
   $('lobbyStart').textContent='开始 '+n+' 人局';
   $('lobbyStart').disabled=false;
   if(refocus&&byKeys)putFocus($('lobbySeats').querySelector('[data-num="'+n+'"]'));
@@ -1972,6 +1989,7 @@ function act(el){
         pulseClass(el,'glowing',650);
       }
     }
+    else if(a==='toggleAI'&&available&&(el===$('soloAI')||onlineRoom?.isHost&&onlineRoom.fillBots))toggleAI();
     else if(a==='lobbySeat'&&+d.num>=2&&+d.num<=8)lobby(+d.num,true);
     else if(a==='begin'||a==='modeSolo'){
       leaveOnlineRoom();setLobbyMode('solo');
@@ -1983,7 +2001,7 @@ function act(el){
     else if(a==='copyInvite')copyInviteLink();
     else if(a==='leaveRoom')leaveOnlineRoom();
     else if(a==='roomSeats'&&+d.num>=2&&+d.num<=8)onlineApi?.send({type:'configure',maxSeats:+d.num});
-    else if(a==='startRoom'){unlock();onlineApi?.send(aiEnabled()?{type:'start',aiModel}:{type:'start'})}
+    else if(a==='startRoom'){unlock();onlineApi?.send(onlineRoom?.fillBots&&aiEnabled()?{type:'start',aiModel}:{type:'start'})}
     return;
   }
   if(intro){if(a==='skipOpening')intro.lane?.finish('skip');return}
@@ -2003,8 +2021,7 @@ function act(el){
     case 'menu':showMenu();break;
     case 'toggleAI':
       if(modal!=='menu'||!available||(onlineMode&&!onlineRoom?.isHost))break;
-      aiMode=!aiMode;
-      try{localStorage.setItem('miao.aiMode',aiMode?'ai':'rules')}catch{}
+      toggleAI();
       cancelAI();syncRoomAI();showMenu(true);break;
     case 'dismissTip':dismissTurnHint();if(byKeys)putFocus($('seats'));break;
     case 'pass':case 'nope':submit('react',{stop:a==='nope'});break;
@@ -2347,6 +2364,7 @@ window.addEventListener('pageshow',resume);
 const saved=storage.read('seats',4);
 const params=typeof URLSearchParams!=='undefined'?new URLSearchParams(globalThis.location?.search||''):null;
 const roomParam=(params?.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+paintAISwitches();
 checkBrain();
 const restored=roomParam||params?.has('home')?null:readSession();
 if(restored)start(restored.s.n,restored);

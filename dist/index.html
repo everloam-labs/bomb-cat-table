@@ -88,7 +88,12 @@
           <div id="soloPanel">
             <div id="lobbySeats" role="group" aria-label="总人数"><button type="button" disabled aria-pressed="false">2 人</button><button type="button" disabled aria-pressed="false">3 人</button><button type="button" disabled aria-pressed="true">4 人</button><button type="button" disabled aria-pressed="false">5 人</button><button type="button" disabled aria-pressed="false">6 人</button><button type="button" disabled aria-pressed="false">7 人</button><button type="button" disabled aria-pressed="false">8 人</button></div>
             <div id="lobbyRoster" aria-hidden="true"></div>
-            <p id="lobbyCaption">你 + 3 位电脑 · 每席 4 张</p>
+            <div class="soloSettings">
+              <p id="lobbyCaption">你 + 3 位电脑 · 每席 4 张</p>
+              <button type="button" id="soloAI" class="aiSwitch" role="switch" aria-checked="false" data-act="toggleAI" disabled>
+                <span>AI 大脑<small id="soloAIHint">普通电脑</small></span><i aria-hidden="true"></i>
+              </button>
+            </div>
             <button type="button" class="cta" data-act="begin" id="lobbyStart" disabled>准备中…</button>
           </div>
           <div id="onlinePanel" hidden>
@@ -116,7 +121,12 @@
               </div>
               <div id="roomHostOpts" hidden>
                 <div class="roomSeatsRow" id="roomSeatsRow"></div>
-                <label class="fillToggle"><input type="checkbox" id="fillBotsChk" checked> 空位由电脑自动补齐</label>
+                <div class="roomSettings">
+                  <label class="fillToggle"><input type="checkbox" id="fillBotsChk" checked> 空位由电脑自动补齐</label>
+                  <button type="button" id="roomAI" class="aiSwitch" role="switch" aria-checked="false" data-act="toggleAI" disabled>
+                    <span>AI 大脑<small id="roomAIHint">普通电脑</small></span><i aria-hidden="true"></i>
+                  </button>
+                </div>
               </div>
               <div class="loungeActions">
                 <button type="button" class="cta ghost small" data-act="leaveRoom">离开房间</button>

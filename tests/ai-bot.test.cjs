@@ -324,8 +324,32 @@ test('no model, persona or native picker in the lobby, room or menu markup',()=>
   for(const file of ['index.html','table.js']){
     const source=fs.readFileSync(require.resolve('../dist/'+file),'utf8');
     assert.doesNotMatch(source,/<select\b|gpt-4|gpt-5\.4|soloBrain|roomBrain|电脑大脑/i);
+    if(file==='index.html')for(const id of ['soloAI','roomAI']){
+      const tag=source.match(new RegExp('<button[^>]*id="'+id+'"[^>]*>[\\s\\S]*?</button>'))[0];
+      assert.match(tag,/class="aiSwitch" role="switch" aria-checked="false" data-act="toggleAI"/);
+      assert.match(tag,/AI 大脑/);
+    }
     for(const role of AI.personas)assert.ok(!source.includes(role.split('，')[0]));
   }
+});
+test('solo switch controls the menu and a menu change updates both lobby switches',async t=>{
+  const h=desk({snapshot:null,reduced:true,fetch:async()=>response({available:true})});
+  t.after(h.stop);await settle();
+  const node=id=>h.dom.nodes.get(id);
+  function check(on){
+    for(const id of ['soloAI','roomAI']){
+      assert.equal(node(id).getAttribute('aria-checked'),String(on));
+      assert.equal(node(id).disabled,false);
+      assert.ok(node(id+'Hint').hidden);
+    }
+  }
+  check(true);h.click(node('soloAI'));check(false);
+  assert.equal(h.dom.localStorage.getItem('miao.aiMode'),'rules');
+  h.click(node('lobbyStart'));h.clock.tick(3000);h.click(node('menu'));
+  const toggle=h.by('paper','toggleAI');
+  assert.equal(toggle.getAttribute('aria-pressed'),'false');
+  h.click(toggle);check(true);
+  assert.equal(h.dom.localStorage.getItem('miao.aiMode'),'ai');
 });
 test('missing key, offline, HTTP and timeout failures silently run rules with no speech',async t=>{
   for(const status of [
@@ -335,6 +359,12 @@ test('missing key, offline, HTTP and timeout failures silently run rules with no
     const urls=[];
     const h=desk({snapshot:create(2,2).snapshot(),fetch:url=>{urls.push(url);return status()}});
     t.after(h.stop);h.clock.tick(3000);await settle();
+    for(const id of ['soloAI','roomAI']){
+      const control=h.dom.nodes.get(id),hint=h.dom.nodes.get(id+'Hint');
+      assert.ok(control.disabled);assert.equal(control.getAttribute('aria-checked'),'false');
+      assert.ok(!hint.hidden);assert.equal(hint.textContent,'普通电脑');
+      h.dom.emit('doc/click',{target:control,detail:0});
+    }
     h.click(h.dom.nodes.get('menu'));assert.ok(h.by('paper','toggleAI').disabled);
     assert.doesNotMatch(h.dom.nodes.get('paper').innerHTML,/OpenAI|暂不可用|<select|gpt-/);
     h.click(h.by('paper','close'));h.click(h.by('commands','draw'));

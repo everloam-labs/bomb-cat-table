@@ -388,13 +388,25 @@ test('private stolen ghost survives rerenders, expires, resets and leaves real c
 test('available AI starts automatically for room bots and only the host can toggle it',async t=>{
   const h=client(t,undefined,{available:true});await new Promise(resolve=>setImmediate(resolve));
   const sock=h.join('BBBB');
-  sock.emit({type:'room',phase:'lobby',code:'BBBB',isHost:true,roster:[],maxSeats:4,fillBots:true});
+  const lounge=fillBots=>sock.emit({type:'room',phase:'lobby',code:'BBBB',isHost:true,roster:[],maxSeats:4,fillBots});
+  lounge(true);
+  const checked=id=>h.node(id).getAttribute('aria-checked');
+  assert.equal(checked('roomAI'),'true');
+  lounge(false);
+  assert.ok(h.node('roomAI').disabled);assert.equal(checked('roomAI'),'false');
+  assert.equal(checked('soloAI'),'true');
+  lounge(true);assert.equal(checked('roomAI'),'true');
+  h.clickId('roomAI');assert.equal(checked('soloAI'),'false');
+  assert.equal(h.dom.localStorage.getItem('miao.aiMode'),'rules');
+  h.clickId('startRoomBtn');assert.deepEqual(sock.sent.at(-1),{type:'start'});
+  h.clickId('roomAI');assert.equal(checked('soloAI'),'true');
   h.clickId('startRoomBtn');
   assert.deepEqual(sock.sent.at(-1),{type:'start',aiModel:'gpt-4o-mini'});
   sock.emit(room(state()));h.clickId('menu');
   const toggle=()=>h.by('paper','toggleAI');
   assert.equal(toggle().getAttribute('aria-pressed'),'true');
   h.click(toggle());assert.deepEqual(sock.sent.at(-1),{type:'brain',model:null});
+  assert.equal(checked('roomAI'),'false');
   assert.equal(h.dom.localStorage.getItem('miao.aiMode'),'rules');
   h.click(toggle());assert.deepEqual(sock.sent.at(-1),{type:'brain',model:'gpt-4o-mini'});
   assert.equal(h.dom.localStorage.getItem('miao.aiMode'),'ai');
