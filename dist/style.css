@@ -250,7 +250,7 @@ dialog::backdrop{background:#090e20b8;backdrop-filter:blur(4px)}dialog[open]{ani
   #awning{grid-column:1/-1;padding-bottom:2px;min-height:calc(46px + var(--north))}
   .mark h1{font-size:23px}
   #arena{margin-bottom:var(--safe);margin-right:4px}
-  #mytable{min-height:0;align-content:center;grid-template-areas:"status" "assist" "actions" "hand";
+  #mytable{min-height:0;align-content:end;grid-template-areas:"status" "assist" "actions" "hand";
     grid-template-rows:var(--statusH) var(--hintH) calc(var(--action) + 8px) var(--handH)}
   #mytable:before{content:"";position:absolute;z-index:-1;inset:0 var(--edge) var(--safe) 2px;
     background:linear-gradient(170deg,#294751,#243e46 60%,#23363d 100%);
@@ -1998,7 +1998,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   #mytable{--hintH:36px}
 }
 @media(orientation:landscape) and (max-height:539px){
-  #mytable{grid-template-rows:var(--statusH) 44px calc(var(--action) + 6px) var(--handH)}
+  #mytable{--hintH:44px;grid-template-rows:var(--statusH) var(--hintH) calc(var(--action) + 6px) var(--handH)}
 }
 #hintline.warn-pill,#hintline:has([data-act=memory]){opacity:1}
 #hintline.warn-pill,#hintline [data-act=memory]{
@@ -2115,14 +2115,19 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 #commands #play:enabled{grid-column:2;grid-row:1}
 #commands [data-act=clear],#commands [data-act=fiveMode]{grid-column:1;grid-row:1}
 #hintline{opacity:1;text-shadow:0 1px 3px #160e0a}
-#mytable:has(#hintline:empty){--hintH:0px}
-#mytable:has([data-act=wait]){--hintH:0px;--action:0px}
-#hand .card:is(.twin-head,.twin-card):has(+.twin-card) .strip{
-  width:58%;font-size:11cqw;letter-spacing:0;
+/* The visually hidden wait hint leaves grid flow. Keep the hand in its own row. */
+#scrollHand{grid-row:4}
+#mytable:has(#hintline:empty),#mytable:has([data-act=wait]){--hintH:0px}
+#hand.compact .card{transform-origin:center}
+#hand .card.tucked:not(.chosen) .strip{
+  width:calc(var(--exposed) - 3px);font-size:clamp(10px,11cqw,13px);letter-spacing:0;
 }
-#hand .card:has(+.twin-card) .strip .icon{display:none}
+#hand .card.tucked:not(.chosen) .strip .icon{display:none}
+#hand .card.tucked:is([data-length="5"],[data-length="6"],[data-length="7"]):not(.chosen) .strip span{
+  white-space:normal;text-wrap:balance;line-height:1;
+}
 @media (hover:hover) and (pointer:fine){
-  #hand .card:has(+.twin-card):hover:not(.chosen):not(:has(+.chosen)) .strip{width:96%;font-size:16cqw}
+  #hand .card.tucked:hover:not(.chosen):not(:has(+.chosen)) .strip{width:96%;font-size:16cqw}
 }
 #mytable:not(:has(.overflowing)) .playerbar{grid-template-columns:66px 1fr 66px}
 #current{grid-column:2}

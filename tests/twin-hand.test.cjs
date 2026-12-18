@@ -26,3 +26,26 @@ test('paired faces save space but keep separate targets and selections',()=>{
     assert.equal(h.by('commands','play').disabled,false);
   }finally{h.stop()}
 });
+
+test('eight phone cards fan out before scrolling and later turns omit beginner copy',()=>{
+  const g=create(2,3);
+  for(let i=0;i<4;i++){assert.ok(g.draw());assert.ok(g.advanceBots())}
+  const h=desk({snapshot:g.snapshot(),reduced:true});
+  try{
+    const rail=h.dom.nodes.get('scrollHand'),cards=h.dom.nodes.get('hand').children;
+    assert.equal(cards.length,8);
+    for(const card of cards)card.offsetWidth=89;
+    rail.clientWidth=393;
+    h.dom.emit('win/resize');
+    assert.equal(rail.classList.contains('overflowing'),false);
+    assert.ok(parseFloat(cards[0].style['--tilt'])<0&&parseFloat(cards[7].style['--tilt'])>0);
+    assert.ok(cards[0].offsetLeft>=8&&cards[7].offsetLeft+89<=385);
+    for(let i=1;i<8;i++)assert.ok(cards[i].offsetLeft-cards[i-1].offsetLeft>=38);
+    rail.clientWidth=320;
+    h.dom.emit('win/resize');
+    assert.equal(rail.classList.contains('overflowing'),true);
+    assert.equal(h.dom.nodes.get('hintline').innerHTML,'');
+    h.click(cards[0]);
+    assert.match(h.dom.nodes.get('hintline').innerHTML,/牌面说明/);
+  }finally{h.stop()}
+});

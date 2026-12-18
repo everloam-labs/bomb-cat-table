@@ -804,13 +804,25 @@ function resizeHand(){
     }
     i=end;
   }
-  const total=offsets[n-1]+cardWidth,pad=Math.max(8,(width-total)/2);
-  const extent=Math.max(width,total+16),overflow=extent>width;
+  // Compress only the space above the touch floor, preserving tighter pairs.
+  const margin=Math.max(8,Math.ceil(cardWidth*.075));
+  const available=width-cardWidth-2*margin,span=offsets[n-1],floor=Math.max(38,Math.round(cardWidth*.41));
+  const compact=span>available&&n<=(width>=900?10:8)&&available>=floor*(n-1);
+  if(compact){
+    const ratio=(available-floor*(n-1))/(span-floor*(n-1));
+    for(let i=1;i<n;i++)offsets[i]=Math.round(i*floor+(offsets[i]-i*floor)*ratio);
+  }
+  const total=offsets[n-1]+cardWidth,pad=Math.max(margin,(width-total)/2);
+  const extent=Math.max(width,total+2*margin),overflow=extent>width;
+  hand.classList.toggle('compact',compact);
   hand.classList.remove('indexed');
   hand.style.width=extent+'px';
   $('scrollHand').classList.toggle('overflowing',overflow);
   const mid=(n-1)/2,wide=wideView();
   cards.forEach((el,i)=>{
+    const step=i<n-1?offsets[i+1]-offsets[i]:cardWidth;
+    el.classList.toggle('tucked',step<cardWidth*.78);
+    el.style.setProperty('--exposed',step+'px');
     el.style.setProperty('--x',pad+offsets[i]+'px');
     const off=overflow||!mid?0:(i-mid)/mid;
     el.style.setProperty('--tilt',(off*(wide?3:5)).toFixed(2)+'deg');
@@ -826,7 +838,8 @@ function applyHandPush(){
   cards.forEach((el,i)=>{
     if(overflow||active<0||i===active){el.style.setProperty('--push','0px');return}
     const d=i-active,sign=d>0?1:-1;
-    const px=Math.abs(d)===1?12:Math.abs(d)===2?5:0;
+    const edge=hand.classList.contains('compact')&&(i===0||i===cards.length-1);
+    const px=edge?0:Math.abs(d)===1?12:Math.abs(d)===2?5:0;
     el.style.setProperty('--push',(sign*px)+'px');
   });
 }
@@ -860,8 +873,8 @@ const suggestText=cs=>{
   if(combos[k])return '<b>'+name(k)+'</b> · '+combos[k].hint;
   if(!cs.length){
     if(!s.p[0].h.length)return '摸一张牌，结束这个回合';
-    if($('scrollHand').classList.contains('overflowing'))return '<span class="firstMove"><span>上滑甩牌或点牌再出 · 摸牌结束回合</span><span>左右滑看牌 · 或点「展开」</span></span>';
     if(s.turn>1)return '';
+    if($('scrollHand').classList.contains('overflowing'))return '<span class="firstMove"><span>上滑甩牌或点牌再出 · 摸牌结束回合</span><span>左右滑看牌 · 或点「展开」</span></span>';
     return '上滑甩牌直接出 · 点牌也能选 · 不出就摸牌';
   }
   const type=cs[0].type,c=C[type];
