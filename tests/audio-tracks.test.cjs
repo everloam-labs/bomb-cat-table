@@ -88,7 +88,7 @@ test('rapid priority cues invalidate older starts and failures on a single media
   v.silence();assert.ok(element.paused);
 });
 
-test('all 14 bundled lines are reachable without repeating the previous boom or defuse take',t=>{
+test('all 14 bundled lines are reachable with separate defuse and insert lines',t=>{
   t.mock.method(Math,'random',()=>0);
   let audio,time=0;
   const v=voice.create({Audio:class{
@@ -104,12 +104,53 @@ test('all 14 bundled lines are reachable without repeating the previous boom or 
   }
   for(const kind of ['attack','peek','alter','skip','steal','win'])play(kind);
   for(let count=1;count<=3;count++)assert.equal(play('nope',count),'sfx/v-nope-'+count+'.mp3');
-  for(const kind of ['boom','defuse']){
-    let previous;
-    for(let i=0;i<4;i++){
-      const next=play(kind);assert.notEqual(next,previous);previous=next;
-    }
+  assert.equal(play('defuse'),'sfx/v-defuse-1.mp3');
+  assert.equal(play('insert'),'sfx/v-defuse-2.mp3');
+  let previous;
+  for(let i=0;i<4;i++){
+    const next=play('boom');assert.notEqual(next,previous);previous=next;
   }
   const names=require('node:fs').readdirSync(require('node:path').join(__dirname,'../dist/sfx'));
   assert.deepEqual([...files].sort(),names.filter(n=>n.startsWith('v-')).map(n=>'sfx/'+n).sort());
+});
+
+test('attack finishes over skip and other actions, only critical cues can cut in',async()=>{
+  let audio;
+  const starts=[];
+  const v=voice.create({Audio:class{
+    constructor(){audio=this}
+    pause(){this.paused=true}
+    play(){assert.notEqual(this.paused,false);this.paused=false;starts.push(this.src)}
+  }});
+  v.unlock();starts.length=0;
+  assert.ok(v.play('attack'));audio.currentTime=.7;
+  for(const kind of ['skip','steal','peek','alter','insert'])assert.equal(v.play(kind),false);
+  assert.equal(audio.currentTime,.7);assert.equal(audio.paused,false);
+  assert.deepEqual(starts,['sfx/v-attack.mp3']);
+  assert.ok(v.play('boom'));assert.ok(audio.paused);
+  await Promise.resolve();assert.match(audio.src,/v-boom-[123]/);
+  assert.equal(v.play('alter'),false);
+  v.stop();assert.ok(v.play('steal'));
+  for(let i=1;i<=3;i++)assert.ok(v.play('nope',1,i));
+  await Promise.resolve();
+  assert.deepEqual(starts.slice(2),['sfx/v-steal.mp3','sfx/v-nope-3.mp3']);
+});
+
+test('a quick insert follows defuse once and never survives a round change',()=>{
+  let audio;
+  const v=voice.create({Audio:class{
+    constructor(){audio=this}
+    pause(){this.paused=true}
+    play(){this.paused=false}
+  }});
+  v.unlock();
+  for(const cancel of [true,false]){
+    assert.ok(v.play('defuse'));assert.ok(v.play('insert'));
+    assert.equal(audio.src,'sfx/v-defuse-1.mp3');
+    const end=audio.onended;
+    if(cancel)v.silence();
+    audio.paused=true;end();end();
+    assert.equal(audio.paused,cancel);
+    assert.equal(audio.src,cancel?'sfx/v-defuse-1.mp3':'sfx/v-defuse-2.mp3');
+  }
 });

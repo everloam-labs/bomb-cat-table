@@ -307,10 +307,11 @@ test('voice cues follow resolved events and the previous pending action, never a
   sock.emit(room(s));
   for(const [key,mode,file] of [
     ['attack','attack','attack'],['target','attack','attack'],['skip','note','skip'],['reverse','note','skip'],
-    ['future','peek','peek'],['alter','arrange','alter'],['pair','steal','steal'],['favor','gift','steal'],
+    ['future','peek','peek'],['alter','arrange',null],['alter','arranged','alter'],
+    [null,'defuse','defuse-1'],[null,'insert','defuse-2'],['pair','steal','steal'],['favor','gift','steal'],
     ['skip','cancel',null]
   ]){
-    s.phase='reaction';s.pending={key,source:1,target:2,chain:[]};sock.emit(room(s));
+    if(key){s.phase='reaction';s.pending={key,source:1,target:2,chain:[]};sock.emit(room(s))}
     h.clock.tick(321);s.phase='turn';s.pending=null;s.serial++;
     s.event={mode,who:1,text:'结算',faces:[],num:s.serial};sock.emit(room(s));
     if(file){

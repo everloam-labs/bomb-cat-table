@@ -49,3 +49,31 @@ test('eight phone cards fan out before scrolling and later turns omit beginner c
     assert.match(h.dom.nodes.get('hintline').innerHTML,/牌面说明/);
   }finally{h.stop()}
 });
+
+test('375px four-player fan exposes both shuffles through cancel and explicit commit',()=>{
+  const h=desk({snapshot:JSON.stringify({v:2,n:4,seed:48,moves:[]}),reduced:true});
+  try{
+    const rail=h.dom.nodes.get('scrollHand'),cards=h.dom.nodes.get('hand').children;
+    rail.clientWidth=375;
+    for(const card of cards)card.offsetWidth=80;
+    h.dom.emit('win/resize');
+    assert.equal(cards.length,8);assert.ok(rail.classList.contains('dense'));
+    const [first,second]=cards.filter(el=>el.dataset.type==='shuffle');
+    assert.ok(second.classList.contains('twin-card'));
+    const left=el=>el.offsetLeft+parseFloat(el.style['--push']);
+    for(const cancel of [true,false]){
+      h.click(first,'touch');
+      assert.ok(left(first)<first.offsetLeft&&left(second)>second.offsetLeft);
+      assert.ok(left(cards[cards.indexOf(second)+1])-left(second)>=44);
+      assert.ok(left(cards[0])>=8&&left(cards.at(-1))+80<=367);
+      h.click(second,'touch');assert.equal(h.read().selected.length,2);
+      if(cancel){
+        h.click(h.by('commands','clear'));assert.equal(h.read().selected.length,0);
+      }
+    }
+    h.click(h.by('commands','play'));h.click(h.dom.nodes.get('targetTrack').firstElementChild);
+    assert.equal(h.read().hand.length,8);
+    h.click(h.by('commands','commit'));assert.equal(h.read().hand.length,6);
+    assert.equal(rail.classList.contains('dense'),false);
+  }finally{h.stop()}
+});

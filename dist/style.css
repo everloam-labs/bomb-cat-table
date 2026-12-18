@@ -2036,11 +2036,11 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 
 /* Quiet by default. The rail is the source of truth for overflow. */
 #spread{display:none}
-#mytable:has(#scrollHand.overflowing) #spread:enabled{
+#mytable:has(#scrollHand:is(.overflowing,.dense)) #spread:enabled{
   display:inline-flex;align-items:center;white-space:nowrap;height:36px;
   padding-inline:9px;animation:partyIn .18s ease-out
 }
-#mytable:not(:has(.overflowing)) .playerbar{grid-template-columns:auto 1fr}
+#mytable:not(:has(.overflowing,.dense)) .playerbar{grid-template-columns:auto 1fr}
 #you,.self{position:relative}
 #you{display:flex;align-items:center;gap:2px}
 #faceBtn{display:grid;place-items:center;width:36px;height:36px;padding:0;background:none;border:0;box-shadow:none}
@@ -2099,7 +2099,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   #you .facePop{left:auto;right:100%;bottom:auto}
 }
 @media(prefers-reduced-motion:reduce){
-  #arena.heartbeat,.facePop,.outStrip,.nopeSeal,#faces:not([hidden]),#mytable:has(#scrollHand.overflowing) #spread:enabled{animation:none}
+  #arena.heartbeat,.facePop,.outStrip,.nopeSeal,#faces:not([hidden]),#mytable:has(#scrollHand:is(.overflowing,.dense)) #spread:enabled{animation:none}
   #arena.heartbeat{box-shadow:inset 0 0 24px #f4423044}
 }
 
@@ -2107,7 +2107,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   .playerbar{gap:4px}
   #current{flex-wrap:wrap;white-space:normal;overflow-wrap:anywhere;font-size:13px}
   #current span{padding:1px 4px}
-  #mytable:has(.overflowing) .self small{display:none}
+  #mytable:has(.overflowing,.dense) .self small{display:none}
 }
 
 /* One continuous painted table, including the landscape hand rail. */
@@ -2147,17 +2147,26 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 #scrollHand{grid-row:4}
 #mytable:has(#hintline:empty),#mytable:has([data-act=wait]){--hintH:0px}
 #hand.compact .card{transform-origin:center}
-#hand .card.tucked:not(.chosen) .strip{
-  width:calc(var(--exposed) - 3px);font-size:clamp(10px,11cqw,13px);letter-spacing:0;
+/* Paint the next card above the raised face so its whole left edge stays tappable. */
+#hand .card.chosen{
+  z-index:auto;
+  transform:translateX(var(--push)) translateY(calc(var(--drop) - 17px)) scale(1.025);
 }
-#hand .card.tucked:not(.chosen) .strip .icon{display:none}
-#hand .card.tucked:is([data-length="5"],[data-length="6"],[data-length="7"]):not(.chosen) .strip span{
-  white-space:normal;text-wrap:balance;line-height:1;
+#hand:has(.chosen) .card:not(.chosen):not(.drag-origin):hover{
+  transform:translateX(var(--push)) translateY(var(--drop)) rotate(var(--tilt));
+  z-index:auto;
+}
+#hand .card.tucked .strip{
+  width:calc(var(--exposed) - 1px);padding:0;font-size:clamp(10px,11cqw,13px);letter-spacing:0;
+}
+#hand .card.tucked .strip .icon{display:none}
+#hand .card.tucked:is([data-length="4"],[data-length="5"],[data-length="6"],[data-length="7"]) .strip span{
+  white-space:normal;text-wrap:balance;line-height:1;word-break:break-all;
 }
 @media (hover:hover) and (pointer:fine){
-  #hand .card.tucked:hover:not(.chosen):not(:has(+.chosen)) .strip{width:96%;font-size:16cqw}
+  #hand:not(:has(.chosen)) .card.tucked:hover .strip{width:96%;font-size:16cqw}
 }
-#mytable:not(:has(.overflowing)) .playerbar{grid-template-columns:66px 1fr 66px}
+#mytable:not(:has(.overflowing,.dense)) .playerbar{grid-template-columns:66px 1fr 66px}
 #current{grid-column:2}
 #current.waiting.timed:after{display:none}
 @media (min-width:900px) and (min-height:600px){

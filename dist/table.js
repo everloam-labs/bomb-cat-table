@@ -430,7 +430,7 @@ function sendFace(id){
 function highlight(e,source,loss){
   if(paused||document.hidden||modal==='menu')return;
   const chain=s.pending?.chain?.length||1;
-  const kind=({out:'boom',nope:'nope',attack:'attack',target:'attack',arrange:'alter',alter:'alter',peek:'peek',skip:'skip',reverse:'skip',defuse:'defuse',gift:'steal',steal:'steal'})[e.mode]||
+  const kind=({out:'boom',nope:'nope',attack:'attack',target:'attack',arranged:'alter',insert:'insert',peek:'peek',skip:'skip',reverse:'skip',defuse:'defuse',gift:'steal',steal:'steal'})[e.mode]||
     (e.mode==='note'&&['skip','reverse'].includes(source?.key)?'skip':null);
   if(kind)voice?.play(kind,voiceSpeed(),chain);
   if(e.mode==='out'){
@@ -824,6 +824,7 @@ function board(){
   $('spread').disabled=!!intro||!s.p[0].h.length;
   status();
 }
+let handSteps=[];
 function resizeHand(){
   const n=hand.children.length;if(!n||!hand.firstElementChild.classList.contains('card'))return;
   const width=$('scrollHand').clientWidth;
@@ -856,6 +857,8 @@ function resizeHand(){
   }
   const total=offsets[n-1]+cardWidth,pad=Math.max(margin,(width-total)/2);
   const extent=Math.max(width,total+2*margin),overflow=extent>width;
+  handSteps=offsets.slice(1).map((x,i)=>x-offsets[i]);
+  $('scrollHand').classList.toggle('dense',n>=7&&width<=480);
   hand.classList.toggle('compact',compact);
   hand.classList.remove('indexed');
   hand.style.width=extent+'px';
@@ -876,13 +879,23 @@ function resizeHand(){
 function applyHandPush(){
   const cards=[...hand.children].filter(el=>el.classList?.contains('card'));
   const overflow=$('scrollHand').classList.contains('overflowing');
-  const active=hoverHandIdx>=0?hoverHandIdx:(selected.length===1?cards.findIndex(el=>Number(el.dataset.id)===selected[0]):-1);
+  const active=selected.length===1?cards.findIndex(el=>Number(el.dataset.id)===selected[0]):-1;
+  // Keep both ends anchored. Give the raised face and its neighbour room,
+  // taking only spare width from the other gaps, even on scrollable rails.
+  const extra=handSteps.map((step,i)=>active>=0&&(i===active||i===active+1)?Math.max(0,(i===active?60:50)-step):0);
+  const spare=handSteps.map((step,i)=>extra[i]?0:Math.max(0,step-32));
+  const available=spare.reduce((sum,x)=>sum+x,0),needed=extra.reduce((sum,x)=>sum+x,0);
+  const shift=Math.min(available,needed);
+  let push=0;
   cards.forEach((el,i)=>{
-    if(overflow||active<0||i===active){el.style.setProperty('--push','0px');return}
-    const d=i-active,sign=d>0?1:-1;
+    const start=Math.round(push);
+    if(shift&&i<handSteps.length)push+=shift*(extra[i]/needed-spare[i]/available);
     const edge=hand.classList.contains('compact')&&(i===0||i===cards.length-1);
-    const px=edge?0:Math.abs(d)===1?12:Math.abs(d)===2?5:0;
-    el.style.setProperty('--push',(sign*px)+'px');
+    const d=i-hoverHandIdx;
+    const hover=!selected.length&&!overflow&&!edge&&hoverHandIdx>=0;
+    const dx=hover?Math.sign(d)*(Math.abs(d)===1?12:Math.abs(d)===2?5:0):start;
+    el.style.setProperty('--push',dx+'px');
+    if(i<handSteps.length)el.style.setProperty('--exposed',(handSteps[i]+Math.round(push)-start)+'px');
   });
 }
 function renderHand(freshId){
@@ -891,7 +904,7 @@ function renderHand(freshId){
     resizeHand();return;
   }
   const p=s.p[0],h=sorted(),container=$('scrollHand'),scroll=container.scrollLeft;
-  if(!h.length){container.classList.remove('overflowing','edge-left','edge-right');hand.style.width='100%';hand.innerHTML='<div class="emptyhand">'+img(p.alive?17:19)+(p.alive?'手里没牌了，轮到时直接摸牌。':'已出局，可观战至最后一位胜出。')+'</div>';return}
+  if(!h.length){container.classList.remove('overflowing','dense','edge-left','edge-right');hand.style.width='100%';hand.innerHTML='<div class="emptyhand">'+img(p.alive?17:19)+(p.alive?'手里没牌了，轮到时直接摸牌。':'已出局，可观战至最后一位胜出。')+'</div>';return}
   // While a new card is in flight this real, same-sized slot has no face
   // nodes, ink color, or card type. Keep focus on the same button at reveal.
   hand.innerHTML=h.map(c=>stillTurning(c.id)?
