@@ -359,7 +359,10 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
       roomStamps[e.who].add('save');
     }
     if (e.mode === 'steal' || e.mode === 'reclaim') roomStamps[e.who].add('combo');
-    if (g.s.phase === 'end') roomStamps[g.s.winner].add('last');
+    if (g.s.winner !== null) {
+      roomStamps[g.s.winner].add('last');
+      ai?.recordOutcome?.(roundKey, [...g.s.dead, g.s.winner], g.s.winner);
+    }
     if (e.mode === 'nope') g.s.p[e.who].nopeCount++;
     const q = g.s.pending || beforePending;
     // The active player receives all three kinds of transfers, including gifts.

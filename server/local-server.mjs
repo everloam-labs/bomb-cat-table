@@ -148,7 +148,9 @@ function attachSocket(socket, head, channel) {
 }
 
 // Room Registry
-const ai = require('./ai-decide.cjs').createAI();
+const ai = require('./ai-decide.cjs').createAI({
+  traceLogPath: process.env.AI_TRACE_LOG_PATH ?? (process.env.NODE_TEST_CONTEXT ? '' : path.join(__dirname, '..', 'data', 'ai-traces.jsonl'))
+});
 const rooms = new Map(); // code -> { room, channel, lastActive }
 
 function getOrCreateRoom(requestedCode) {

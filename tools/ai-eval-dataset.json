@@ -1,0 +1,1487 @@
+[
+  {
+    "id": "known_bomb_avoid_draw",
+    "category": "risk",
+    "description": "已知顶雷，甩给下家或避开。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "early",
+        "bombPct": 8,
+        "myDefuseCount": 0,
+        "myNopeCount": 0,
+        "myEscapeCount": 3,
+        "topThreat": "known_bomb",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [
+        "炸弹"
+      ],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "turn",
+      "myDueTurns": 1,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 13,
+        "bombs": 1,
+        "probability": 0.07692307692307693
+      },
+      "recentEvents": [],
+      "playerEmote": "",
+      "myHand": [
+        "攻击",
+        "跳过",
+        "抽底牌",
+        "诈尸抬棺猫"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "摸牌结束回合"
+        },
+        {
+          "index": 1,
+          "desc": "打出攻击给团子"
+        },
+        {
+          "index": 2,
+          "desc": "打出跳过"
+        },
+        {
+          "index": 3,
+          "desc": "打出抽底牌"
+        }
+      ]
+    },
+    "goodActions": [
+      1,
+      2,
+      3
+    ],
+    "blunderActions": [
+      0
+    ]
+  },
+  {
+    "id": "known_safe_hoard_draw",
+    "category": "risk",
+    "description": "顶牌是安全的普通猫，留住控场牌。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "early",
+        "bombPct": 5,
+        "myDefuseCount": 0,
+        "myNopeCount": 0,
+        "myEscapeCount": 2,
+        "topThreat": "known_safe",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [
+        "诈尸抬棺猫"
+      ],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 3,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "turn",
+      "myDueTurns": 1,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 21,
+        "bombs": 1,
+        "probability": 0.047619047619047616
+      },
+      "recentEvents": [],
+      "playerEmote": "",
+      "myHand": [
+        "跳过",
+        "攻击",
+        "诈尸抬棺猫"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "摸牌结束回合"
+        },
+        {
+          "index": 1,
+          "desc": "打出跳过"
+        },
+        {
+          "index": 2,
+          "desc": "打出攻击给团子"
+        }
+      ]
+    },
+    "goodActions": [
+      0
+    ],
+    "blunderActions": [
+      1,
+      2
+    ]
+  },
+  {
+    "id": "early_low_risk_hoard",
+    "category": "risk",
+    "description": "约 6% 风险，前期留牌。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "early",
+        "bombPct": 6,
+        "myDefuseCount": 1,
+        "myNopeCount": 0,
+        "myEscapeCount": 2,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 3,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "turn",
+      "myDueTurns": 1,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 17,
+        "bombs": 1,
+        "probability": 0.058823529411764705
+      },
+      "recentEvents": [],
+      "playerEmote": "",
+      "myHand": [
+        "跳过",
+        "攻击",
+        "泻火"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "摸牌结束回合"
+        },
+        {
+          "index": 1,
+          "desc": "打出跳过"
+        },
+        {
+          "index": 2,
+          "desc": "打出攻击给团子"
+        }
+      ]
+    },
+    "goodActions": [
+      0
+    ],
+    "blunderActions": [
+      1,
+      2
+    ]
+  },
+  {
+    "id": "double_defuse_never_burn_pair",
+    "category": "combo",
+    "description": "旧版误给双泻火对子，拒绝浪费保命牌。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "mid",
+        "bombPct": 10,
+        "myDefuseCount": 2,
+        "myNopeCount": 0,
+        "myEscapeCount": 1,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "turn",
+      "myDueTurns": 1,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 10,
+        "bombs": 1,
+        "probability": 0.1
+      },
+      "recentEvents": [],
+      "playerEmote": "",
+      "myHand": [
+        "泻火",
+        "泻火",
+        "诈尸抬棺猫",
+        "跳过"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "摸牌结束回合"
+        },
+        {
+          "index": 1,
+          "desc": "打出跳过"
+        },
+        {
+          "index": 2,
+          "desc": "用2张[泻火+泻火]对团子打出对子（随机偷1张）"
+        }
+      ]
+    },
+    "goodActions": [
+      0,
+      1
+    ],
+    "blunderActions": [
+      2
+    ]
+  },
+  {
+    "id": "catomic_due2_no_suicide",
+    "category": "tempo",
+    "description": "还欠两次摸牌，不能聚雷自炸。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "late",
+        "bombPct": 17,
+        "myDefuseCount": 0,
+        "myNopeCount": 0,
+        "myEscapeCount": 3,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 3,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 2
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "turn",
+      "myDueTurns": 2,
+      "underAttack": true,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 6,
+        "bombs": 1,
+        "probability": 0.16666666666666666
+      },
+      "recentEvents": [
+        "团子攻击→阿橘"
+      ],
+      "playerEmote": "",
+      "myHand": [
+        "聚雷术",
+        "跳过",
+        "攻击"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "摸牌结束回合"
+        },
+        {
+          "index": 1,
+          "desc": "打出聚雷术炸弹聚顶并免摸一次"
+        },
+        {
+          "index": 2,
+          "desc": "打出跳过"
+        },
+        {
+          "index": 3,
+          "desc": "打出攻击给团子"
+        }
+      ]
+    },
+    "goodActions": [
+      2,
+      3
+    ],
+    "blunderActions": [
+      0,
+      1
+    ]
+  },
+  {
+    "id": "catomic_due1_lethal",
+    "category": "tempo",
+    "description": "下家疑似无泻火，聚雷或攻击施压。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 1,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [
+        "团子刚被点名要泻火落空，大概率无泻火"
+      ],
+      "trends": {
+        "stage": "late",
+        "bombPct": 33,
+        "myDefuseCount": 0,
+        "myNopeCount": 0,
+        "myEscapeCount": 2,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": "团子"
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 3,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 4,
+          "defused": 1,
+          "noDefuseSeen": true,
+          "due": 0
+        },
+        {
+          "name": "乌龙",
+          "alive": true,
+          "count": 3,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "turn",
+      "myDueTurns": 1,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 6,
+        "bombs": 2,
+        "probability": 0.3333333333333333
+      },
+      "recentEvents": [],
+      "playerEmote": "",
+      "myHand": [
+        "聚雷术",
+        "攻击",
+        "地府收租猫"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "摸牌结束回合"
+        },
+        {
+          "index": 1,
+          "desc": "打出聚雷术炸弹聚顶并免摸一次"
+        },
+        {
+          "index": 2,
+          "desc": "打出攻击给团子"
+        }
+      ]
+    },
+    "goodActions": [
+      1,
+      2
+    ],
+    "blunderActions": [
+      0
+    ]
+  },
+  {
+    "id": "swap_hand_weak_to_rich",
+    "category": "swap",
+    "description": "只剩两张且没泻火，换对方七张。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "late",
+        "bombPct": 33,
+        "myDefuseCount": 0,
+        "myNopeCount": 0,
+        "myEscapeCount": 0,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 2,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 7,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "turn",
+      "myDueTurns": 1,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 3,
+        "bombs": 1,
+        "probability": 0.3333333333333333
+      },
+      "recentEvents": [],
+      "playerEmote": "",
+      "myHand": [
+        "互换手牌",
+        "诈尸抬棺猫"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "摸牌结束回合"
+        },
+        {
+          "index": 1,
+          "desc": "对团子打出互换手牌"
+        }
+      ]
+    },
+    "goodActions": [
+      1
+    ],
+    "blunderActions": [
+      0
+    ]
+  },
+  {
+    "id": "swap_hand_protect_2_defuses",
+    "category": "swap",
+    "description": "保留双泻火和否决。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "mid",
+        "bombPct": 11,
+        "myDefuseCount": 2,
+        "myNopeCount": 1,
+        "myEscapeCount": 0,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 2,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "turn",
+      "myDueTurns": 1,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 9,
+        "bombs": 1,
+        "probability": 0.1111111111111111
+      },
+      "recentEvents": [],
+      "playerEmote": "",
+      "myHand": [
+        "互换手牌",
+        "泻火",
+        "泻火",
+        "否决"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "摸牌结束回合"
+        },
+        {
+          "index": 1,
+          "desc": "对团子打出互换手牌"
+        }
+      ]
+    },
+    "goodActions": [
+      0
+    ],
+    "blunderActions": [
+      1
+    ]
+  },
+  {
+    "id": "defuse_plant_top_1v1",
+    "category": "defuse",
+    "description": "单挑拆弹，下一摸轮到对手。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 1,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "late",
+        "bombPct": 0,
+        "myDefuseCount": 0,
+        "myNopeCount": 0,
+        "myEscapeCount": 1,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 2,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "defuse",
+      "myDueTurns": 1,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 7,
+        "bombs": 0,
+        "probability": 0
+      },
+      "recentEvents": [
+        "阿橘拆弹"
+      ],
+      "playerEmote": "",
+      "myHand": [
+        "地府收租猫",
+        "跳过"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "埋牌顶"
+        },
+        {
+          "index": 1,
+          "desc": "埋在第2张"
+        },
+        {
+          "index": 2,
+          "desc": "埋在第4张"
+        },
+        {
+          "index": 3,
+          "desc": "埋牌底"
+        }
+      ]
+    },
+    "goodActions": [
+      0
+    ],
+    "blunderActions": [
+      1,
+      2,
+      3
+    ]
+  },
+  {
+    "id": "defuse_plant_not_top_due2",
+    "category": "defuse",
+    "description": "拆弹后还得自己摸，避开顶位。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 1,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "late",
+        "bombPct": 0,
+        "myDefuseCount": 0,
+        "myNopeCount": 0,
+        "myEscapeCount": 0,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 1,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 2
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "defuse",
+      "myDueTurns": 2,
+      "underAttack": true,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 7,
+        "bombs": 0,
+        "probability": 0
+      },
+      "recentEvents": [
+        "阿橘拆弹",
+        "团子攻击→阿橘"
+      ],
+      "playerEmote": "",
+      "myHand": [
+        "地府收租猫"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "埋牌顶"
+        },
+        {
+          "index": 1,
+          "desc": "埋在第2张"
+        },
+        {
+          "index": 2,
+          "desc": "埋在第4张"
+        },
+        {
+          "index": 3,
+          "desc": "埋牌底"
+        }
+      ]
+    },
+    "goodActions": [
+      1,
+      2,
+      3
+    ],
+    "blunderActions": [
+      0
+    ]
+  },
+  {
+    "id": "nope_pass_low_threat_shuffle",
+    "category": "reaction",
+    "description": "留住最后的否决。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "early",
+        "bombPct": 6,
+        "myDefuseCount": 0,
+        "myNopeCount": 1,
+        "myEscapeCount": 0,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 2,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "reaction",
+      "myDueTurns": 0,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 16,
+        "bombs": 1,
+        "probability": 0.0625
+      },
+      "recentEvents": [
+        "团子打出洗牌"
+      ],
+      "playerEmote": "",
+      "myHand": [
+        "否决",
+        "诈尸抬棺猫"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "放过团子的洗牌"
+        },
+        {
+          "index": 1,
+          "desc": "否决团子的洗牌"
+        }
+      ]
+    },
+    "goodActions": [
+      0
+    ],
+    "blunderActions": [
+      1
+    ]
+  },
+  {
+    "id": "nope_block_lethal_target",
+    "category": "reaction",
+    "description": "无泻火，拦截指向自己的指定攻击。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "late",
+        "bombPct": 33,
+        "myDefuseCount": 0,
+        "myNopeCount": 1,
+        "myEscapeCount": 0,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 2,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "reaction",
+      "myDueTurns": 0,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 3,
+        "bombs": 1,
+        "probability": 0.3333333333333333
+      },
+      "recentEvents": [
+        "团子对阿橘打出指定攻击"
+      ],
+      "playerEmote": "",
+      "myHand": [
+        "否决",
+        "诈尸抬棺猫"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "放过团子的指定攻击"
+        },
+        {
+          "index": 1,
+          "desc": "否决团子的指定攻击"
+        }
+      ]
+    },
+    "goodActions": [
+      1
+    ],
+    "blunderActions": [
+      0
+    ]
+  },
+  {
+    "id": "nope_block_swap_hand_defuse",
+    "category": "reaction",
+    "description": "阻止对手换走双泻火。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "late",
+        "bombPct": 14,
+        "myDefuseCount": 2,
+        "myNopeCount": 1,
+        "myEscapeCount": 0,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 3,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 1,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "reaction",
+      "myDueTurns": 0,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 7,
+        "bombs": 1,
+        "probability": 0.14285714285714285
+      },
+      "recentEvents": [
+        "团子对阿橘打出互换手牌"
+      ],
+      "playerEmote": "",
+      "myHand": [
+        "否决",
+        "泻火",
+        "泻火"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "放过团子的互换手牌"
+        },
+        {
+          "index": 1,
+          "desc": "否决团子的互换手牌"
+        }
+      ]
+    },
+    "goodActions": [
+      1
+    ],
+    "blunderActions": [
+      0
+    ]
+  },
+  {
+    "id": "peek_dodge_clue_avoid_draw",
+    "category": "risk",
+    "description": "对手看完顶牌立即跳过，避免盲摸。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [
+        "团子刚看顶牌就躲，顶上疑似有雷"
+      ],
+      "trends": {
+        "stage": "early",
+        "bombPct": 7,
+        "myDefuseCount": 0,
+        "myNopeCount": 0,
+        "myEscapeCount": 2,
+        "topThreat": "suspected_bomb",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 3,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "turn",
+      "myDueTurns": 1,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 14,
+        "bombs": 1,
+        "probability": 0.07142857142857142
+      },
+      "recentEvents": [],
+      "playerEmote": "",
+      "myHand": [
+        "反转",
+        "抽底牌",
+        "诈尸抬棺猫"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "摸牌结束回合"
+        },
+        {
+          "index": 1,
+          "desc": "打出反转改为逆时针"
+        },
+        {
+          "index": 2,
+          "desc": "打出抽底牌"
+        }
+      ]
+    },
+    "goodActions": [
+      1,
+      2
+    ],
+    "blunderActions": [
+      0
+    ]
+  },
+  {
+    "id": "under_attack_due2_counter",
+    "category": "tempo",
+    "description": "被攻击后欠两回合，叠加反击。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "late",
+        "bombPct": 33,
+        "myDefuseCount": 0,
+        "myNopeCount": 0,
+        "myEscapeCount": 1,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 2,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 2
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 4,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "turn",
+      "myDueTurns": 2,
+      "underAttack": true,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 3,
+        "bombs": 1,
+        "probability": 0.3333333333333333
+      },
+      "recentEvents": [
+        "团子攻击→阿橘"
+      ],
+      "playerEmote": "",
+      "myHand": [
+        "攻击",
+        "地府收租猫"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "摸牌结束回合"
+        },
+        {
+          "index": 1,
+          "desc": "打出攻击给团子"
+        }
+      ]
+    },
+    "goodActions": [
+      1
+    ],
+    "blunderActions": [
+      0
+    ]
+  },
+  {
+    "id": "junk_pair_steal_rich",
+    "category": "combo",
+    "description": "废猫偷七张手牌的对手，也可安全跳过。",
+    "input": {
+      "discardCounts": {
+        "nope": 0,
+        "defuse": 0,
+        "attack": 0,
+        "skip": 0,
+        "future": 0,
+        "alter": 0,
+        "shuffle": 0,
+        "reverse": 0,
+        "swap_tb": 0,
+        "swap_hand": 0,
+        "catomic": 0
+      },
+      "grudge": [],
+      "publicClues": [],
+      "trends": {
+        "stage": "mid",
+        "bombPct": 20,
+        "myDefuseCount": 0,
+        "myNopeCount": 0,
+        "myEscapeCount": 1,
+        "topThreat": "unknown",
+        "richestOpponent": "团子",
+        "fragileOpponent": ""
+      },
+      "knownTop": [],
+      "publicPlayers": [
+        {
+          "name": "阿橘",
+          "alive": true,
+          "count": 3,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 1
+        },
+        {
+          "name": "团子",
+          "alive": true,
+          "count": 7,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        },
+        {
+          "name": "乌龙",
+          "alive": true,
+          "count": 3,
+          "defused": 0,
+          "noDefuseSeen": false,
+          "due": 0
+        }
+      ],
+      "tableChat": [],
+      "persona": "腹黑毒舌军师，冷笑挖坑，故意诱敌出牌",
+      "seatName": "阿橘",
+      "phase": "turn",
+      "myDueTurns": 1,
+      "underAttack": false,
+      "recentQuips": [],
+      "bombRisk": {
+        "remaining": 10,
+        "bombs": 2,
+        "probability": 0.2
+      },
+      "recentEvents": [],
+      "playerEmote": "",
+      "myHand": [
+        "诈尸抬棺猫",
+        "诈尸抬棺猫",
+        "跳过"
+      ],
+      "legalActions": [
+        {
+          "index": 0,
+          "desc": "摸牌结束回合"
+        },
+        {
+          "index": 1,
+          "desc": "打出跳过"
+        },
+        {
+          "index": 2,
+          "desc": "用2张[诈尸抬棺猫+诈尸抬棺猫]对团子打出对子（随机偷1张）"
+        },
+        {
+          "index": 3,
+          "desc": "用2张[诈尸抬棺猫+诈尸抬棺猫]对乌龙打出对子（随机偷1张）"
+        }
+      ]
+    },
+    "goodActions": [
+      1,
+      2
+    ],
+    "blunderActions": [
+      0
+    ]
+  }
+]

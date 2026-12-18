@@ -67,7 +67,7 @@ function remember(s,previous,depth){
     text=seat(who)+(play.target==null?'':'对'+seat(play.target))+'打出'+play.title;
     if(play.key==='triple')text+='要'+rules.name(play.wanted);
     if(m.peek===who&&['skip','attack','target','shuffle','bottom','reverse'].includes(play.key)){
-      add({text:seat(who)+'刚看顶牌就'+(play.key==='shuffle'?'洗牌':'躲')+'，顶上疑似有雷'});
+      add({deck:true,text:seat(who)+'刚看顶牌就'+(play.key==='shuffle'?'洗牌':'躲')+'，顶上疑似有雷'});
     }
     delete m.peek;
   }
@@ -145,6 +145,9 @@ function responder(g){
     if(g.s.p[i].h.some(c=>c.type==='nope'))return i;
   }
 }
+const cost={fish:1,leaf:1,soda:1,ramen:1,moon:1,wild:2,swap_tb:3,shuffle:3,future:3,favor:3,
+  bottom:4,alter:4,skip:4,reverse:4,attack:5,target:5,swap_hand:5,catomic:5,nope:8,defuse:100};
+const cheapFirst=(a,b)=>cost[a.type]-cost[b.type];
 function choices(g,i,phase=g.s.phase){
   const s=g.s,h=s.p[i].h,actions=[];
   const add=(key,desc,method,...args)=>actions.push({key,desc,method,args});
@@ -162,12 +165,18 @@ function choices(g,i,phase=g.s.phase){
   if(phase==='turn'){
     add('draw','摸牌结束回合','draw');
     const unique=[...new Map(h.map(c=>[c.type,c])).values()];
+    const reclaim=g.reclaimOptions().sort((a,b)=>cheapFirst(b,a));
     function play(cards){
       const key=rules.classify(cards);
       if(!key)return;
       const ids=cards.map(c=>c.id);
+      const paid=cards.length>1?'用'+cards.length+'张['+cards.map(c=>rules.name(c.type)).join('+')+']':'';
       if(rules.needsTarget(key)){
-        for(const t of g.targets(key))add(key,'对'+s.p[t].name+'打出'+rules.name(key)+(key==='triple'?'要泻火':''),'play',ids,t,key==='triple'?'defuse':null);
+        const effect=key==='pair'?'（随机偷1张）':key==='triple'?'（点名要泻火）':'';
+        for(const t of g.targets(key))add(key,paid+'对'+s.p[t].name+'打出'+rules.name(key)+effect,'play',ids,t,key==='triple'?'defuse':null);
+      }else if(key==='five'){
+        const best=[...new Set(reclaim.map(c=>rules.name(c.type)))].slice(0,2);
+        add(key,paid+'打出五种牌（弃牌堆可回收：'+best.join('、')+'）','play',ids);
       }else{
         let effect='';
         if(key==='attack')effect='给'+s.p[g.next(i)].name;
@@ -179,12 +188,17 @@ function choices(g,i,phase=g.s.phase){
     }
     unique.forEach(c=>play([c]));
     // One representative pair/triple, with all eligible victims, bounds prompt size.
-    const sets=unique.map(c=>h.filter(x=>x.type===c.type||rules.cats.includes(c.type)&&x.type==='wild'));
+    const expendable=unique.filter(c=>c.type!=='defuse').sort(cheapFirst);
+    const sets=expendable.map(c=>h.filter(x=>x.type===c.type||rules.cats.includes(c.type)&&x.type==='wild').sort(cheapFirst));
     for(const n of [2,3]){
-      const set=sets.find(xs=>xs.length>=n);
-      if(set)play(set.slice(0,n));
+      const candidates=sets.filter(xs=>xs.length>=n&&(n!==2||xs[0].type!=='nope')).map(xs=>xs.slice(0,n));
+      const total=xs=>xs.reduce((sum,c)=>sum+cost[c.type],0);
+      const best=candidates.sort((a,b)=>total(a)-total(b))[0];
+      if(best)play(best);
     }
-    if(unique.length>=5&&g.reclaimOptions().length)play(unique.slice(0,5));
+    const rescue=!h.some(c=>c.type==='defuse')&&reclaim.some(c=>c.type==='defuse');
+    const five=expendable.filter(c=>rescue||c.type!=='nope').slice(0,5);
+    if(five.length===5&&reclaim.length)play(five);
   }
   return actions;
 }
@@ -217,11 +231,24 @@ function recordQuip(history,i,value,tableChat,speaker){
 }
 function payload(g,i,persona,actions,playerEmote='',recentQuips=[],tableChat=[]){
   const s=g.s,remaining=s.deck.length,bombs=Math.max(0,g.alive()-1-Number(s.phase==='defuse'));
-  return {...deductions(s,i),tableChat:tableChat.slice(-3),persona,seatName:s.p[i].name,phase:playerEmote?'emote_reply':s.phase,
-    knownTop:(s.p[i].known||[]).slice(0,3).map(c=>c?rules.name(c.type):'未知'),
+  const clues=deductions(s,i),probability=bombs/Math.max(1,remaining);
+  const knownTop=(s.p[i].known||[]).slice(0,3).map(c=>c?rules.name(c.type):'未知');
+  const publicPlayers=s.p.map((p,j)=>({name:p.name,alive:p.alive,count:p.h.length,defused:p.defusedCount||0,noDefuseSeen:!!s.aiMemory?.empty[j],due:s.actor===j?s.due:0}));
+  const others=publicPlayers.filter((p,j)=>p.alive&&j!==i);
+  const count=(...types)=>s.p[i].h.filter(c=>types.includes(c.type)).length;
+  const trends={
+    stage:remaining<=8||probability>=.28?'late':probability<.12&&remaining>=12?'early':'mid',
+    bombPct:Math.round(probability*100),myDefuseCount:count('defuse'),myNopeCount:count('nope'),
+    myEscapeCount:count('skip','reverse','attack','target','bottom','catomic','shuffle','alter','swap_tb'),
+    topThreat:knownTop[0]==='炸弹'||clues.myPlantedBomb===0?'known_bomb':
+      knownTop[0]&&knownTop[0]!=='未知'?'known_safe':
+      clues.publicClues.some(c=>/疑似有雷|聚雷术，牌顶全是炸弹/.test(c))?'suspected_bomb':'unknown',
+    richestOpponent:others.sort((a,b)=>b.count-a.count)[0]?.name||'',
+    fragileOpponent:others.filter(p=>p.noDefuseSeen||p.defused).sort((a,b)=>Number(b.noDefuseSeen)-Number(a.noDefuseSeen)||b.defused-a.defused)[0]?.name||''
+  };
+  return {...clues,trends,knownTop,publicPlayers,tableChat:tableChat.slice(-3),persona,seatName:s.p[i].name,phase:playerEmote?'emote_reply':s.phase,
     myDueTurns:s.actor===i?s.due:0,underAttack:Boolean(s.actor===i&&s.attacked),recentQuips:recentQuips.slice(-3),
-    bombRisk:{remaining,bombs,probability:bombs/Math.max(1,remaining)},
-    publicPlayers:s.p.map((p,j)=>({name:p.name,alive:p.alive,count:p.h.length,defused:p.defusedCount||0,noDefuseSeen:!!s.aiMemory?.empty[j],due:s.actor===j?s.due:0})),
+    bombRisk:{remaining,bombs,probability},
     recentEvents:s.publicEvents||[],playerEmote,myHand:s.p[i].h.map(c=>rules.name(c.type)),
     legalActions:actions.map(({desc},index)=>({index,desc}))};
 }

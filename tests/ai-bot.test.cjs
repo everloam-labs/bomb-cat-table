@@ -830,7 +830,7 @@ test('solo trace projects only bounded decision summaries, rejects cross-site, m
 });
 
 test('online trace is server-only until settlement, clears on rematch and opens in the result sheet',async t=>{
-  const jobs=[],ai=createAI({env,request:async()=>strategy()});
+  const jobs=[],file=tempTrace(t),ai=createAI({env:{...env,AI_TRACE_LOG_PATH:file},request:async()=>strategy()});
   const room=createRoom('SHOW',{ai,rng:()=>.4,scheduleTimer:fn=>jobs.push(fn)});
   const {token}=room.join({name:'玩家'});
   room.configure(token,{maxSeats:2});room.start(token,AI.models[0]);
@@ -845,6 +845,10 @@ test('online trace is server-only until settlement, clears on rematch and opens 
   }
   const end=view();assert.equal(end.phase,'end');assert.ok(end.aiTrace.length>0);
   assert.equal(end.aiTrace[0].thought,'先避开危险，再找机会反击');
+  await ai.flushTraces();
+  const outcomes=fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse).filter(r=>r.type==='outcome');
+  assert.equal(outcomes.length,1);
+  assert.deepEqual(outcomes[0].finalOrder,[...end.dead,end.winner]);
   assert.ok(end.aiTrace.every(step=>step.seatName!== '玩家'));
   assert.ok(room.start(token,AI.models[0]).ok);assert.ok(!('aiTrace' in view()));
   room.stopAllTimers();
@@ -871,4 +875,140 @@ test('solo results fetch the trace on demand without transmitting replay or priv
   assert.equal(calls[0].opts.body,undefined);
   assert.equal(calls[0].opts.headers['X-Final-Seats'],[...g.s.dead,g.s.winner].join(''));
   assert.match(h.dom.nodes.get('paper').innerHTML,/记仇怪.*牌顶可疑.*打出反转/);
+});
+
+const {fixture:comboGame}=require('./helpers.cjs');
+const {project}=require('../server/ai-decide.cjs');
+const dataset=require('../tools/ai-eval-dataset.json');
+const fs=require('node:fs'),path=require('node:path');
+function tempTrace(t){
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'cat-trace-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  return path.join(dir,'logs','trace.jsonl');
+}
+test('combo costs protect defuses, prefer junk over utility, and disclose exact payments',()=>{
+  for(const n of [2,3]){
+    const g=comboGame([[...Array(n).fill('defuse'),'attack','attack','nope','nope','wild','fish','fish','skip','leaf'],['leaf']]);
+    g.s.fiveEnabled=true;
+    g.s.discard=['attack','nope','defuse','defuse'].map((type,i)=>({type,id:100+i}));
+    const combos=AI.choices(g,0).filter(a=>['pair','triple','five'].includes(a.key));
+    assert.equal(combos.length,3);
+    for(const a of combos){
+      const types=a.args[0].map(id=>g.s.p[0].h.find(c=>c.id===id).type);
+      assert.deepEqual(types,{pair:['fish','fish'],triple:['fish','fish','wild'],five:['fish','leaf','wild','skip','attack']}[a.key]);
+      assert.ok(a.desc.startsWith('用'+types.length+'张['+types.map(require('../dist/engine.js').name).join('+')+']'));
+    }
+    assert.match(combos[0].desc,/对子（随机偷1张）/);
+    assert.match(combos[1].desc,/三张（点名要泻火）/);
+    assert.match(combos[2].desc,/弃牌堆可回收：泻火、否决/);
+  }
+});
+test('nope cannot pay a pair, and can only complete five for emergency defuse recovery',()=>{
+  const g=comboGame([['nope','nope','fish','leaf','skip','attack'],['leaf']]);
+  g.s.fiveEnabled=true;
+  const keys=()=>AI.choices(g,0).map(a=>a.key);
+  g.s.discard=[{type:'attack',id:99}];
+  assert.ok(!keys().includes('pair')&&!keys().includes('five'));
+  g.s.discard[0].type='defuse';assert.ok(keys().includes('five'));
+  g.s.p[0].h.push({type:'defuse',id:98});assert.ok(!keys().includes('five'));
+});
+test('trends depend only on public observations and own hand, knowledge and planted position',()=>{
+  const {s,view,event}=memoryTable();
+  s.p[0].h=['defuse','defuse','nope','reverse','bottom','attack','future'].map(type=>({type}));
+  s.p[1].h=Array(12).fill({type:'fish'});s.p[2].defusedCount=2;s.p[3].alive=false;
+  s.deck=Array(20).fill({type:'fish'});
+  const trends=()=>view(0).trends;
+  assert.deepEqual(trends(),{stage:'early',bombPct:10,myDefuseCount:2,myNopeCount:1,myEscapeCount:3,
+    topThreat:'unknown',richestOpponent:s.p[1].name,fragileOpponent:s.p[2].name});
+  const before=view(0);
+  s.deck[0]={type:'bomb'};s.p[1].h[0]={type:'defuse'};s.p[2].known=[{type:'bomb'}];
+  assert.deepEqual(view(0),before);
+  s.deck.length=10;assert.equal(trends().stage,'mid');
+  s.deck.length=8;assert.equal(trends().stage,'late');
+  event('peek',1);event('play',1,{key:'skip',title:'跳过'});
+  assert.equal(trends().topThreat,'suspected_bomb');
+  event('shuffle',1);assert.equal(trends().topThreat,'unknown');
+  event('catomic',1);assert.equal(trends().topThreat,'suspected_bomb');
+  s.p[0].known=[{type:'fish'}];assert.equal(trends().topThreat,'known_safe');
+  s.p[0].known=[];event('insert',0,null,0);assert.equal(trends().topThreat,'known_bomb');
+  event('note',2,{source:2,target:1,key:'triple',wanted:'defuse'});
+  assert.equal(trends().fragileOpponent,s.p[1].name);
+});
+test('all 16 benchmark cases project cleanly, old clients work, malformed trends fail closed',()=>{
+  assert.equal(new Set(dataset.map(c=>c.id)).size,16);assert.equal(dataset.length,16);
+  for(const {id,input,goodActions,blunderActions} of dataset){
+    assert.deepEqual(JSON.parse(JSON.stringify(project(input))),input,id);
+    assert.ok(goodActions.length&&blunderActions.length);
+    for(const i of [...goodActions,...blunderActions])assert.equal(input.legalActions[i].index,i);
+    assert.ok(goodActions.every(i=>!blunderActions.includes(i)));
+  }
+  const data=input(),{trends,...old}=data;
+  assert.ok(project(old));
+  for(const bad of [null,{},...Object.entries({stage:'end',bombPct:101,myDefuseCount:-1,myNopeCount:151,
+    myEscapeCount:1.5,topThreat:'safe',richestOpponent:'x'.repeat(129),fragileOpponent:4,hands:[]}).map(([k,v])=>({...trends,[k]:v}))]){
+    assert.equal(project({...data,trends:bad}),null);
+  }
+});
+test('relay key is optional and fenced model JSON is accepted',async()=>{
+  for(const secret of [undefined,'','relay-test']){
+    let headers;
+    const ai=createAI({env:{...env,OPENAI_RELAY_SHARED_SECRET:secret},request:async(url,opts)=>{
+      headers=opts.headers;
+      return response({choices:[{message:{content:'```json\n{"actionIndex":0,"quip":""}\n```'}}]});
+    }});
+    assert.equal((await ai.decide(input())).actionIndex,0);
+    assert.equal(headers.Authorization,'Bearer test-only');
+    assert.equal(headers['X-Relay-Key'],secret||undefined);
+  }
+});
+test('projected JSONL decisions and deduplicated outcomes join offline, audit detects actual spend only',async t=>{
+  const file=tempTrace(t),ai=createAI({env,traceLogPath:file,request:async()=>answer(0)});
+  const call=await endpoint(t,ai),data={...input(),...dataset[0].input};
+  data.publicPlayers[1].h=['PRIVATE'];data.deck=['PRIVATE'];
+  const res=await call(data);await res.json();
+  for(let i=0;i<2;i++)assert.equal((await fetch(new URL('/api/ai-trace?roundId=test',res.url),{headers:{'X-Final-Seats':'10'}})).status,200);
+  await ai.flushTraces();
+  const raw=fs.readFileSync(file,'utf8');
+  assert.doesNotMatch(raw,/PRIVATE|test-only|127\.0\.0\.1|Authorization/);
+  const rows=raw.trim().split('\n').map(JSON.parse);
+  assert.deepEqual(rows.map(r=>r.type),['decision','outcome']);
+  assert.deepEqual(rows[1].finalOrder,[1,0]);assert.equal(rows[1].winnerSeat,0);
+  for(const decision of ['打出聚雷术炸弹聚顶并免摸一次','埋牌顶','用2张[泻火+泻火]对团子打出对子','用3张[猫+猫+猫]对团子打出三张（点名要泻火）']){
+    fs.appendFileSync(file,JSON.stringify({...rows[0],decision,context:{myDueTurns:2}})+'\n');
+  }
+  const report=JSON.parse(require('node:child_process').execFileSync(process.execPath,
+    [require.resolve('../tools/eval-ai-prompt.mjs'),'--audit-traces',file],{env:{}}));
+  assert.equal(report.joined,5);assert.equal(report.blunders,4);assert.equal(report.malformed,0);
+  fs.truncateSync(file,20*1024*1024);
+  await ai.decide(input());await ai.flushTraces();assert.equal(fs.statSync(file).size,20*1024*1024);
+});
+test('benchmark CLI uses custom prompt, bounded local concurrency and credential-free reports',async t=>{
+  const file=tempTrace(t),seen=[];
+  fs.mkdirSync(path.dirname(file));fs.writeFileSync(file,'test prompt');
+  let active=0,peak=0;
+  const server=http.createServer(async(req,res)=>{
+    peak=Math.max(peak,++active);
+    let body='';for await(const chunk of req)body+=chunk;
+    seen.push({headers:req.headers,...JSON.parse(body)});
+    await new Promise(resolve=>setTimeout(resolve,10));
+    active--;
+    res.end(JSON.stringify({choices:[{message:{content:'```json\n{"actionIndex":0,"quip":"relay-secret"}\n```'}}]}));
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+  const run=require('node:util').promisify(require('node:child_process').execFile);
+  const {stdout,stderr}=await run(process.execPath,[require.resolve('../tools/eval-ai-prompt.mjs'),
+    '--model','mock','--base-url','http://127.0.0.1:'+server.address().port+'/v1','--concurrency','2',
+    '--api-key-env','TEST_KEY','--relay-secret-env','TEST_RELAY','--prompt-file',file,'--json-out',file+'.json'],
+    {env:{TEST_KEY:'test-key',TEST_RELAY:'relay-secret'}});
+  assert.equal(seen.length,16);assert.ok(peak<=2);
+  for(const request of seen){
+    assert.equal(request.headers.authorization,'Bearer test-key');
+    assert.equal(request.headers['x-relay-key'],'relay-secret');
+    assert.equal(request.messages[0].content,'test prompt');
+  }
+  assert.equal(fs.readFileSync(file+'.json','utf8'),stdout);
+  assert.doesNotMatch(stdout+stderr,/test-key|relay-secret/);
+  const report=JSON.parse(stdout);
+  assert.equal(report.errors,0);assert.equal(report.total,16);
+  assert.equal(report.good,dataset.filter(c=>c.goodActions.includes(0)).length);
 });
