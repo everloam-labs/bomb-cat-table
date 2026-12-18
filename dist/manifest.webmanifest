@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "喵局 · 炸弹夜市",
-  "short_name": "喵局",
-  "description": "2–8 人牌桌，你和电脑玩家对局。",
+  "name": "炸弹猫",
+  "short_name": "炸弹猫",
+  "description": "2–8 人炸弹猫牌桌，支持单机人机与好友联机。",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",

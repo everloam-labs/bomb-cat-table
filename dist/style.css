@@ -728,3 +728,1150 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   background:radial-gradient(ellipse at 50% 56%,#1029259c 15%,#10292550 55%,transparent 76%);
   opacity:0;
 }
+
+/* =========================================================================
+   Route A: Night-Market Atmosphere, Hero Lobby, Dual-Baseline Layout,
+   Fanned Hand & Q-Elastic Drag-to-Play (preserves R16 card stock colors).
+   ========================================================================= */
+
+/* 1. Warm night-market lantern ambience around the teal felt (cards untouched) */
+#venue{
+  background:
+    radial-gradient(ellipse 90% 38% at 50% 0%,#3a352c44 0%,transparent 70%),
+    linear-gradient(170deg,#1a2f36 0%,#12232b 52%,#0c1921 100%);
+}
+#arena,#lobby{
+  border-color:#7ea391a8;
+  background:
+    radial-gradient(ellipse 64% 34% at 50% 4%,#ffbe621e 0%,transparent 70%),
+    radial-gradient(ellipse at 50% 42%,#326e61 0%,#21544d 44%,#143d3d 76%,#0d2d30 100%);
+  box-shadow:
+    inset 0 1px 0 #ffe9b866,
+    inset 0 0 0 3px #12312d75,
+    inset 0 -16px 28px #052023a6,
+    0 3px 0 #091d24,
+    0 12px 28px #06131ab5;
+}
+#arena:before{
+  opacity:.46;
+  filter:drop-shadow(0 -2px 10px #ffb95522);
+}
+#awning #rotateTip{display:none!important}
+
+/* 2. Dramatic Night-Market Hero Lobby */
+#lobby{padding:clamp(14px,3dvh,28px) clamp(14px,3vw,28px)}
+.lobbyShell{
+  gap:clamp(14px,2.8dvh,26px);
+  width:min(100%,520px);
+}
+.lobbyVisual{
+  position:relative;
+  width:min(82vw,270px);
+  height:clamp(142px,22dvh,194px);
+  display:grid;
+  place-items:center;
+}
+.lobbyGlow{
+  position:absolute;
+  inset:8% 4%;
+  border-radius:50%;
+  background:radial-gradient(circle,#ff9b4244 0%,#ff553824 42%,transparent 72%);
+  filter:blur(10px);
+  animation:lobbyGlowPulse 3.2s ease-in-out infinite alternate;
+}
+.lobbyFan{
+  position:relative;
+  width:100%;
+  height:100%;
+  display:grid;
+  place-items:center;
+}
+.fanTile{
+  position:absolute;
+  width:clamp(74px,21vw,102px);
+  aspect-ratio:154/224;
+  border-radius:10px;
+  overflow:hidden;
+  transform-origin:50% 92%;
+  box-shadow:0 2px 0 #1a151e,0 10px 22px #07191ec4;
+  border:1.5px solid #d7cdb9;
+  display:block;
+}
+.fanTile img{width:100%;height:100%;object-fit:contain;display:block}
+.fanTitle{
+  position:absolute;top:2%;left:0;right:0;height:18%;
+  display:grid;place-items:center;
+  font-size:clamp(10px,2.8vw,13px);font-weight:950;letter-spacing:.05em;
+}
+.fanTile:not(.fanBack) img{
+  position:absolute;left:5%;width:90%;top:21%;height:74%;
+  border-radius:4px;border:1px solid #51402324;
+}
+.fanBack{
+  border-color:#c8a463;
+  background:#172133;
+  transform:translate(-76%,12%) rotate(-26deg) scale(.84);
+  opacity:.92;
+  z-index:1;
+}
+/* Hero tiles strictly reuse the R16 finalized card stock colors */
+.fanDefuse{
+  background:linear-gradient(155deg,#d4f1d8,#abdcbc 58%,#89ba9a);
+  border-color:#79ab8b;color:#163427;
+  transform:translate(-52%,6%) rotate(-15deg) scale(.94);
+  z-index:2;
+  animation:fanFloatLeft 3.4s ease-in-out infinite alternate;
+}
+.fanDefuse img{background:#c3e4c6}
+.fanBomb{
+  background:linear-gradient(155deg,#434144,#242427 58%,#1e1c20);
+  border-color:#ff7c57aa;color:#fff7e1;
+  transform:translate(0,-4%) rotate(-1deg) scale(1.06);
+  box-shadow:0 3px 0 #615354,0 0 22px #ff55384f,0 14px 26px #07161bd9;
+  z-index:4;
+  animation:fanFloatCenter 2.8s ease-in-out infinite alternate;
+}
+.fanBomb img{background:#39383c}
+.fanNope{
+  background:linear-gradient(155deg,#fff6da,#fff0c4 58%,#f4df9e);
+  border-color:#dec58e;color:#211f22;
+  transform:translate(52%,7%) rotate(15deg) scale(.95);
+  z-index:3;
+  animation:fanFloatRight 3.6s ease-in-out infinite alternate;
+}
+.fanNope img{background:#f9e8b5}
+
+.lobbyKicker{
+  font-size:11px;font-weight:850;letter-spacing:.12em;
+  color:#ffd98a;
+  background:#102b2fc7;
+  border:1px solid #ffd47a4a;
+  padding:4px 11px;border-radius:999px;
+}
+.lobbyBody{gap:10px;width:min(100%,390px)}
+.lobbyBody h2{
+  font-size:clamp(28px,7.2vw,38px);
+  font-weight:1000;letter-spacing:.05em;
+  background:linear-gradient(180deg,#fffdf2 0%,#ffe39a 72%,#f5be63 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 2px 0 #1b2824);
+}
+.lobbySub{
+  font-size:clamp(13px,3.6vw,15px);color:#def2e7;line-height:1.4;
+  margin-top:-2px;
+}
+.lobbyQuick{
+  width:100%;
+  background:#0d2c30a8;
+  border:1px solid #8bc2b338;
+  border-radius:14px;
+  padding:10px 13px;
+  font-size:clamp(12px,3.3vw,13.5px);
+  line-height:1.38;
+}
+.lobbyQuick li{position:relative;padding-left:14px}
+.lobbyQuick li::before{
+  content:"";position:absolute;left:0;top:.52em;width:6px;height:6px;
+  border-radius:50%;background:#ffd478;
+}
+.lobbyQuick li+li{margin-top:5px}
+.lobbyRules{
+  width:100%;max-width:none;
+  background:#0f2f3466;border:1px solid #8bc2b326;
+  border-radius:11px;padding:3px 11px;
+}
+#lobbySeats button{
+  font-weight:850;
+  transition:transform .18s cubic-bezier(.22,1.4,.36,1),background .15s,border-color .15s;
+}
+#lobbySeats button[aria-pressed=true]{
+  transform:translateY(-2px) scale(1.03);
+  box-shadow:0 3px 0 #a3672b,0 6px 14px #081e2180;
+}
+#lobbyStart{
+  min-height:52px;font-size:clamp(18px,4.8vw,21px);
+  border-radius:15px;letter-spacing:.04em;
+  transition:transform .2s cubic-bezier(.22,1.4,.36,1),filter .15s,box-shadow .15s;
+}
+#lobbyStart:hover:not(:disabled){filter:brightness(1.05);transform:translateY(-1px)}
+#lobbyStart:active:not(:disabled){transform:translateY(2px) scale(.985)}
+
+/* 3. Opponent spotlight & richer turn readability */
+.opponent{
+  transition:transform .22s cubic-bezier(.22,1.35,.36,1),opacity .2s;
+}
+.opponent.lit{transform:translateY(-2px) scale(1.06)}
+.opponent.lit .portrait{
+  box-shadow:0 0 0 2.5px #ffe185,0 0 0 5px #ff9d3b44,0 0 20px #ffbe4fc2;
+  animation:haloPulse 1.15s ease-in-out infinite alternate;
+}
+.opponent.lit::before{
+  content:"行动中";
+  position:absolute;top:-5px;right:2px;z-index:3;
+  background:linear-gradient(180deg,#ffe08a,#ffb84d);
+  color:#2b1b0e;font-size:9px;font-weight:950;
+  padding:1px 5px;border-radius:999px;
+  box-shadow:0 2px 6px #07191ea6;
+  pointer-events:none;white-space:nowrap;
+}
+.crowded .opponent.lit::before{font-size:8px;padding:1px 4px;top:-4px;right:0}
+
+/* 4. Deck Tension Atmosphere (strictly public bomb/remaining ratio, zero spoilers) */
+#stage[data-tension="warm"] #stock{
+  box-shadow:0 1px #e8d4ad,1px 2px #342b33,1px 3px #dfc29a,2px 4px #332a35,
+    2px 5px #bfa177,3px 6px #15302f,0 0 18px #ff8b4252,6px 12px 20px #102b306b;
+}
+#stage[data-tension="warm"] #risk{
+  background:#42231ee6;border:1px solid #ff9d696e;color:#ffe6cf;
+}
+#stage[data-tension="hot"] #stock{
+  animation:stockHeartbeat 1.15s ease-in-out infinite;
+  box-shadow:0 1px #e8d4ad,1px 2px #342b33,1px 3px #dfc29a,2px 4px #332a35,
+    2px 5px #bfa177,3px 6px #15302f,0 0 28px #ff4f338c,6px 12px 22px #102b3085;
+}
+#stage[data-tension="hot"] #risk{
+  background:linear-gradient(180deg,#7a221d,#521515);
+  border:1px solid #ff7d66b5;color:#fff0dc;
+  animation:riskPulse 1.15s ease-in-out infinite;
+}
+
+/* 5. Live Drop Zone Cue & Impact Punch */
+#dropCue{
+  position:absolute;left:50%;top:14px;transform:translate(-50%,-10px) scale(.86);
+  z-index:8;pointer-events:none;opacity:0;
+  transition:opacity .16s ease,transform .22s cubic-bezier(.22,1.4,.36,1);
+}
+#dropCue span{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:6px 16px;border-radius:999px;
+  background:#122a2ee8;border:1.5px solid #ffd97d99;
+  color:#ffe9a8;font-size:13px;font-weight:900;letter-spacing:.04em;
+  box-shadow:0 6px 18px #06181cb8;
+  white-space:nowrap;
+}
+#arena.drag-armed{
+  border-color:#ffd77aa8;
+  box-shadow:
+    inset 0 0 24px #ffd47824,
+    inset 0 1px 0 #ffe9b880,
+    inset 0 -16px 28px #052023a6,
+    0 3px 0 #091d24,0 12px 28px #06131ab5;
+}
+#arena.drag-armed #dropCue{opacity:.85;transform:translate(-50%,0) scale(.97)}
+#arena.drag-hot{
+  border-color:#ffe082;
+  box-shadow:
+    inset 0 0 46px #ffca5742,
+    inset 0 0 0 2px #ffe0828c,
+    0 0 28px #ffb94840,
+    0 12px 28px #06131ab5;
+}
+#arena.drag-hot #dropCue{opacity:1;transform:translate(-50%,2px) scale(1.08)}
+#arena.drag-hot #dropCue span{
+  background:linear-gradient(180deg,#ffe499,#ffc659);
+  color:#2b1a0c;border-color:#fff5cc;
+  box-shadow:0 4px 16px #ffba486b;
+}
+#arena.drag-invalid{
+  border-color:#ff806e99;
+  box-shadow:inset 0 0 28px #ff5a4526,0 12px 28px #06131ab5;
+}
+#arena.drag-invalid #dropCue{opacity:1;transform:translate(-50%,0) scale(1)}
+#arena.drag-invalid #dropCue span{
+  background:#421c22f0;border-color:#ff8b78b0;color:#ffe0d6;
+}
+
+#centerPlay.impact-pop>.card:last-child{
+  animation:cardSlam .24s cubic-bezier(.2,1.5,.38,1);
+}
+#arena.table-shake{animation:tableShake .28s cubic-bezier(.36,.07,.19,.97)}
+#arena.table-flash-out::after{box-shadow:inset 0 0 56px #ff543288,inset 0 0 0 3px #ff784ea8}
+#arena.table-flash-nope::after{box-shadow:inset 0 0 48px #ff3e6478,inset 0 0 0 3px #ff6e8899}
+#arena.table-flash-defuse::after{box-shadow:inset 0 0 48px #5ef0b566,inset 0 0 0 3px #8cf5ca88}
+#arena.table-flash-attack::after{box-shadow:inset 0 0 48px #ffab3d6e,inset 0 0 0 3px #ffc96a88}
+
+/* 6. Fanned Hand, Q-Elastic Hover/Lift & Live Drag Proxy */
+#scrollHand:not(.overflowing){overflow:visible}
+#hand .card{
+  transition:
+    transform .24s cubic-bezier(.22,1.38,.36,1),
+    box-shadow .2s ease,
+    filter .18s ease,
+    opacity .14s ease;
+  will-change:transform;
+}
+@media (hover:hover) and (pointer:fine){
+  #hand .card:not(.chosen):not(.awaiting-face):not(.dealing-slot):not(.drag-origin):hover{
+    transform:translateY(calc(var(--drop) - 16px)) rotate(calc(var(--tilt) * .35)) scale(1.06);
+    z-index:6;
+    box-shadow:inset 0 1px 0 var(--laminate),0 3px 0 var(--cut-edge),0 12px 18px #07191ec2;
+  }
+}
+#hand .card.chosen{
+  transform:translateY(calc(var(--drop) - 24px)) rotate(0deg) scale(1.07);
+  z-index:8;
+  outline:3px solid #ffe07d;
+  outline-offset:-1.5px;
+  box-shadow:inset 0 1px 0 var(--laminate),0 3px 0 var(--cut-edge),0 0 16px #ffd46166,0 12px 20px #06181bc7;
+}
+#hand .card.drag-origin{
+  opacity:.2!important;
+  transform:translateY(var(--drop)) rotate(var(--tilt)) scale(.94)!important;
+  filter:saturate(.5);
+}
+#hand .card.snap-bounce{
+  animation:cardSnapBounce .32s cubic-bezier(.22,1.5,.36,1);
+}
+#hand .card.reject-shake{
+  animation:cardRejectShake .32s ease-in-out;
+}
+.drag-proxy{
+  position:fixed;left:0;top:0;z-index:60;pointer-events:none;
+  will-change:transform,opacity;
+  transform-origin:50% 60%;
+}
+.drag-proxy>.card{
+  width:100%;height:100%;
+  box-shadow:inset 0 1px 0 var(--laminate),0 3px 0 var(--cut-edge),0 20px 34px #041218cc,0 0 0 2.5px #ffe285d9;
+}
+.drag-proxy.drag-proxy-invalid>.card{
+  box-shadow:inset 0 1px 0 var(--laminate),0 3px 0 var(--cut-edge),0 14px 24px #041218aa,0 0 0 2.5px #ff7b67cc;
+}
+.drag-proxy.drag-proxy-hot>.card{
+  box-shadow:inset 0 1px 0 var(--laminate),0 3px 0 var(--cut-edge),0 0 26px #ffd46199,0 24px 38px #041218d9,0 0 0 3px #fff0a8;
+}
+.drag-stack-badge{
+  position:absolute;top:-8px;right:-8px;z-index:5;
+  min-width:26px;height:26px;padding:0 6px;border-radius:999px;
+  display:grid;place-items:center;
+  background:linear-gradient(180deg,#ffe494,#ffb947);
+  color:#2b190b;font-size:13px;font-weight:1000;
+  border:2px solid #1b1726;box-shadow:0 3px 8px #04121899;
+}
+.drag-proxy.snap-returning{
+  transition:transform .26s cubic-bezier(.22,1.42,.36,1),opacity .22s ease;
+}
+
+/* 7. Clearer Nearby Guidance & Urgent Nope CTA & Better Reorder Badges */
+#hintline.warn-pill{
+  width:auto;max-width:calc(100% - var(--edge) * 2);
+  padding:3px 12px;border-radius:999px;
+  background:#36241ee6;border:1px solid #ffb56b7a;
+  color:#ffe6c2;
+  box-shadow:0 3px 10px #06141a75;
+}
+#hintline.warn-pill b{color:#ffd878}
+#hintline.warn-pill .teachFix{display:inline;margin-left:5px;color:#ffc499}
+#commands .cta.hot:not(:disabled){
+  background:linear-gradient(170deg,#ff947c,#ff6557 76%,#e84846);
+  color:#fff8ee;border-color:#ffbeb0;
+  box-shadow:inset 0 1px 0 #ffd8cc99,0 3px 0 #942329,0 0 18px #ff524e6b;
+  animation:urgentPulse 1s ease-in-out infinite alternate;
+}
+.look>button{position:relative;transition:transform .2s cubic-bezier(.22,1.4,.36,1)}
+.look .sorted{transform:translateY(-8px) scale(1.03)}
+.look .sorted .card{outline:3px solid #ffd86e;box-shadow:0 0 16px #ffd46166,0 8px 14px #06141ca8}
+.look .orderBadge{
+  position:absolute;top:-10px;right:-6px;z-index:5;
+  width:28px;height:28px;border-radius:50%;
+  display:grid;place-items:center;
+  background:linear-gradient(180deg,#ffe594,#ffb848);
+  color:#241509;font-size:15px;font-weight:1000;
+  border:2px solid #1b1726;box-shadow:0 3px 8px #07141cb0;
+}
+
+/* 8. Phone Portrait Primary Polish (tall phones get taller hand arc & stage) */
+@media (max-width:600px) and (min-height:700px){
+  :root{
+    --handH:clamp(158px,23.5dvh,212px);
+    --cardw:min(calc((var(--handH) - 34px)*.685),23.5vw,118px);
+  }
+  #hand .card{top:28px}
+}
+
+/* 9. PC / iPad Widescreen Big Table (Dual-Baseline) */
+@media (min-width:900px) and (min-height:600px){
+  :root{
+    --edge:22px;
+    --handH:clamp(188px,25.5dvh,242px);
+    --cardw:min(calc((var(--handH) - 38px)*.685),146px);
+    --action:50px;
+  }
+  #venue{width:min(100%,1260px);border-inline:1px solid #96bbb522}
+  #awning{padding-block:10px 8px}
+  .mark h1{font-size:32px}
+  #arena,#lobby{border-radius:26px}
+  #opponents{padding:12px 24px 13px;gap:14px}
+  .opponent{--portrait:min(62px,6.4dvh);max-width:128px;font-size:15px}
+  .crowded .opponent{--portrait:min(54px,5.8dvh);max-width:104px;font-size:13.5px}
+  #middle{
+    --cw:max(108px,min(168px,23cqw,calc((100cqh - 52px)*.64)));
+    gap:clamp(56px,12cqw,148px);
+  }
+  .playerbar,#commands,#hintline{width:min(100%,840px)}
+  #hand .card{top:32px}
+
+  /* Widescreen 2-column Hero Lobby */
+  .lobbyShell{
+    grid-template-columns:minmax(260px,1fr) minmax(360px,1.15fr);
+    width:min(100%,860px);
+    gap:42px;
+    padding:12px;
+  }
+  .lobbyVisual{width:320px;height:260px}
+  .fanTile{width:118px;border-radius:13px}
+  .lobbyBody{justify-items:start;text-align:left;width:100%}
+  .lobbyBody h2{font-size:42px}
+  #lobbySeats{grid-template-columns:repeat(7,minmax(44px,1fr))}
+  #lobbyCaption{margin-top:2px}
+}
+
+/* Keyframes */
+@keyframes lobbyGlowPulse{from{opacity:.72;transform:scale(.96)}to{opacity:1;transform:scale(1.06)}}
+@keyframes fanFloatLeft{from{transform:translate(-52%,6%) rotate(-15deg) scale(.94)}to{transform:translate(-54%,2%) rotate(-16.5deg) scale(.94)}}
+@keyframes fanFloatCenter{from{transform:translate(0,-4%) rotate(-1deg) scale(1.06)}to{transform:translate(0,-9%) rotate(.5deg) scale(1.08)}}
+@keyframes fanFloatRight{from{transform:translate(52%,7%) rotate(15deg) scale(.95)}to{transform:translate(54%,3%) rotate(16.5deg) scale(.95)}}
+@keyframes haloPulse{from{filter:saturate(1.04) brightness(1)}to{filter:saturate(1.3) brightness(1.14)}}
+@keyframes stockHeartbeat{0%,100%{transform:scale(.98)}18%{transform:scale(1.03)}34%{transform:scale(.99)}52%{transform:scale(1.02)}}
+@keyframes riskPulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.06)}}
+@keyframes cardSlam{0%{transform:rotate(var(--tilt)) scale(1.11)}48%{transform:rotate(var(--tilt)) scale(.95)}100%{transform:rotate(var(--tilt)) scale(1)}}
+@keyframes tableShake{
+  0%,100%{transform:translate3d(0,0,0)}
+  20%{transform:translate3d(-5px,2px,0)}
+  42%{transform:translate3d(5px,-2px,0)}
+  65%{transform:translate3d(-3px,1px,0)}
+  84%{transform:translate3d(2px,-1px,0)}
+}
+@keyframes cardSnapBounce{
+  0%{transform:translateY(calc(var(--drop) - 10px)) rotate(var(--tilt)) scale(1.05)}
+  55%{transform:translateY(calc(var(--drop) + 4px)) rotate(var(--tilt)) scale(.97)}
+  100%{transform:translateY(var(--drop)) rotate(var(--tilt)) scale(1)}
+}
+@keyframes cardRejectShake{
+  0%,100%{transform:translateY(var(--drop)) rotate(var(--tilt))}
+  22%{transform:translate(-7px,var(--drop)) rotate(calc(var(--tilt) - 4deg))}
+  50%{transform:translate(7px,var(--drop)) rotate(calc(var(--tilt) + 4deg))}
+  76%{transform:translate(-4px,var(--drop)) rotate(calc(var(--tilt) - 2deg))}
+}
+@keyframes urgentPulse{
+  from{transform:scale(1);box-shadow:inset 0 1px 0 #ffd8cc99,0 3px 0 #942329,0 0 14px #ff524e55}
+  to{transform:scale(1.025);box-shadow:inset 0 1px 0 #ffd8cc99,0 3px 0 #942329,0 0 26px #ff524ea8}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .lobbyGlow,.fanDefuse,.fanBomb,.fanNope,.opponent.lit .portrait,
+  #stage[data-tension="hot"] #stock,#stage[data-tension="hot"] #risk,
+  #centerPlay.impact-pop>.card:last-child,#arena.table-shake,
+  #hand .card.snap-bounce,#hand .card.reject-shake,#commands .cta.hot{
+    animation:none!important;
+  }
+}
+
+/* =========================================================================
+   Route A v2: Live Card Table — Organic Discard Stack, Seated Opponents
+   with Comic Speech Bubbles & Mini Card Fans, Target Laser Arcs,
+   Neighbor-Push Hand, Drag-to-Opponent Aiming & Sleek Non-Wall Controls.
+   (R16 finalized card colors & illustrations remain 100% untouched.)
+   ========================================================================= */
+
+/* 1. Seamless Felt Casino Rim & Floating Opponent Arc */
+#opponents{
+  background:linear-gradient(180deg,#0c262cb8 0%,#0c262c22 72%,transparent 100%);
+  border-bottom:0;
+  box-shadow:none;
+  padding:clamp(8px,1.5dvh,16px) clamp(8px,2vw,20px) clamp(18px,2.8dvh,26px);
+  overflow:visible;
+  z-index:5;
+}
+.opponent{
+  transform:translateY(var(--seat-arc,0px));
+  overflow:visible;
+}
+.opponent.lit{transform:translateY(calc(var(--seat-arc,0px) - 3px)) scale(1.06)}
+.opponent.lit::before{display:none}
+.opponent.seat-act{animation:seatAct .38s cubic-bezier(.22,1.5,.36,1)}
+.opponent.seat-hit{animation:seatHit .42s ease-in-out}
+
+/* Mini Fanned Card Backs under each opponent */
+.opponent b{
+  margin-top:2px;
+  gap:5px;
+  font-size:11px;
+}
+.miniFan{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:24px;height:15px;
+}
+.miniFan i{
+  position:absolute;
+  width:10px;height:14px;
+  border-radius:2px;
+  background:linear-gradient(155deg,#2a3b58,#141f33);
+  border:1px solid #ddb972b3;
+  box-shadow:0 1px 2px #05121899;
+  transform:translateX(var(--mf-x,0px)) rotate(var(--mf-rot,0deg));
+  transform-origin:50% 90%;
+}
+.handCount{
+  display:inline-grid;place-items:center;
+  min-width:16px;height:16px;padding:0 4px;
+  border-radius:999px;
+  background:#0f2a2fe0;border:1px solid #8ec2b744;
+  color:#e4f5ee;font-size:10.5px;font-weight:850;line-height:1;
+}
+.opponent.lit .handCount{background:#ffd776;color:#271a0c;border-color:#fff2bd}
+.koStamp{
+  position:absolute;inset:auto -6px 18% -6px;
+  background:#b8252ae8;color:#fff3dc;
+  border:1.5px solid #ffd499;border-radius:5px;
+  font-size:10px;font-weight:950;text-align:center;line-height:1.25;
+  transform:rotate(-12deg);
+  box-shadow:0 2px 6px #071018cc;
+  pointer-events:none;
+}
+
+/* Comic Speech / Action Bubbles on Seats */
+.seatBubble{
+  position:absolute;
+  top:calc(100% + 2px);left:50%;
+  transform:translateX(-50%);
+  z-index:12;
+  padding:3px 9px;border-radius:999px;
+  background:#fff6de;color:#23180f;
+  border:1.5px solid #e5b865;
+  font-size:11px;font-weight:900;line-height:1.2;
+  white-space:nowrap;
+  box-shadow:0 4px 12px #06151bb8;
+  pointer-events:none;
+  animation:bubblePop .24s cubic-bezier(.22,1.5,.36,1);
+}
+.seatBubble::before{
+  content:"";position:absolute;top:-5px;left:50%;
+  width:8px;height:8px;
+  background:inherit;border-left:1.5px solid #e5b865;border-top:1.5px solid #e5b865;
+  transform:translateX(-50%) rotate(45deg);
+}
+.seatBubble.thinking{
+  background:#133136e0;color:#c7ebe0;border-color:#7fb8ac5e;
+  font-weight:750;font-size:10px;padding:2px 8px;
+  animation:thinkPulse 1.1s ease-in-out infinite alternate;
+}
+.seatBubble.thinking::before{border-color:#7fb8ac5e}
+.seatBubble[data-mode="nope"],.seatBubble[data-mode="out"]{
+  background:linear-gradient(180deg,#ff5e6c,#d92b45);color:#fff7ea;border-color:#ffc4c8;
+}
+.seatBubble[data-mode="nope"]::before,.seatBubble[data-mode="out"]::before{border-color:#ffc4c8}
+.seatBubble[data-mode="attack"]{
+  background:linear-gradient(180deg,#ff9c42,#e86624);color:#261005;border-color:#ffe1a6;
+}
+.seatBubble[data-mode="attack"]::before{border-color:#ffe1a6}
+.seatBubble[data-mode="defuse"]{
+  background:linear-gradient(180deg,#9cf0c5,#5bc997);color:#0c2d20;border-color:#dfffe9;
+}
+.seatBubble[data-mode="defuse"]::before{border-color:#dfffe9}
+.seatBubble[data-mode="draw"],.seatBubble[data-mode="insert"]{
+  background:#112e34d9;color:#cfe7df;border-color:#7fb8ac4f;
+  font-size:10px;font-weight:750;padding:2px 8px;
+  box-shadow:0 2px 6px #06151b80;
+}
+.seatBubble[data-mode="draw"]::before,.seatBubble[data-mode="insert"]::before{border-color:#7fb8ac4f}
+
+/* Target Lock-On Rings while Dragging Targeted Cards */
+.opponent.target-lockable .portrait{
+  box-shadow:0 0 0 2.5px #ffd772,0 0 0 6px #ff9d3b38,0 0 18px #ffbe5299;
+  animation:lockPulse .9s ease-in-out infinite alternate;
+}
+.opponent.target-locked{
+  transform:translateY(calc(var(--seat-arc,0px) - 5px)) scale(1.16)!important;
+  z-index:14;
+}
+.opponent.target-locked .portrait{
+  box-shadow:0 0 0 3px #fff1b8,0 0 0 6px #ff5a3c,0 0 26px #ff6e42dd!important;
+  animation:none!important;
+}
+
+/* 2. Center Table Felt Oval Ring, Steady Deck + Organic Messy Discard Pile */
+#stage::before{
+  inset:5% 6% 7%;
+  border-radius:46%/48%;
+  border:1.5px solid #ffd98a22;
+  background:radial-gradient(ellipse at 50% 42%,#c5eabf14 0%,#7dc4ad0a 48%,transparent 75%);
+  box-shadow:inset 0 0 42px #0722265c,0 0 0 7px #0b2c3024;
+}
+#stage.vacant .pile:last-child{display:grid}
+#stage:not(.vacant) .pile:first-child{width:var(--cw);height:var(--ch)}
+#middle{
+  gap:clamp(26px,9.5cqw,108px);
+  transform:translateY(min(6px,1.5cqh));
+}
+#stock{
+  transform:rotate(-2.4deg) scale(.97);
+  transition:transform .22s cubic-bezier(.22,1.4,.36,1),box-shadow .2s ease,filter .2s ease;
+  box-shadow:
+    0 1px #e8d4ad,1px 2px #342b33,
+    1px calc(var(--deck-depth,4) * .6px + 1px) #dfc29a,
+    2px calc(var(--deck-depth,4) * 1.1px + 1px) #2a2433,
+    2px calc(var(--deck-depth,4) * 1.4px + 1px) #bfa177,
+    4px 10px 16px #071d22c4;
+}
+#stock:not(:disabled){
+  box-shadow:
+    0 1px #e8d4ad,1px 2px #342b33,
+    1px calc(var(--deck-depth,4) * .6px + 1px) #dfc29a,
+    2px calc(var(--deck-depth,4) * 1.1px + 1px) #2a2433,
+    0 0 0 2px #ffe08a99,
+    0 0 22px #ffca5752,
+    4px 10px 18px #071d22cc;
+}
+@media (hover:hover) and (pointer:fine){
+  #stock:not(:disabled):hover{
+    transform:translateY(-5px) rotate(-4deg) scale(1.03);
+    filter:brightness(1.06);
+  }
+}
+/* Remove ugly gray sticker slapped over the draw pile cat face */
+#stock:disabled[data-unavailable]::after{display:none!important}
+#stock:disabled img{opacity:.76;filter:saturate(.78)}
+
+/* Organic Messy Discard Stack behind #centerPlay */
+.discardPile{position:relative}
+#discardStack{
+  position:absolute;inset:0;pointer-events:none;z-index:0;
+}
+#discardStack .stackCard{
+  position:absolute;inset:0;
+  transform:translate3d(var(--sx,0px),var(--sy,0px),0) rotate(var(--stilt,0deg));
+  filter:brightness(.76) saturate(.88);
+  opacity:.92;
+}
+#discardStack .stackCard>.card{
+  width:100%;height:100%;
+  box-shadow:0 2px 6px #06181ea8;
+}
+#centerPlay{z-index:1}
+#centerPlay:not(.shown){
+  border:2px dashed #ffd98a40;
+  background:radial-gradient(circle,#ffd98a0c 0%,#09262938 75%);
+  border-radius:14px;
+  color:#d8eadf99;
+}
+#centerPlay .empty{gap:4px}
+#centerPlay .empty span{font-size:clamp(12px,3.6cqh,15px);font-weight:850}
+#centerPlay .empty small{font-size:clamp(10px,2.8cqh,12px);color:#ffd98ab8;font-weight:750}
+
+/* Rich Player-Attributed Play Stamp anchored below Discard Pile (never collides with seat bubbles) */
+#playedBy{
+  bottom:auto;
+  top:calc(100% + min(11px,2.4cqh));
+  display:inline-flex;align-items:center;gap:6px;
+  padding:3px 11px 3px 4px;
+  border-radius:999px;
+  background:#123338f0;
+  border:1.5px solid #ffd98a77;
+  color:#fff6e0;
+  font-size:clamp(11.5px,3.6cqh,14px);
+  box-shadow:0 4px 14px #06181eb8;
+  z-index:4;
+}
+#playedBy .byAv{
+  width:22px;height:22px;border-radius:50%;overflow:hidden;flex:none;
+  border:1.5px solid #ffe08a;background:#102229;
+}
+#playedBy .byAv img{width:100%;height:100%;object-fit:cover}
+#playedBy b{color:#ffe08a;font-weight:950}
+#playedBy em{font-style:normal;color:#e7f6ee;font-weight:800}
+#playedBy[data-mode="nope"],#playedBy[data-mode="out"]{
+  background:linear-gradient(180deg,#8c2030f2,#5e1320f2);border-color:#ff8b99;
+}
+#playedBy[data-mode="nope"] em,#playedBy[data-mode="out"] em{color:#ffe4df}
+#playedBy[data-mode="attack"]{
+  background:linear-gradient(180deg,#7c3818f2,#54210cf2);border-color:#ffb164;
+}
+#playedBy[data-mode="attack"] em{color:#ffe3b8}
+#playedBy[data-mode="defuse"]{
+  background:linear-gradient(180deg,#185842f2,#103e2ff2);border-color:#7ef0c2;
+}
+#playedBy[data-mode="defuse"] em{color:#c9ffe6}
+
+/* 3. Dual-Line Live Action Feed */
+#ticker{height:auto;min-height:44px;padding:5px 14px}
+.feedCol{
+  display:flex;flex-direction:column;gap:1px;min-width:0;flex:1;
+}
+#prevMsg{
+  font-size:11px;line-height:1.2;color:#a8c8c094;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#message{font-weight:800;color:#f5fbf2}
+
+/* 4. Target Energy Arcs & Live Aiming Curve */
+.arc-fx,.aim-overlay{
+  position:fixed;inset:0;pointer-events:none;z-index:55;
+}
+.arc-line{
+  fill:none;stroke-width:4.5;stroke-linecap:round;
+  stroke-dasharray:600;stroke-dashoffset:600;
+  filter:drop-shadow(0 0 8px currentColor);
+  animation:arcShoot .46s cubic-bezier(.16,.84,.44,1) forwards;
+}
+.arc-hit{
+  fill:none;stroke-width:3.5;opacity:0;
+  transform-box:fill-box;transform-origin:center;
+  animation:arcHitRing .44s ease-out .16s forwards;
+}
+.aim-path{
+  fill:none;stroke-width:4;stroke-linecap:round;
+  stroke-dasharray:11 8;
+  filter:drop-shadow(0 0 8px #ffd978aa);
+  animation:aimDash .42s linear infinite;
+}
+.aim-path.locked{
+  stroke-width:5;
+  stroke-dasharray:14 6;
+  filter:drop-shadow(0 0 12px #ff6e42cc);
+}
+
+/* 5. Neighbor-Push Fanned Hand + Sleek Non-Wall Controls */
+#hand .card{
+  transform:translateX(var(--push,0px)) translateY(var(--drop)) rotate(var(--tilt));
+}
+@media (hover:hover) and (pointer:fine){
+  #hand .card:not(.chosen):not(.awaiting-face):not(.dealing-slot):not(.drag-origin):hover{
+    transform:translateX(0px) translateY(calc(var(--drop) - 20px)) rotate(0deg) scale(1.08);
+  }
+}
+#hand .card.chosen{
+  transform:translateX(0px) translateY(calc(var(--drop) - 26px)) rotate(0deg) scale(1.09);
+}
+#hand .card.drag-origin{
+  transform:translateX(0px) translateY(var(--drop)) rotate(var(--tilt)) scale(.94)!important;
+}
+#commands .cta:disabled{
+  background:#12252c70;
+  border-color:#7ea8a224;
+  color:#8ca4ac99;
+  box-shadow:none;
+}
+#commands, #hintline{transition:opacity .16s ease}
+#venue.is-dragging #commands,#venue.is-dragging #hintline{opacity:.16}
+#notice{bottom:calc(var(--handH) + var(--action) + var(--hintH) + 34px)}
+
+/* 6. Keyframes */
+@keyframes bubblePop{
+  0%{opacity:0;transform:translateX(-50%) translateY(-6px) scale(.68)}
+  70%{opacity:1;transform:translateX(-50%) translateY(2px) scale(1.06)}
+  100%{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
+}
+@keyframes thinkPulse{
+  from{opacity:.7;transform:translateX(-50%) scale(.96)}
+  to{opacity:1;transform:translateX(-50%) scale(1.02)}
+}
+@keyframes seatAct{
+  0%,100%{transform:translateY(var(--seat-arc,0px)) scale(1)}
+  40%{transform:translateY(calc(var(--seat-arc,0px) + 7px)) scale(1.1)}
+}
+@keyframes seatHit{
+  0%,100%{transform:translateY(var(--seat-arc,0px))}
+  22%{transform:translate(-6px,calc(var(--seat-arc,0px) - 3px)) rotate(-5deg)}
+  50%{transform:translate(6px,calc(var(--seat-arc,0px) - 2px)) rotate(5deg)}
+  76%{transform:translate(-3px,var(--seat-arc,0px)) rotate(-2deg)}
+}
+@keyframes lockPulse{
+  from{transform:scale(1)}
+  to{transform:scale(1.07)}
+}
+@keyframes arcShoot{
+  0%{stroke-dashoffset:600;opacity:.95}
+  60%{stroke-dashoffset:0;opacity:1}
+  100%{stroke-dashoffset:-140;opacity:0}
+}
+@keyframes arcHitRing{
+  0%{opacity:.95;transform:scale(.35)}
+  100%{opacity:0;transform:scale(1.85)}
+}
+@keyframes aimDash{
+  from{stroke-dashoffset:38}
+  to{stroke-dashoffset:0}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .seatBubble,.opponent.seat-act,.opponent.seat-hit,.opponent.target-lockable .portrait,
+  .arc-line,.arc-hit,.aim-path{animation:none!important}
+}
+
+/* =========================================================================
+   Route A v3: Showpiece Night-Market Homepage, Bomb Probability Gauge
+   (3-Segment Heat Meter + Multi-Draw / Known-Top), and Rich Card VFX.
+   ========================================================================= */
+
+/* 1. Showpiece Night-Market Lobby Homepage */
+#lobby{
+  position:relative;
+  overflow-x:hidden;
+  background:
+    radial-gradient(ellipse 72% 40% at 50% 6%,#ffbf5928 0%,transparent 68%),
+    radial-gradient(ellipse at 50% 42%,#2e6b5e 0%,#1d4d47 46%,#113537 78%,#0b252a 100%);
+}
+#lobby::before{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
+  background:url("art/night.svg") center bottom / 105% auto no-repeat;
+  opacity:.42;
+  filter:drop-shadow(0 -4px 16px #ffbe5926);
+}
+.lobbyNight{
+  position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0;
+}
+.lanternSpark{
+  position:absolute;bottom:14%;width:6px;height:6px;border-radius:50%;
+  background:radial-gradient(circle,#fff5c2 0%,#ffae42 55%,transparent 100%);
+  opacity:0;
+  animation:sparkRise 5.6s ease-in-out infinite;
+}
+.lanternSpark.s1{left:14%;animation-delay:0s}
+.lanternSpark.s2{left:28%;width:4px;height:4px;animation-delay:1.2s}
+.lanternSpark.s3{left:46%;animation-delay:2.6s}
+.lanternSpark.s4{left:66%;width:5px;height:5px;animation-delay:.7s}
+.lanternSpark.s5{left:80%;animation-delay:1.9s}
+.lanternSpark.s6{left:90%;width:4px;height:4px;animation-delay:3.2s}
+.lobbyShell{position:relative;z-index:1}
+
+/* 5-Card Interactive Hero Fan + Fuse Spark + Flavor Quip */
+.lobbyVisual{
+  width:min(88vw,310px);
+  height:clamp(168px,25dvh,228px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.lobbyFan{flex:1;width:100%}
+.fanTile{
+  cursor:pointer;
+  transition:transform .26s cubic-bezier(.22,1.45,.36,1),box-shadow .2s ease,filter .2s ease;
+}
+.fanAttack{
+  background:linear-gradient(155deg,#fff6da,#fff0c4 58%,#f4df9e);
+  border-color:#ff9b55aa;color:#211f22;
+  transform:translate(86%,14%) rotate(25deg) scale(.84);
+  z-index:2;
+}
+.fanAttack img{background:#f9e8b5}
+.fuseSpark{
+  position:absolute;top:24%;right:21%;width:14px;height:14px;border-radius:50%;
+  background:radial-gradient(circle,#fffef0 0%,#ffd24c 38%,#ff5722 72%,transparent 100%);
+  box-shadow:0 0 14px #ff8a33,0 0 24px #ff4522;
+  animation:fuseFlicker .55s ease-in-out infinite alternate;
+  pointer-events:none;
+}
+@media (hover:hover) and (pointer:fine){
+  .fanTile[data-quip]:hover{
+    z-index:10;
+    filter:brightness(1.06);
+    box-shadow:0 4px 0 #1b151e,0 0 24px #ffd46677,0 16px 28px #05161bd9;
+  }
+  .fanDefuse:hover{transform:translate(-56%,-6%) rotate(-6deg) scale(1.06)!important}
+  .fanBomb:hover{transform:translate(0,-12%) rotate(0deg) scale(1.14)!important}
+  .fanNope:hover{transform:translate(56%,-6%) rotate(6deg) scale(1.06)!important}
+  .fanAttack:hover{transform:translate(90%,0%) rotate(14deg) scale(.98)!important}
+}
+.lobbyQuip{
+  margin-top:4px;
+  padding:4px 12px;border-radius:999px;
+  background:#0c262cd9;border:1px solid #ffd98a4a;
+  color:#ffe39e;font-size:12px;font-weight:800;
+  box-shadow:0 3px 10px #06161b88;
+  white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;
+}
+
+/* Live Seat Roster on Homepage */
+#lobbyRoster{
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;
+  gap:6px;width:100%;margin-block:1px;
+}
+.rosterChip{
+  display:inline-flex;align-items:center;gap:4px;
+  padding:2px 8px 2px 3px;border-radius:999px;
+  background:#0e2e33cc;border:1px solid #88bfb23c;
+  color:#dff2ea;font-size:11.5px;font-weight:800;
+  animation:rosterPop .22s cubic-bezier(.22,1.45,.36,1);
+}
+.rosterChip.selfChip{
+  background:#342a18d9;border-color:#ffd77a88;color:#ffe59e;
+}
+.rosterChip img{width:20px;height:20px;border-radius:50%;object-fit:cover}
+.rosterChip em{font-style:normal}
+
+@media (min-width:900px) and (min-height:600px){
+  .lobbyShell{
+    grid-template-columns:minmax(310px,1.05fr) minmax(380px,1.15fr);
+    width:min(100%,940px);
+    gap:48px;
+  }
+  .lobbyVisual{width:360px;height:310px}
+  .fanTile{width:118px;border-radius:13px}
+  #lobbyRoster{justify-content:flex-start}
+}
+
+/* 2. Bomb Risk Probability Gauge & 3-Segment Heat Meter */
+#risk{
+  gap:5px;padding:4px 10px;border-radius:999px;
+  border:1px solid #8bc2b544;
+  background:#0e2d31eb;
+  font-size:clamp(11px,3.6cqh,13.5px);
+  box-shadow:0 3px 10px #06181eb0;
+}
+#risk .riskCopy{display:inline-flex;align-items:center;gap:4px}
+#risk .riskCopy b{color:#ffe08a;font-variant-numeric:tabular-nums;font-weight:950}
+#risk .riskCopy small{color:#b7d8ce;font-weight:750;font-size:.88em}
+#risk .riskSafe{color:#8ff5c6;font-weight:900}
+#risk .riskTag{color:#ffe6b8;font-weight:950}
+.riskBars{
+  display:inline-flex;align-items:flex-end;gap:2.5px;height:12px;margin-left:2px;
+}
+.riskBars i{
+  width:4px;border-radius:2px;background:#ffffff24;display:block;
+  transition:background .2s ease,box-shadow .2s ease;
+}
+.riskBars i:nth-child(1){height:6px}
+.riskBars i:nth-child(2){height:9px}
+.riskBars i:nth-child(3){height:12px}
+.riskBars[data-level="low"] i:nth-child(1){background:#5ee8ab;box-shadow:0 0 6px #5ee8ab88}
+.riskBars[data-level="warm"] i:nth-child(1),
+.riskBars[data-level="warm"] i:nth-child(2){background:#ffb347;box-shadow:0 0 6px #ffb34799}
+.riskBars[data-level="hot"] i{background:#ff543d;box-shadow:0 0 8px #ff543dcc}
+#risk[data-level="warm"] .riskCopy b{color:#ffc46b}
+#risk[data-level="hot"] .riskCopy b{color:#fff0a8}
+
+/* 3. Rich In-Game Stage VFX & Fresh Card Pop */
+#hand .card.fresh{animation:freshPop .34s cubic-bezier(.22,1.5,.36,1)}
+.vfx-burst{
+  position:fixed;pointer-events:none;z-index:48;
+  transform:translate(-50%,-50%);
+}
+.vfx-land-ring{
+  border-radius:50%;
+  border:3px solid #ffe08acc;
+  box-shadow:0 0 14px #ffca5566;
+  animation:vfxRingOut .34s cubic-bezier(.16,.84,.44,1) forwards;
+}
+.vfx-bomb-wave{
+  border-radius:50%;
+  background:radial-gradient(circle,#fff2a888 0%,#ff5c2b66 36%,transparent 72%);
+  border:4px solid #ff6234ee;
+  box-shadow:0 0 36px #ff4722cc,inset 0 0 28px #ffd15caa;
+  animation:vfxWaveHuge .58s cubic-bezier(.12,.86,.32,1) forwards;
+}
+.vfx-defuse-wave{
+  border-radius:50%;
+  background:radial-gradient(circle,#c9ffe766 0%,#4ee6a844 42%,transparent 72%);
+  border:3.5px solid #7cf8c8ee;
+  box-shadow:0 0 28px #4ce8aa99;
+  animation:vfxWaveHuge .54s cubic-bezier(.16,.84,.44,1) forwards;
+}
+.vfx-attack-wave{
+  border-radius:50%;
+  border:3.5px solid #ffad42ee;
+  box-shadow:0 0 26px #ff9129aa,inset 0 0 16px #ffe38877;
+  animation:vfxWaveHuge .46s cubic-bezier(.16,.84,.44,1) forwards;
+}
+.vfx-nope-slash::before,.vfx-nope-slash::after{
+  content:"";position:absolute;left:50%;top:50%;
+  width:115%;height:11px;border-radius:999px;
+  background:linear-gradient(90deg,transparent,#ff3b62 22%,#fff1cc 50%,#ff3b62 78%,transparent);
+  box-shadow:0 0 18px #ff2e58cc;
+}
+.vfx-nope-slash::before{transform:translate(-50%,-50%) rotate(38deg);animation:vfxSlash .42s cubic-bezier(.16,.84,.44,1) forwards}
+.vfx-nope-slash::after{transform:translate(-50%,-50%) rotate(-38deg);animation:vfxSlash .42s cubic-bezier(.16,.84,.44,1) .05s forwards}
+.vfx-shuffle-swirl{
+  border-radius:50%;
+  border:3px dashed #ffd978cc;
+  box-shadow:0 0 18px #ffca5555;
+  animation:vfxSwirl .52s ease-out forwards;
+}
+.vfx-peek-scan{
+  border-radius:50%;
+  border:3px solid #cfa8ffee;
+  background:radial-gradient(circle,#bfa0ff44 0%,transparent 70%);
+  box-shadow:0 0 24px #b88cffaa;
+  animation:vfxPeekUp .52s ease-out forwards;
+}
+.vfx-bottom-sweep{
+  height:14px!important;border-radius:999px;
+  background:linear-gradient(90deg,transparent,#5be0f7dd,#fff7d6,#5be0f7dd,transparent);
+  box-shadow:0 0 16px #48cfecbb;
+  animation:vfxBottomSweep .38s ease-out forwards;
+}
+.vfx-sparks i{
+  position:absolute;left:50%;top:50%;
+  width:7px;height:7px;border-radius:50%;
+  background:var(--sc,#ffe08a);
+  box-shadow:0 0 8px var(--sc,#ffe08a);
+  animation:vfxSparkFly .46s cubic-bezier(.16,.84,.44,1) forwards;
+}
+
+@keyframes sparkRise{
+  0%{transform:translateY(0) scale(.5);opacity:0}
+  25%{opacity:.85}
+  75%{opacity:.55}
+  100%{transform:translateY(-190px) translateX(18px) scale(1.1);opacity:0}
+}
+@keyframes fuseFlicker{
+  from{transform:scale(.82);opacity:.85}
+  to{transform:scale(1.25);opacity:1}
+}
+@keyframes rosterPop{
+  from{opacity:0;transform:scale(.76) translateY(4px)}
+  to{opacity:1;transform:none}
+}
+@keyframes freshPop{
+  0%{transform:translateX(var(--push,0px)) translateY(calc(var(--drop) - 18px)) rotate(var(--tilt)) scale(1.1)}
+  60%{transform:translateX(var(--push,0px)) translateY(calc(var(--drop) + 4px)) rotate(var(--tilt)) scale(.97)}
+  100%{transform:translateX(var(--push,0px)) translateY(var(--drop)) rotate(var(--tilt)) scale(1)}
+}
+@keyframes vfxRingOut{
+  0%{transform:translate(-50%,-50%) scale(.42);opacity:.95}
+  100%{transform:translate(-50%,-50%) scale(1.28);opacity:0}
+}
+@keyframes vfxWaveHuge{
+  0%{transform:translate(-50%,-50%) scale(.28);opacity:1}
+  65%{opacity:.88}
+  100%{transform:translate(-50%,-50%) scale(1.38);opacity:0}
+}
+@keyframes vfxSlash{
+  0%{opacity:0;width:20%}
+  28%{opacity:1;width:120%}
+  100%{opacity:0;width:130%}
+}
+@keyframes vfxSwirl{
+  0%{transform:translate(-50%,-50%) scale(.55) rotate(0deg);opacity:.95}
+  100%{transform:translate(-50%,-50%) scale(1.22) rotate(135deg);opacity:0}
+}
+@keyframes vfxPeekUp{
+  0%{transform:translate(-50%,-35%) scale(.55);opacity:.95}
+  100%{transform:translate(-50%,-85%) scale(1.26);opacity:0}
+}
+@keyframes vfxBottomSweep{
+  0%{transform:translate(-50%,-50%) scaleX(.35);opacity:1}
+  100%{transform:translate(-50%,-20%) scaleX(1.3);opacity:0}
+}
+@keyframes vfxSparkFly{
+  0%{transform:translate(-50%,-50%) scale(1.1);opacity:1}
+  100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.15);opacity:0}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .lanternSpark,.fuseSpark,.rosterChip,#hand .card.fresh,.vfx-burst{animation:none!important}
+}
+
+/* History (牌谱) Bomb & Nope Highlights */
+.historyRow{flex-wrap:wrap;row-gap:4px}
+.historyRow>span{flex:1;min-width:140px}
+.histTag{
+  display:inline-flex;align-items:center;gap:4px;
+  font-style:normal;font-size:11px;font-weight:900;line-height:1.15;
+  padding:2px 8px;border-radius:999px;white-space:nowrap;
+}
+.historyRow[data-mode="defuse"],.historyRow[data-mode="out"]{
+  margin:5px -6px;padding:10px 10px 10px 12px;border-radius:12px;
+  border-top:0;
+}
+.historyRow[data-mode="defuse"]{
+  background:linear-gradient(95deg,#522c1be8,#243b37de 72%);
+  border:1px solid #ff9c5488;
+  box-shadow:inset 4px 0 0 #ff8c3a,0 3px 10px #06141a75;
+}
+.historyRow[data-mode="defuse"]>span{color:#fff4dc;font-weight:850}
+.histDefuse{background:#ff944238;color:#ffd38f;border:1px solid #ffa45c99}
+.historyRow[data-mode="out"]{
+  background:linear-gradient(95deg,#6e1c27f2,#3c1520e5 74%);
+  border:1px solid #ff6357a8;
+  box-shadow:inset 4px 0 0 #ff4838,0 3px 12px #06141a90;
+}
+.historyRow[data-mode="out"]>span{color:#ffeae6;font-weight:900}
+.histOut{background:#ff4b3b4c;color:#ffd3cc;border:1px solid #ff7666bb}
+.historyRow[data-mode="nope"]{
+  margin:3px -4px;padding:8px 8px 8px 10px;border-radius:10px;
+  background:#361e2e8c;border-top:0;border:1px solid #ff688444;
+  box-shadow:inset 3px 0 0 #ff5978;
+}
+.histNope{background:#ff54742e;color:#ffb8c8;border:1px solid #ff6b8866}
+
+/* =========================================================================
+   First-Principles Aesthetic Simplification:
+   Quiet chrome, compact floating action dock, larger breathing felt stage.
+   ========================================================================= */
+#awning{
+  padding:var(--north) var(--edge) clamp(3px,.6dvh,7px);
+}
+.mark h1{
+  font-size:clamp(21px,2.8dvh,27px);
+  letter-spacing:.05em;
+  background:linear-gradient(180deg,#fffef6 0%,#ffe39a 85%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+#awning button{
+  height:38px;min-width:44px;padding:0 11px;border-radius:999px;
+  font-size:13px;font-weight:780;
+  background:#ffffff0d;border:1px solid #d4ece41c;box-shadow:none;
+  color:#dcebe6;
+}
+#awning button:hover:not(:disabled){background:#ffffff18;border-color:#ffe08a44}
+#awning #pace{padding-inline:11px}
+
+/* Slimmer, more refined bottom rail so hand hugs the felt */
+:root{
+  --statusH:clamp(34px,4.6dvh,42px);
+  --action:clamp(42px,5.5dvh,48px);
+  --hintH:clamp(22px,3.1dvh,28px);
+}
+#mytable{
+  grid-template-rows:var(--statusH) calc(var(--action) + 4px) var(--hintH) var(--handH);
+}
+.playerbar{gap:8px}
+.self{font-size:12.5px;color:#cde0dc}
+.self img{width:26px}
+.arrange{height:36px;font-size:12.5px;color:#a9c7c4;padding:0 8px;border-radius:999px}
+.arrange:hover:not(:disabled){background:#ffffff0e;color:#eef7f2}
+#commands{
+  max-width:520px;
+  gap:8px;
+  padding-bottom:1px;
+}
+#commands .cta{
+  border-radius:999px;
+  font-size:clamp(15px,4.1vw,18px);
+  min-height:var(--action);
+}
+#commands .cta.ghost:not(:disabled){
+  background:#ffffff0c;
+  border-color:#98c4bc29;
+  color:#cfe3df;
+  box-shadow:none;
+  font-size:clamp(13px,3.6vw,15px);
+}
+#commands .cta.ghost:hover:not(:disabled){background:#ffffff16;color:#fff6de}
+#hintline{
+  font-size:clamp(11.5px,3.1vw,13px);
+  color:#99b7b8;
+  opacity:.78;
+}
+#hintline.warn-pill{opacity:1;font-size:clamp(12px,3.3vw,13.5px)}
+
+/* Cleaner Lobby rhythm */
+.lobbyBody{gap:8px}
+.lobbyQuick{
+  padding:9px 12px;
+  background:#0a262a99;
+  border-color:#8bc2b329;
+  font-size:clamp(12px,3.2vw,13px);
+}
+.lobbyRules{
+  background:transparent;border-color:#8bc2b320;
+  padding:2px 8px;
+}
+#lobbyCaption{font-size:12.5px;color:#b8d7ce;opacity:.9}
+@media (min-width:900px) and (min-height:600px){
+  .playerbar,#hintline{width:min(100%,760px)}
+  #commands{width:min(100%,520px)}
+  #awning button{height:36px}
+}

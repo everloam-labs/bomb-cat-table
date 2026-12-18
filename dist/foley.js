@@ -15,7 +15,7 @@ function create({host,enabled}){
       const Audio=host.AudioContext||host.webkitAudioContext;
       if(!Audio)return;
       if(!ctx){
-        ctx=new Audio();bus=ctx.createGain();bus.gain.value=.63;bus.connect(ctx.destination);
+        ctx=new Audio();bus=ctx.createGain();bus.gain.value=.76;bus.connect(ctx.destination);
       }
       if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume()?.catch?.(()=>{});
     }catch{/* Browsers without audio still have visual feedback. */}
@@ -60,6 +60,10 @@ function create({host,enabled}){
         case 'tap':
           if(ctx.currentTime-lastTap<.044)return;lastTap=ctx.currentTime;
           paper(0,2500,6200,.045,.055);tone(0,650,950,.048,.041);break;
+        case 'lift':
+          paper(0,2100,5400,.058,.062);tone(0,480,820,.055,.046);break;
+        case 'snap':
+          paper(0,3200,1400,.052,.058);tone(0,520,310,.064,.052,'triangle');break;
         case 'deal':case 'shuffle':
           for(let i=0;i<4;i++)paper(i*.054*short,i%2?5100:2400,i%2?980:5500,.063,.081);
           tone(.18*short,300,135,.08,.05,'triangle');break;
@@ -74,20 +78,25 @@ function create({host,enabled}){
           tone(contact,228,96,.068*short,.072,'triangle');break;
         }
         case 'play':
-          paper(0,1750,6400,.09*short,.082);paper(.08*short,1900,740,.075,.067);
-          tone(.08*short,265,78,.112*short,.096,'triangle');break;
+          paper(0,1850,6500,.085*short,.09);paper(.075*short,1850,720,.072,.08);
+          tone(.075*short,285,78,.11*short,.11,'triangle');break;
         case 'nope':
-          paper(0,6000,890,.078,.078);tone(0,386,281,.11,.067,'triangle');
-          tone(.073*short,291,180,.132,.063,'triangle');break;
+          paper(0,6200,780,.09,.12);tone(0,420,240,.11,.095,'triangle');
+          tone(.055*short,260,115,.14,.095,'sawtooth');break;
         case 'defuse':
-          paper(0,5100,3500,.041,.097);paper(.038,4710,2150,.036,.077);
-          [659,988,1318].forEach((f,i)=>tone(.06+i*.062*short,f,f*.995,.159*short,.044));break;
+          paper(0,5400,3200,.055,.11);paper(.042,4600,1800,.048,.09);
+          [587.33,783.99,987.77,1318.5].forEach((f,i)=>tone(.055+i*.055*short,f,f*1.005,.18*short,.055));break;
         case 'out':
-          paper(0,2900,210,.274*short,.171,'lowpass');tone(0,171,47,.324*short,.122,'triangle');break;
+          paper(0,3200,160,.34*short,.22,'lowpass');
+          tone(0,185,38,.38*short,.16,'triangle');
+          tone(.02,95,28,.32*short,.14,'sawtooth');break;
         case 'attack':
-          tone(0,260,131,.078,.062,'triangle');tone(.075,394,168,.081,.057,'triangle');break;
+          paper(0,4800,1400,.05,.075);
+          tone(0,310,130,.082,.09,'sawtooth');tone(.068*short,460,180,.095,.085,'triangle');break;
+        case 'peek':
+          [523.25,659.25,783.99].forEach((f,i)=>tone(i*.045*short,f,f*1.02,.11,.038));break;
         case 'win':
-          [392,523.25,659.25,783.99].forEach((f,i)=>tone(i*.077,f,f,.262,.052));break;
+          [392,523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(i*.072,f,f,.28,.062));break;
       }
     }catch{/* No failed sound can block a transition. */}
   }

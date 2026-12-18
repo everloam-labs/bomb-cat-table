@@ -1,5 +1,5 @@
-/* Gestures only choose or release cards. No gesture can play, draw or
- * confirm a target. Native pan-x always wins for an overflowing hand. */
+/* Hand gestures: tap/sweep to choose cards, or drag upward onto the table
+ * to throw & play with elastic snap-back. Native pan-x still wins when scrolling. */
 (function(root){
 'use strict';
 const {match}=typeof module!=='undefined'?require('./engine.js'):root.NightMarket;
@@ -42,7 +42,8 @@ function bind(hand,api){
   function stopHold(){clearTimeout(holdTimer);holdTimer=0}
   function abort(restore=true){
     stopHold();
-    if(restore&&move?.mode&&move.target.isConnected)apply(move.original);
+    if(move?.mode==='drag')api.drag?.cancel?.();
+    else if(restore&&move?.mode&&move.target.isConnected)apply(move.original);
     move=null;
   }
   document.addEventListener('pointerdown',ev=>{
@@ -56,7 +57,7 @@ function bind(hand,api){
     const cards=api.cards(),index=cards.findIndex(c=>c.id===Number(target.dataset.id));
     if(index<0||api.stillTurning?.(cards[index].id))return;
     const startX=hand.getBoundingClientRect().left;
-    const m=move={pid:ev.pointerId,target,x:ev.clientX,y:ev.clientY,index,cards,
+    const m=move={pid:ev.pointerId,target,x:ev.clientX,y:ev.clientY,lastX:ev.clientX,vx:0,index,cards,
       original:api.selection().slice(),mode:null,canSelect:api.canSelect(),overflow:api.overflow(),
       edges:[...hand.children].map(el=>startX+el.offsetLeft)};
     holdTimer=setTimeout(()=>{
@@ -71,16 +72,21 @@ function bind(hand,api){
     if(!m||m.pid!==ev.pointerId)return;
     if(!m.target.isConnected||api.blocked()){abort();return}
     const x=ev.clientX-m.x,y=ev.clientY-m.y;
+    m.vx=m.vx*.55+(ev.clientX-m.lastX)*.45;
+    m.lastX=ev.clientX;
     if(!m.mode&&Math.hypot(x,y)<9)return;
     stopHold();
     if(!m.mode){
       if(!m.canSelect)m.mode='ignore';
-      else if(Math.abs(x)>Math.abs(y)*1.05)m.mode=m.overflow||api.oneOnly()?'scroll':'sweep';
+      else if(Math.abs(x)>Math.abs(y)*1.12)m.mode=m.overflow||api.oneOnly()?'scroll':'sweep';
+      else if(y<-9&&api.drag?.start?.(m.cards[m.index].id,m.target,ev))m.mode='drag';
       else m.mode='vertical';
     }
     if(m.mode==='scroll'||m.mode==='ignore')return;
     if(ev.cancelable)ev.preventDefault();
-    if(m.mode==='sweep'){
+    if(m.mode==='drag'){
+      api.drag.move(ev.clientX,ev.clientY,x,y,m.vx);
+    }else if(m.mode==='sweep'){
       let last=0;
       for(let i=1;i<m.edges.length;i++)if(ev.clientX>=m.edges[i])last=i;
       apply(sweep(m.cards,m.index,last));
@@ -92,8 +98,14 @@ function bind(hand,api){
   },{passive:false});
   document.addEventListener('pointerup',ev=>{
     if(!move||move.pid!==ev.pointerId)return;
-    if(move.mode)suppressUntil=time()+300;
-    abort(false);
+    const m=move;
+    move=null;
+    stopHold();
+    if(m.mode)suppressUntil=time()+320;
+    if(m.mode==='drag'){
+      const x=ev.clientX-m.x,y=ev.clientY-m.y;
+      api.drag.end(ev.clientX,ev.clientY,x,y);
+    }
   });
   document.addEventListener('pointercancel',()=>abort());
   hand.addEventListener('contextmenu',ev=>{if(move||suppressUntil>time())ev.preventDefault()});

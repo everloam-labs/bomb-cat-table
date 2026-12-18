@@ -127,7 +127,12 @@ function stagePresentation(stage){
 function lobby(n,refocus=false){
   stagedSeats=n;stagePresentation('setup');viewChange++;
   $('lobbySeats').innerHTML=Array.from({length:7},(_,i)=>button('lobbySeat',i+2+' 人','','data-num="'+(i+2)+'" aria-pressed="'+(n===i+2)+'"')).join('');
-  $('lobbyCaption').textContent='你 + '+(n-1)+' 位电脑 · 每席 '+STARTING+' 张';
+  const roster=$('lobbyRoster');
+  if(roster){
+    const seatsNames=['你','团子','乌龙','麻薯','泡芙','阿橘','墨墨','青豆'];
+    roster.innerHTML=Array.from({length:n},(_,i)=>'<span class="rosterChip'+(i===0?' selfChip':'')+'">'+avatar(i)+'<em>'+seatsNames[i]+'</em></span>').join('');
+  }
+  $('lobbyCaption').textContent='每席 '+STARTING+' 张 · 炸弹 '+(n-1)+' 张 · 上滑甩牌或点牌即出';
   $('lobbyStart').textContent='开始 '+n+' 人局';
   $('lobbyStart').disabled=false;
   if(refocus&&byKeys)putFocus($('lobbySeats').querySelector('[data-num="'+n+'"]'));
@@ -149,7 +154,9 @@ function visibleRow(e){
   }
   return {mark,turn:e.turn,message:lineFor(e)};
 }
-let choosing=false,gesture,shownChoice=-1,paused=!!document.hidden,centerKey='';
+let choosing=false,gesture,shownChoice=-1,paused=!!document.hidden,centerKey='',stackKey='';
+const seatBubbles=new Map(),seatAnim=new Map();
+let hoverHandIdx=-1;
 const fx=MiaoMotion.create({host:document,layer:$('motions'),reduced,card,back:img('back')});
 const mixer=MiaoFoley.create({host:window,enabled:()=>settings.sound&&!paused});
 const unlock=()=>mixer.unlock();
@@ -207,7 +214,7 @@ function controls(){
   $('pace').innerHTML='<span>电脑</span> <b>'+settings.speed+'×</b>';
   $('pace').setAttribute('aria-label','电脑速度 '+settings.speed+' 倍，点击切换到 '+nextSpeed+' 倍');
   $('historyIcon').innerHTML=icon('history');
-  $('seats').innerHTML='<span>'+seatsLabel(s.n)+'<small>你 + '+(s.n-1)+' 位电脑</small></span>'+icon('chevron');
+  $('seats').innerHTML='<span>'+seatsLabel(s.n)+'</span>'+icon('chevron');
   $('seats').setAttribute('aria-label',seatsLabel(s.n)+'，切换人数或重新开局');
   $('spread').innerHTML=icon('grid')+'看全牌';
   $('spread').setAttribute('aria-label','摊开全部手牌，只有你能看到');
@@ -229,7 +236,7 @@ function showMenu(keep=false){
       '<div class="speedOptions" role="group" aria-label="电脑速度"><strong>电脑速度</strong><div>'+choices+'</div><p>0.5× 放慢电脑操作，你照常出牌。</p></div>'+
       button('sound',icon(settings.sound?'sound':'silent')+(settings.sound?'关闭音效':'开启音效'),'','aria-pressed="'+settings.sound+'"')+
     '</div><details class="installNote"><summary>添加到手机主屏幕</summary><p>iPhone：在 Safari 点「分享」→「添加到主屏幕」。安卓：在 Chrome 菜单找「安装应用」或「添加到主屏幕」。浏览器提供的选项可能不同。</p><p>横屏更适合看手牌，竖屏也能玩。请联网打开；独立窗口可能需要重新登录，旧标签页的牌局不会同步过去。</p></details><p class="captionText muted">单机牌桌 · 你和 '+(s.n-1)+' 位电脑玩家。打开菜单时暂停。</p>'+
-    '<div class="actions">'+(s.phase==='reclaim'?'':cta('seat','换桌重开','ghost'))+cta('close','继续牌局','cool')+'</div>',keep);
+    '<div class="actions">'+(s.phase==='reclaim'?'':cta('home','返回主页','ghost')+cta('seat','换人数','ghost'))+cta('close','继续牌局','cool')+'</div>',keep);
 }
 function notice(msg){
   clearTimeout(noticeID);$('notice').textContent=msg;$('notice').classList.add('on');
@@ -283,7 +290,7 @@ function start(n,restored=null){
   const restarted=!!s,refocus=byKeys&&restarted;
   cancelTimer();gesture?.abort(false);removeTarget();closeSheet();
   selected=[];spread=false;fiveMode=false;reclaimId=null;shownOut=false;finishOffered=false;shownChoice=-1;
-  fx.clear();mixer.silence();centerKey='';$('notice').classList.remove('on');
+  fx.clear();mixer.silence();centerKey='';stackKey='';seatBubbles.clear();seatAnim.clear();hoverHandIdx=-1;$('notice').classList.remove('on');
   g=restored||MiaoSession.create(n);s=g.s;protect(restarted?280:0);storage.write('seats',n);
   settings.speed=validPace(settings.preference)?settings.preference:1;lastBotWaitChanged=true;
   stagePresentation('play');controls();saveSession();$('scrollHand').scrollLeft=0;
@@ -294,34 +301,60 @@ function start(n,restored=null){
   if(restored&&s.phase!=='end'&&s.serial>1)notice('已恢复上一局 · '+n+' 人桌');
   resumeTable();if(refocus||byKeys)focusDesk();
 }
-function playLabel(face){
-  if(!face)return '等待首出';
-  return label(face.who)+(face.mode==='defuse'?'自动打出':face.mode==='out'?'出局':face.mode==='nope'?'拦截':face.mode==='reclaim'?'取回':'打出');
+function playActionSummary(face){
+  if(!face)return '';
+  if(face.mode==='defuse')return '泻火保命！';
+  if(face.mode==='out')return '触雷出局';
+  if(face.mode==='nope')return face.text.includes('反')?'反否决！':'否决拦截！';
+  if(face.mode==='reclaim')return '从弃牌堆取回';
+  const n=face.faces.length,t=face.faces.at(-1);
+  if(face.mode==='attack')return '攻击 · 连打';
+  if(n===2&&face.mode==='play')return '对子 · 随机抢牌';
+  if(n===3&&face.mode==='play')return '三张 · 点名要牌';
+  if(n===5&&face.mode==='play')return '五种牌 · 换弃牌';
+  return '打出「'+name(t)+'」';
+}
+function renderDiscardStack(topCount){
+  const host=$('discardStack');
+  if(!host)return;
+  const hist=s.discard.slice(0,Math.max(0,s.discard.length-topCount)).slice(-5);
+  const sig=hist.map(c=>c.id).join('.');
+  if(sig===stackKey)return;
+  stackKey=sig;
+  host.innerHTML=hist.map((c,idx)=>{
+    const angle=((c.id*37+idx*19)%27)-13;
+    const ox=((c.id*17)%13)-6,oy=((c.id*29)%11)-5;
+    return '<div class="stackCard" style="--sx:'+ox+'px;--sy:'+oy+'px;--stilt:'+angle+'deg;z-index:'+(idx+1)+'">'+card(c.type)+'</div>';
+  }).join('');
 }
 function showCenter(){
-  const center=$('centerPlay'),face=s.face,cs=pickCards(),held=cs.length>0;
-  const types=held?cs.map(c=>c.type):face?.faces||[];
+  const center=$('centerPlay'),face=s.face;
+  const types=face?.faces||[];
   $('stage').classList.toggle('vacant',!types.length);
   center.classList.toggle('shown',!!types.length);
-  center.classList.toggle('unplayed',held);
-  const sig=(held?'held':face?.num||0)+':'+types.join('.');
+  center.classList.remove('unplayed');
+  const sig=(face?.num||0)+':'+types.join('.');
   if(sig!==centerKey){
     centerKey=sig;
-    center.innerHTML=types.length?types.map((type,i,a)=>card(type,{act:'preview',label:(held?'查看已选手牌：':'查看桌面牌：')+name(type)})
-      .replace('--tone:','--shift:'+((i-(a.length-1)/2)*19)+'%;--tilt:'+((i-(a.length-1)/2)*10)+'deg;--tone:')).join(''):
-      '<span class="empty">'+icon('paw')+'出牌区</span>';
+    const baseTilt=face?((face.num*23)%13)-6:0;
+    center.innerHTML=types.length?types.map((type,i,a)=>card(type,{act:'preview',label:'查看桌面牌：'+name(type)})
+      .replace('--tone:','--shift:'+((i-(a.length-1)/2)*19)+'%;--tilt:'+(baseTilt+(i-(a.length-1)/2)*11)+'deg;--tone:')).join(''):
+      '<span class="empty">'+icon('paw')+'<span>出牌区</span><small>上滑甩牌</small></span>';
   }
+  renderDiscardStack(types.length);
   const badge=$('playedBy');
-  badge.classList.toggle('unstaged',held);
-  badge.textContent=held?(s.phase==='favor'?'待交出':cs.length===1?'手牌预览':'预览 · '+(name(picked())||(fiveMode?cs.length+'/5':'已选 '+cs.length+' 张'))):playLabel(face);
-  const last=held&&face;
-  $('lastPlay').hidden=!last;
-  $('message').hidden=!!last;
-  if(last){
-    const type=face.faces.at(-1),what=face.mode==='play'&&face.faces.length>1?face.faces.length===2?'对子':face.faces.length===5?'五种牌':'三张':name(type);
-    $('lastPlay').innerHTML=img(C[type].art)+'<span>上手 · '+label(face.who)+' · '+what+'</span><small>公开弃牌</small>';
+  if(face){
+    badge.hidden=false;
+    badge.classList.remove('unstaged');
+    badge.dataset.mode=face.mode;
+    badge.innerHTML='<span class="byAv">'+avatar(face.who)+'</span><b>'+escapeText(label(face.who))+'</b><em>'+escapeText(playActionSummary(face))+'</em>';
+  }else{
+    badge.hidden=true;
+    badge.textContent='';
   }
-  $('ticker').setAttribute('aria-label',(last?$('lastPlay').textContent:lineFor(s.event))+'，查看牌局记录');
+  $('lastPlay').hidden=true;
+  $('message').hidden=false;
+  $('ticker').setAttribute('aria-label',lineFor(s.event)+'，查看牌局记录');
 }
 function status(){
   const who=current(),wait=!intro&&!g.humanAction()&&s.phase!=='end';
@@ -338,21 +371,81 @@ function status(){
     (!who?(s.turn===1&&s.serial===1?'你先手':'你的回合'):label(who)+'的回合')+debt;
   if($('current').innerHTML!==message)$('current').innerHTML=message;
 }
+function drawBombChance(bombs,deckLen,draws=1){
+  if(bombs<=0||deckLen<=0)return 0;
+  if(bombs>=deckLen)return 100;
+  let safe=1;
+  const steps=Math.min(draws,deckLen);
+  for(let i=0;i<steps;i++)safe*=Math.max(0,deckLen-bombs-i)/(deckLen-i);
+  return Math.min(100,Math.max(1,Math.round((1-safe)*100)));
+}
+function riskBadgeHtml(bombs,deckLen){
+  const knownTop=!intro&&s.p[0].alive?s.p[0].known[0]:null;
+  const p1=drawBombChance(bombs,deckLen,1);
+  const due=myTurn()&&s.attacked&&s.due>1?s.due:1;
+  const pDue=due>1?drawBombChance(bombs,deckLen,due):p1;
+  let level='low',copy='';
+  if(knownTop?.type==='bomb'){
+    level='hot';
+    copy='<span class="riskTag">牌顶必雷</span><b>100%</b>';
+  }else if(knownTop){
+    level=p1>=30?'warm':'low';
+    copy='<span class="riskSafe">牌顶安全</span><small>堆内 '+p1+'%</small>';
+  }else{
+    level=pDue>=30?'hot':pDue>=15?'warm':'low';
+    copy=due>1
+      ?'炸弹 '+bombs+'/'+deckLen+' · 连抽'+due+'张 <b>'+pDue+'%</b>'
+      :'炸弹 '+bombs+'/'+deckLen+' · 约 <b>'+p1+'%</b>';
+  }
+  return {
+    level,
+    html:icon('fuse')+'<span class="riskCopy">'+copy+'</span><span class="riskBars" data-level="'+level+'" aria-hidden="true"><i></i><i></i><i></i></span>'
+  };
+}
+function miniFanHtml(count){
+  const shown=Math.min(5,count);
+  const slivers=Array.from({length:shown},(_,k)=>{
+    const off=k-(shown-1)/2;
+    return '<i style="--mf-rot:'+(off*11)+'deg;--mf-x:'+(off*4)+'px"></i>';
+  }).join('');
+  return '<span class="miniFan" aria-hidden="true">'+slivers+'</span><span class="handCount">'+count+'</span>';
+}
 function board(){
   const who=intro?-1:current(),quench=s.phase==='defuse'&&!s.actor;
   $('arena').classList.toggle('crowded',s.n>5);
   $('stage').classList.toggle('quenched',quench);
   $('splash').hidden=!quench;
+  const oppCount=s.p.length-1,midOpp=(oppCount-1)/2;
+  const tNow=now();
   $('opponents').innerHTML=s.p.slice(1).map((p,j)=>{
     const i=j+1,lit=s.phase!=='end'&&i===who&&p.alive,shown=intro?intro.counts[i]:p.h.length;
-    return '<div class="opponent'+(lit?' lit':'')+(p.alive?'':' dead')+'" id="seat'+i+'" aria-label="电脑 '+p.name+'，'+(p.alive?shown+' 张手牌':'已出局')+(lit?'，正在行动':'')+'">'+
-      '<span class="portrait">'+avatar(i)+'</span><strong>'+p.name+'</strong><b>'+(p.alive?icon('cards')+shown:'出局')+'</b></div>';
+    const dist=oppCount>2?Math.abs(j-midOpp)/Math.max(1,midOpp):0;
+    const arcY=(dist*dist*(oppCount>4?9:6)).toFixed(1)+'px';
+    const bub=seatBubbles.get(i);
+    const liveBub=bub&&bub.until>tNow?bub:null;
+    const anim=seatAnim.get(i);
+    const liveAnim=anim&&anim.until>tNow?' '+anim.cls:'';
+    const bubbleHtml=liveBub?'<span class="seatBubble" data-mode="'+liveBub.mode+'">'+escapeText(liveBub.text)+'</span>':
+      (lit&&!intro?'<span class="seatBubble thinking" aria-hidden="true">思考中…</span>':'');
+    return '<div class="opponent'+(lit?' lit':'')+(p.alive?'':' dead')+liveAnim+'" id="seat'+i+'" style="--seat-arc:'+arcY+'" aria-label="电脑 '+p.name+'，'+(p.alive?shown+' 张手牌':'已出局')+(lit?'，正在行动':'')+'">'+
+      '<span class="portrait">'+avatar(i)+(p.alive?'':'<span class="koStamp" aria-hidden="true">已炸飞</span>')+'</span><strong>'+p.name+'</strong><b>'+(p.alive?miniFanHtml(shown):'出局')+'</b>'+bubbleHtml+'</div>';
   }).join('');
-  $('remaining').textContent=(intro?intro.total-intro.sent:s.deck.length)+' 张';
-  $('risk').innerHTML=icon('fuse')+'炸弹 <b>× '+Math.max(0,g.alive()-1-(s.phase==='defuse'?1:0))+'</b>';
+  const bombs=Math.max(0,g.alive()-1-(s.phase==='defuse'?1:0)),deckLen=intro?intro.total-intro.sent:s.deck.length;
+  $('remaining').textContent=deckLen+' 张';
+  $('stock').style?.setProperty?.('--deck-depth',String(Math.max(1,Math.min(6,Math.ceil(deckLen/10)))));
+  const riskInfo=riskBadgeHtml(bombs,deckLen);
+  $('risk').innerHTML=riskInfo.html;
+  if($('risk').dataset)$('risk').dataset.level=riskInfo.level;
+  if($('stage').dataset)$('stage').dataset.tension=riskInfo.level==='low'?'':riskInfo.level;
   $('stock').disabled=!myTurn()||choosing;
   const text=intro?'按座位轮流发牌':lineFor(s.event);
   if($('message').textContent!==text)$('message').textContent=text;
+  const prevEl=$('prevMsg');
+  if(prevEl){
+    const prevEv=!intro&&s.log[1]?lineFor(s.log[1]):'';
+    prevEl.textContent=prevEv;
+    prevEl.hidden=!prevEv;
+  }
   showCenter();
   $('self').className='self'+(who===0&&s.phase!=='end'?' lit':'');
   $('self').innerHTML=avatar(0)+'<span>你 <b>'+(intro?intro.counts[0]:s.p[0].h.length)+'</b><small> 张</small></span>';
@@ -368,9 +461,26 @@ function resizeHand(){
   hand.classList.remove('indexed');
   hand.style.width=extent+'px';
   $('scrollHand').classList.toggle('overflowing',overflow);
+  const fan=!overflow&&n>=2&&n<=8&&!wideView();
+  const maxTilt=n<=4?3.8:n<=6?2.8:2.0,arc=n<=5?4.2:2.4,mid=(n-1)/2;
   Array.from(hand.children).forEach((el,i)=>{
     el.style.setProperty('--x',pad+i*step+'px');
-    el.style.setProperty('--tilt','0deg');el.style.setProperty('--drop','0px');
+    const off=i-mid;
+    el.style.setProperty('--tilt',fan?(off*maxTilt).toFixed(2)+'deg':'0deg');
+    el.style.setProperty('--drop',fan?(off*off*arc).toFixed(1)+'px':'0px');
+    el.style.setProperty('--push','0px');
+  });
+  applyHandPush();
+}
+function applyHandPush(){
+  const cards=[...hand.children].filter(el=>el.classList?.contains('card'));
+  const overflow=$('scrollHand').classList.contains('overflowing');
+  const active=hoverHandIdx>=0?hoverHandIdx:(selected.length===1?cards.findIndex(el=>Number(el.dataset.id)===selected[0]):-1);
+  cards.forEach((el,i)=>{
+    if(overflow||active<0||i===active){el.style.setProperty('--push','0px');return}
+    const d=i-active,sign=d>0?1:-1;
+    const px=Math.abs(d)===1?12:Math.abs(d)===2?5:0;
+    el.style.setProperty('--push',(sign*px)+'px');
   });
 }
 function renderHand(freshId){
@@ -403,8 +513,8 @@ const suggestText=cs=>{
   if(combos[k])return '<b>'+name(k)+'</b> · '+combos[k].hint;
   if(!cs.length){
     if(!s.p[0].h.length)return '摸一张牌，结束这个回合';
-    if($('scrollHand').classList.contains('overflowing'))return '<span class="firstMove"><span>点牌再出 · 摸牌结束回合</span><span>左右滑看牌 · 或点「看全牌」</span></span>';
-    return '点牌抬起，再点出牌 · 不出就摸牌';
+    if($('scrollHand').classList.contains('overflowing'))return '<span class="firstMove"><span>上滑甩牌或点牌再出 · 摸牌结束回合</span><span>左右滑看牌 · 或点「看全牌」</span></span>';
+    return '上滑甩牌直接出 · 点牌也能选 · 不出就摸牌';
   }
   const type=cs[0].type,c=C[type];
   return '<b>'+c.name+'</b> · '+(k?c.hint:type==='nope'?'别人出牌时才能拦截':type==='defuse'?'遇险自动使用，不用单出':type==='wild'?'再选一只普通猫': '再选同名猫或百搭猫');
@@ -444,6 +554,7 @@ function commands(){
 }
 function writeCommands(){
   const act=$('commands'),hint=$('hintline'),cs=pickCards(),key=classify(cs);
+  hint.classList?.toggle('warn-pill',myTurn()&&!choosing&&cs.length>0&&!canUse(key));
   const singleCat=!fiveMode&&cs.length===1&&cats.includes(cs[0].type);
   const inspect=cs.length?button('inspect','牌面说明','inspectLabel','aria-label="牌面说明：'+name(cs[0].type)+'"'):'';
   const info=cs.length?'<span class="teachSelection"><span class="teachCopy">'+(singleCat
@@ -507,7 +618,7 @@ function updateChosen(){
     if(chosen&&!el.querySelector('.choice'))el.insertAdjacentHTML('beforeend','<span class="choice">'+icon('check')+'</span>');
     else if(!chosen)el.querySelector('.choice')?.remove();
   });
-  showCenter();commands();
+  applyHandPush();showCenter();commands();
 }
 function handDetail(id){
   if(stillTurning(id))return 'busy';
@@ -665,7 +776,141 @@ function effects(e,source,from,freshId){
     const a=rect($('stock')),b=rect(pile),t=rect(ticker);
     fx.flourish({...params,title,pile:rect(pile),topOfMessage:t?.top,bottomOfLabel:Math.max(a?.bottom,b?.bottom)+8});
   }
+  if(e.faces.length)pulseClass(pile,'impact-pop',260);
+  if(['out','nope','attack','defuse'].includes(mode)){
+    pulseClass($('arena'),'table-flash-'+mode,420);
+    if(mode!=='defuse')pulseClass($('arena'),'table-shake',300);
+  }
+  launchStageVfx(mode,rect(pile),stock,fromBottom);
+  const hitSeat=resolveTargetSeat(e,source);
+  if(hitSeat!=null&&hitSeat!==who)launchTargetArc(who,hitSeat,mode);
   ticker.classList.remove('flash');void ticker.offsetWidth;ticker.classList.add('flash');
+}
+function launchStageVfx(mode,pileRect,stockRect,fromBottom){
+  if(reduced.matches)return;
+  const layer=$('motions');if(!layer?.appendChild)return;
+  const cx=r=>r.left+r.width/2,cy=r=>r.top+r.height/2;
+  const spawn=(cls,x,y,size,html='',ttl=520)=>{
+    const el=document.createElement('div');
+    el.className='vfx-burst '+cls;
+    el.setAttribute('aria-hidden','true');
+    Object.assign(el.style,{left:x.toFixed(1)+'px',top:y.toFixed(1)+'px',width:size+'px',height:size+'px'});
+    if(html)el.innerHTML=html;
+    layer.appendChild(el);
+    setTimeout(()=>el.remove(),ttl);
+  };
+  const sparks=(x,y,colors,count,radius,ttl=480)=>{
+    const frag=Array.from({length:count},(_,i)=>{
+      const a=(i/count)*Math.PI*2+(i%2?.18:-.14);
+      const r=radius*(.68+.38*(i%3)/2);
+      const dx=(Math.cos(a)*r).toFixed(1)+'px',dy=(Math.sin(a)*r).toFixed(1)+'px';
+      return '<i style="--dx:'+dx+';--dy:'+dy+';--sc:'+colors[i%colors.length]+'"></i>';
+    }).join('');
+    spawn('vfx-sparks',x,y,10,frag,ttl);
+  };
+  if(pileRect?.width){
+    const px=cx(pileRect),py=cy(pileRect),s0=Math.round(pileRect.width*1.18);
+    if(mode==='play'||mode==='reclaim'){
+      spawn('vfx-land-ring',px,py,s0,'',360);
+      sparks(px,py,['#ffe396','#fff7da'],6,pileRect.width*.62,360);
+    }else if(mode==='out'){
+      spawn('vfx-bomb-wave',px,py,Math.round(pileRect.width*2.2),'',620);
+      sparks(px,py,['#ff5432','#ffbe3b','#fff2a8'],14,pileRect.width*1.35,600);
+    }else if(mode==='defuse'){
+      spawn('vfx-defuse-wave',px,py,Math.round(pileRect.width*1.9),'',580);
+      sparks(px,py,['#6ef7c2','#d9fff0','#ffe69a'],10,pileRect.width*1.05,540);
+    }else if(mode==='nope'){
+      spawn('vfx-nope-slash',px,py,Math.round(pileRect.width*1.85),'',460);
+      sparks(px,py,['#ff3f66','#ffd7df','#ffe08a'],10,pileRect.width*1.05,460);
+    }else if(mode==='attack'){
+      spawn('vfx-attack-wave',px,py,Math.round(pileRect.width*1.75),'',500);
+      sparks(px,py,['#ff9a3c','#ffe382'],8,pileRect.width*.95,480);
+    }
+  }
+  if(stockRect?.width){
+    const sx=cx(stockRect),sy=cy(stockRect),ss=Math.round(stockRect.width*1.35);
+    if(mode==='shuffle')spawn('vfx-shuffle-swirl',sx,sy,ss,'',560);
+    else if(mode==='peek')spawn('vfx-peek-scan',sx,sy,ss,'',560);
+    else if(fromBottom)spawn('vfx-bottom-sweep',sx,stockRect.bottom-6,Math.round(stockRect.width*1.2),'',420);
+  }
+}
+function resolveTargetSeat(e,source){
+  if(s.pending?.target!=null&&s.pending.target!==e.who)return s.pending.target;
+  if(source?.target!=null&&source.target!==e.who&&['steal','gift','attack'].includes(e.mode))return source.target;
+  if(e.mode==='attack'&&s.actor!=null&&s.actor!==e.who)return s.actor;
+  return null;
+}
+function seatBubbleText(e,source,hitSeat){
+  const tgt=hitSeat!=null?label(hitSeat):'';
+  switch(e.mode){
+    case 'nope':return e.text.includes('反')?'反否决！！':'否决！！';
+    case 'defuse':return '呼…泻火保命！';
+    case 'out':return '炸飞出局 💥';
+    case 'attack':return tgt?'连打 '+tgt+' ×'+s.due+'！':'连打 ×'+s.due+'！';
+    case 'draw':return '摸了一张';
+    case 'insert':return '藏好炸弹了';
+    case 'gift':return '交出一张牌';
+    case 'steal':return tgt?'抢走 '+tgt+' 一张！':'抢到一张！';
+    case 'reclaim':return '弃牌堆捡漏！';
+    case 'peek':return '偷看牌顶…';
+    case 'shuffle':return '全部重洗！';
+    case 'play':{
+      const n=e.faces.length,t=e.faces.at(-1);
+      if(n===2)return tgt?'对子抢 '+tgt+'！':'出对子！';
+      if(n===3)return tgt?'三张要 '+tgt+' 的牌！':'出三张！';
+      if(n===5)return '五种牌换弃牌！';
+      if(t==='target'&&tgt)return '锁定 '+tgt+'！';
+      if(t==='favor'&&tgt)return '向 '+tgt+' 索要！';
+      if(t==='attack')return '攻击下家！';
+      return name(t)+'！';
+    }
+    default:return '';
+  }
+}
+function recordSeatReaction(e,source){
+  if(!e||e.who==null)return;
+  const hitSeat=resolveTargetSeat(e,source);
+  const pace=Math.max(.5,normalMotionPace(settings.speed));
+  const isRoutine=e.mode==='draw'||e.mode==='insert';
+  const ttl=Math.round((isRoutine?950:2200)/pace);
+  const tNow=now();
+  // Keep bubbles crisp and focused: clear stale routine draw bubbles on other seats.
+  for(const [k,v] of seatBubbles){
+    if(k!==e.who&&(v.mode==='draw'||v.mode==='insert'||v.until<=tNow))seatBubbles.delete(k);
+  }
+  if(e.who>0){
+    const text=seatBubbleText(e,source,hitSeat);
+    if(text)seatBubbles.set(e.who,{text,mode:e.mode,until:tNow+ttl});
+    seatAnim.set(e.who,{cls:'seat-act',until:tNow+460});
+  }
+  if(hitSeat!=null&&hitSeat>0){
+    seatAnim.set(hitSeat,{cls:'seat-hit',until:tNow+520});
+  }
+}
+function launchTargetArc(fromIdx,toIdx,mode){
+  if(reduced.matches)return;
+  const layer=$('motions');if(!layer?.appendChild)return;
+  const a=seat(fromIdx),b=seat(toIdx);
+  if(!a?.width||!b?.width)return;
+  const x1=a.left+a.width/2,y1=a.top+a.height/2;
+  const x2=b.left+b.width/2,y2=b.top+b.height/2;
+  const mx=(x1+x2)/2,my=Math.min(y1,y2)-Math.min(90,Math.max(36,Math.hypot(x2-x1,y2-y1)*.28));
+  const color=mode==='nope'?'#ff4d6d':mode==='attack'?'#ff8b3d':'#ffd466';
+  const wrap=document.createElement('div');
+  wrap.className='arc-fx';
+  wrap.setAttribute('aria-hidden','true');
+  wrap.innerHTML='<svg viewBox="0 0 '+window.innerWidth+' '+window.innerHeight+'" width="100%" height="100%">'+
+    '<path class="arc-line" d="M'+x1.toFixed(1)+','+y1.toFixed(1)+' Q'+mx.toFixed(1)+','+my.toFixed(1)+' '+x2.toFixed(1)+','+y2.toFixed(1)+'" stroke="'+color+'"/>'+
+    '<circle class="arc-hit" cx="'+x2.toFixed(1)+'" cy="'+y2.toFixed(1)+'" r="22" stroke="'+color+'"/></svg>';
+  layer.appendChild(wrap);
+  setTimeout(()=>wrap.remove(),520);
+}
+function pulseClass(el,cls,ms){
+  if(!el?.classList||reduced.matches)return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  setTimeout(()=>el.classList.remove(cls),ms);
 }
 // One set of checks for pointer, keyboard and the optional player tools.
 // These functions are deliberately synchronous: a selection cannot change
@@ -725,8 +970,10 @@ function submit(kind,{target=null,wanted=null,stop,order,at,discardId}={}){
 }
 function commit(fn,bot=false){
   if((!bot&&now()<lock)||(bot&&g.humanAction())||s.phase==='end')return false;
+  const dragOrigin=!bot?liveDragOrigin:null;liveDragOrigin=null;
   const rail=!bot&&selected.length?rect($('scrollHand')):null;
-  const from=selected.map(id=>{
+  const from=selected.map((id,idx)=>{
+    if(idx===0&&dragOrigin)return dragOrigin;
     const el=hand.querySelector('[data-id="'+id+'"]'),b=rect(el);
     if(!b)return;
     // Offscreen hand slots fall back to an ordinary seat-origin animation.
@@ -749,6 +996,7 @@ function commit(fn,bot=false){
   if(changed&&fresh&&e.mode==='draw'&&e.who===0&&!reduced.matches){
     incoming={event:e,id:fresh,line:source?.key==='bottom'?'你从牌底摸了一张牌':'你摸了一张牌'};
   }
+  if(changed)recordSeatReaction(e,source);
   render(fresh);if(changed)effects(e,source,from,fresh);if(refocus)focusDesk();
 
   if(s.phase==='end')after(790,finish);
@@ -906,7 +1154,8 @@ function order(keep=false){
   const top=s.pending.top;
   const options=top.map(c=>{
     const i=reorder.indexOf(c.id);
-    return button('reorder',card(c.type)+'<span class="orderMark">'+(i===-1?'点击排序':i===0?'① 牌顶':i===1?'② 第二':'③ 第三')+'</span>',i===-1?'':'sorted','data-id="'+c.id+'" aria-label="'+name(c.type)+(i===-1?'，点击排序':'，第 '+(i+1)+' 张')+'"');
+    const badge=i===-1?'':'<span class="orderBadge" aria-hidden="true">'+(i+1)+'</span>';
+    return button('reorder',badge+card(c.type)+'<span class="orderMark">'+(i===-1?'点击排序':i===0?'① 牌顶':i===1?'② 第二':'③ 第三')+'</span>',i===-1?'':'sorted','data-id="'+c.id+'" aria-label="'+name(c.type)+(i===-1?'，点击排序':'，第 '+(i+1)+' 张')+'"');
   }).join('');
   open('order','重排牌顶','<p>照你想要的顺序依次点牌，先点的最先摸到。再点可撤销。</p><div class="look">'+options+
     '</div><div class="choiceButtons">'+button('resetOrder','重新选')+button('unchanged','保持原序')+'</div><div class="actions">'+cta('rearrange','确认顺序','',reorder.length!==top.length)+'</div>',keep);
@@ -934,8 +1183,16 @@ function openReclaim(keep=false){
 function stamps(){
   return '<h3>今夜集章 · '+s.stamps.length+'/4</h3><div class="stamps">'+[['save','guard','泻火'],['counter','close','反制'],['combo','cards','巧取'],['last','cup','守擂']].map(([k,ic,title])=>'<span class="'+(s.stamps.includes(k)?'earned':'')+'">'+icon(ic)+title+'</span>').join('')+'</div>';
 }
+function historyRowHtml(e){
+  const isBomb=e.mode==='out'||e.mode==='defuse',isNope=e.mode==='nope';
+  const badge=e.mode==='out'?'<em class="histTag histOut">💥 触雷出局</em>':
+    e.mode==='defuse'?'<em class="histTag histDefuse">💣 摸到炸弹 · 泻火</em>':
+    isNope?'<em class="histTag histNope">✋ 否决</em>':'';
+  const iconHtml=isBomb?avatar(e.who):(e.faces.length?img(C[e.faces.at(-1)].art):avatar(e.who));
+  return '<div data-mode="'+e.mode+'" class="historyRow">'+iconHtml+badge+'<span>'+escapeText(e.text)+'</span><i>#'+e.turn+'</i></div>';
+}
 function history(){
-  open('history','第 '+s.turn+' 回合 · '+g.alive()+' 人在场',stamps()+'<div class="muted">从最新到最早 · 点击右上角关闭，继续牌局。</div><br>'+s.log.map(e=>'<div class="historyRow">'+(e.faces.length?img(C[e.faces.at(-1)].art):avatar(e.who))+'<span>'+escapeText(e.text)+'</span><i>#'+e.turn+'</i></div>').join(''));
+  open('history','第 '+s.turn+' 回合 · '+g.alive()+' 人在场',stamps()+'<div class="muted">从最新到最早 · 摸到炸弹与否决已高亮标出。</div><br>'+s.log.map(historyRowHtml).join(''));
 }
 function finish(){
   if(s.phase!=='end')return;
@@ -951,7 +1208,7 @@ function eliminated(){
 }
 function rules(){
   const n=s.n,each=s.openingHand||STARTING;
-  open('rules','喵局怎么玩？',
+  open('rules','炸弹猫怎么玩？',
     '<div class="results">'+img(0)+'<div><strong>别摸到炸弹！</strong>有泻火就能化险为夷，没泻火就出局。坚持到最后的猫获胜。</div></div>'+
     '<h3>轮到你，先出牌，再摸牌</h3><p>点牌抬起，点「出牌」确认。再点同一张可以收回，点「取消」全部放下。需要目标时，先选对手再确认，选人时点「返回选牌」可保留已选手牌。可以连续出牌，也可以一张都不出。点「摸牌」结束一个回合。跳过可以免摸一次。</p><p><b>'+name('attack')+'</b>让下家连打两回合，<b>'+name('target')+'</b>让你选的对手连打两回合，自己都不用摸牌。<b>'+name('bottom')+'</b>从牌库最底摸一张并结束当前回合。</p>'+
     '<p>点选后桌上出现手牌预览，预览不等于已出牌。点预览、放大镜或长按手牌能看大图和用法。手牌一排放得下时，可横滑同名牌连选；上滑抬起、下滑收回。牌多时左右滑动改为翻看，也可点「看全牌」。点桌上的消息看牌谱。右上角「菜单」可调音效和 0.5×、1×、2×、4× 电脑速度（默认 1×），点人数换桌。</p>'+
@@ -963,7 +1220,7 @@ function rules(){
     '<p class="muted">本作支持 2 至 8 人。根据人数分组，2–3 人使用 44 张常规牌，4–7 人 67 张，8 人 111 张，另加入比人数少一张的危险牌。单机模式不含真人联机。浏览器允许时，本标签页刷新可续局或重看结算。确认开新桌才会覆盖旧局。</p>'+
     stamps()+'<p class="muted">泻火、成功反制、用组合拿牌或赢到最后，都能点亮对应印章。集章不影响胜负。</p>'+
     '<h3>牌面图鉴 · 本局用量</h3>'+keys.map(k=>'<div class="ruleitem"><div>'+card(k)+'</div><div><h3>'+name(k)+' <small>×'+(k==='bomb'?n-1:count(k,n))+'</small></h3><p>'+C[k].note+'</p></div></div>').join('')+
-    '<footer>喵局 · 炸弹夜市｜原创夜市场景、角色和插画。抽牌避险机制参考 <a href="'+ruleRef+'" target="_blank" rel="noopener noreferrer">Party Pack 规则说明</a>。非官方作品。</footer><div class="actions">'+cta('close','回到牌桌','cool')+'</div>');
+    '<footer>炸弹猫｜原创角色与手绘插画。抽牌避险机制参考 <a href="'+ruleRef+'" target="_blank" rel="noopener noreferrer">Party Pack 规则说明</a>。非官方作品。</footer><div class="actions">'+cta('close','回到牌桌','cool')+'</div>');
 }
 function act(el){
   const a=el.dataset.act,d=el.dataset;
@@ -1006,6 +1263,7 @@ function act(el){
     case 'inspect':if(pickCards().length)preview(pickCards()[0].type);break;
     case 'spread':showSpread();break;
     case 'seat':if(s.phase!=='reclaim')showSeats();break;
+    case 'home':if(s.phase!=='reclaim'){cancelTimer();gesture?.abort(false);removeTarget();closeSheet();fx.clear();mixer.silence();lobby(s?.n||stagedSeats)}break;
     case 'number':showSeats(+d.num,true);break;
     case 'restart':if(modal==='seat')start(stagedSeats);break;
     case 'again':if(s.phase==='end'||!s.p[0].alive)start(s.n);break;
@@ -1024,13 +1282,216 @@ function act(el){
     case 'close':dismiss();break;
   }
 }
+let dragState=null,liveDragOrigin=null;
+function dragUnplayableReason(cards){
+  if(!cards.length)return '';
+  if(cards.length===1){
+    const t=cards[0].type;
+    if(cats.includes(t))return '普通猫不能单出 · 再选同名猫凑对子';
+    if(t==='wild')return '百搭猫不能单出 · 配普通猫凑对子';
+    if(t==='defuse')return '泻火遇险自动用 · 不用主动出';
+    if(t==='nope')return '别人出牌时才能拦截';
+  }
+  const k=classify(cards);
+  if(k&&needsTarget(k)&&!g.targets(k).length)return '对手已没牌 · 换一张或直接摸牌';
+  return '当前组合还不能出';
+}
+function clearDragClasses(){
+  $('venue')?.classList?.remove('is-dragging');
+  const arena=$('arena');
+  arena?.classList?.remove('drag-armed','drag-hot','drag-invalid');
+  hand.querySelectorAll('.drag-origin').forEach(el=>el.classList.remove('drag-origin'));
+  document.querySelectorAll('.opponent.target-lockable,.opponent.target-locked').forEach(el=>{
+    el.classList.remove('target-lockable','target-locked');
+  });
+}
+function updateAimLine(d,x1,y1,x2,y2,locked){
+  if(!d.aimSvg)return;
+  const mx=(x1+x2)/2,my=Math.min(y1,y2)-44;
+  const color=locked?'#ff7847':'#ffd978';
+  d.aimSvg.innerHTML='<svg viewBox="0 0 '+window.innerWidth+' '+window.innerHeight+'" width="100%" height="100%">'+
+    '<path class="aim-path'+(locked?' locked':'')+'" d="M'+x1.toFixed(1)+','+y1.toFixed(1)+' Q'+mx.toFixed(1)+','+my.toFixed(1)+' '+x2.toFixed(1)+','+y2.toFixed(1)+'" stroke="'+color+'"/>'+
+    '<circle cx="'+x2.toFixed(1)+'" cy="'+y2.toFixed(1)+'" r="'+(locked?11:7)+'" fill="'+color+'" opacity=".9"/></svg>';
+}
+const dragController={
+  start(id,targetEl){
+    if(choosing||fiveMode||!g||!(myTurn()||s.phase==='favor'&&g.humanAction()))return false;
+    const layer=$('motions');if(!layer?.appendChild)return false;
+    const originRect=rect(targetEl);if(!originRect?.width||!originRect?.height)return false;
+    const ids=s.phase==='turn'&&selected.includes(id)&&selected.length>1?selected.slice():[id];
+    const cards=ids.map(k=>s.p[0].h.find(c=>c.id===k)).filter(Boolean);
+    if(!cards.length)return false;
+    const isFavor=s.phase==='favor';
+    const key=isFavor?'favor_give':classify(cards);
+    const playable=isFavor?cards.length===1:canUse(key);
+    const targetable=!isFavor&&playable&&needsTarget(key);
+    const validTargets=targetable?g.targets(key):[];
+    const dropText=isFavor?'松手交给 '+label(s.pending.source):
+      targetable?'拖到对手头像锁定 · 或松手选目标':
+      playable?'松手打出 · '+name(key):dragUnplayableReason(cards);
+    const proxy=document.createElement('div');
+    proxy.className='drag-proxy'+(playable?'':' drag-proxy-invalid');
+    proxy.setAttribute('aria-hidden','true');
+    proxy.style.width=originRect.width+'px';
+    proxy.style.height=originRect.height+'px';
+    proxy.style.transform='translate3d('+originRect.left.toFixed(1)+'px,'+originRect.top.toFixed(1)+'px,0) scale(1.06)';
+    proxy.innerHTML=card(cards[0].type)+(ids.length>1?'<span class="drag-stack-badge">×'+ids.length+'</span>':'');
+    layer.appendChild(proxy);
+    markFaceArt(proxy.querySelector?.('img.cardArt'));
+    let aimSvg=null;
+    if(targetable){
+      aimSvg=document.createElement('div');
+      aimSvg.className='aim-overlay';
+      aimSvg.setAttribute('aria-hidden','true');
+      layer.appendChild(aimSvg);
+      validTargets.forEach(i=>$('seat'+i)?.classList?.add('target-lockable'));
+    }
+    ids.forEach(k=>hand.querySelector('[data-id="'+k+'"]')?.classList.add('drag-origin'));
+    const cueSpan=$('dropCue')?.querySelector('span');
+    if(cueSpan)cueSpan.textContent=dropText;
+    $('venue')?.classList?.add('is-dragging');
+    $('arena')?.classList?.add(playable?'drag-armed':'drag-invalid');
+    sound('lift');
+    dragState={id,ids,cards,key,playable,targetable,validTargets,dropText,proxy,aimSvg,
+      originEl:targetEl,originRect,arenaRect:rect($('arena')),hot:false,lockedSeat:null,lastTilt:0,dx:0,dy:0};
+    return true;
+  },
+  move(cx,cy,dx,dy,vx){
+    const d=dragState;if(!d)return;
+    const effY=!d.playable&&dy<-72?-72+(dy+72)*.35:dy;
+    const tilt=Math.max(-16,Math.min(16,vx*.72+dx*.03));
+    const lift=Math.min(1,Math.max(0,-effY/110));
+    const scale=1.06+lift*.08;
+    const px=d.originRect.left+dx,py=d.originRect.top+effY-14*lift;
+    d.proxy.style.transform='translate3d('+px.toFixed(1)+'px,'+py.toFixed(1)+'px,0) rotate('+tilt.toFixed(2)+'deg) scale('+scale.toFixed(3)+')';
+    d.dx=dx;d.dy=effY;d.lastTilt=tilt;
+    let locked=null,lockPt=null;
+    if(d.targetable){
+      for(const i of d.validTargets){
+        const el=$('seat'+i),r=rect(el);
+        if(r&&cx>=r.left-22&&cx<=r.right+22&&cy>=r.top-18&&cy<=r.bottom+26){
+          locked=i;lockPt={x:r.left+r.width/2,y:r.top+r.height/2};break;
+        }
+      }
+      if(locked!==d.lockedSeat){
+        if(d.lockedSeat!=null)$('seat'+d.lockedSeat)?.classList?.remove('target-locked');
+        d.lockedSeat=locked;
+        if(locked!=null){
+          $('seat'+locked)?.classList?.add('target-locked');
+          sound('tap');
+        }
+        const cueSpan=$('dropCue')?.querySelector('span');
+        if(cueSpan)cueSpan.textContent=locked!=null?'松手锁定 · '+label(locked)+'（'+name(d.key)+'）':d.dropText;
+      }
+      updateAimLine(d,px+d.originRect.width/2,py+14,lockPt?lockPt.x:cx,lockPt?lockPt.y:cy,locked!=null);
+    }
+    const hot=locked!=null||(d.arenaRect&&cy<d.arenaRect.bottom-10)||dy<-78;
+    if(hot!==d.hot){
+      d.hot=hot;
+      if(d.playable){
+        $('arena')?.classList?.toggle('drag-hot',hot);
+        d.proxy.classList.toggle('drag-proxy-hot',hot);
+        if(hot&&locked==null)sound('tap');
+      }
+    }
+  },
+  end(cx,cy,dx,dy){
+    const d=dragState;if(!d)return;
+    dragState=null;clearDragClasses();
+    d.aimSvg?.remove();
+    if(d.hot&&d.playable){
+      const b=rect(d.proxy);
+      liveDragOrigin=b?{left:b.left,top:b.top,width:b.width,height:b.height,
+        faceWidth:d.originRect.width,faceTilt:d.lastTilt,inHand:true}:null;
+      d.proxy.remove();
+      selected=d.ids.slice();
+      if(s.phase==='favor'){
+        submit('give');
+      }else if(d.targetable&&d.lockedSeat!=null){
+        if(d.key==='triple'){
+          liveDragOrigin=null;updateChosen();beginTarget();targetPress(d.lockedSeat);wanted();
+        }else{
+          submit('play',{target:d.lockedSeat});
+        }
+      }else if(needsTarget(d.key)){
+        liveDragOrigin=null;updateChosen();beginTarget();sound('tap');
+      }else{
+        submit('play');
+      }
+      return;
+    }
+    const targetRect=d.originEl?.isConnected?rect(d.originEl):d.originRect;
+    const finishReturn=()=>{
+      d.proxy.remove();
+      if(d.originEl?.isConnected){
+        pulseClass(d.originEl,d.hot&&!d.playable?'reject-shake':'snap-bounce',320);
+      }
+    };
+    if(!reduced.matches&&targetRect){
+      d.proxy.classList.add('snap-returning');
+      d.proxy.style.transform='translate3d('+targetRect.left.toFixed(1)+'px,'+targetRect.top.toFixed(1)+'px,0) rotate(0deg) scale(1)';
+      d.proxy.style.opacity='.7';
+      setTimeout(finishReturn,220);
+    }else finishReturn();
+    sound('snap');
+    if(d.hot&&!d.playable){
+      if(!selected.includes(d.id))setPicked([d.id]);
+      notice(d.dropText);
+    }else if(dy<-24&&!d.hot){
+      setPicked(MiaoHand.toggle(sorted(),selected,d.id,s.phase==='favor',true));
+    }
+  },
+  cancel(){
+    if(!dragState)return;
+    dragState.proxy?.remove();
+    dragState.aimSvg?.remove();
+    dragState=null;
+    clearDragClasses();
+  }
+};
 gesture=MiaoHand.bind(hand,{
   blocked:()=>!g||!!intro||sheet.open||paused||now()<lock,
   canSelect:()=>!fiveMode&&!choosing&&(myTurn()||s.phase==='favor'&&g.humanAction()),
   overflow:()=>$('scrollHand').classList.contains('overflowing'),
   oneOnly:()=>s.phase==='favor',cards:sorted,selection:()=>selected,
-  select:setPicked,stillTurning,preview:handDetail
+  select:setPicked,stillTurning,preview:handDetail,drag:dragController
 });
+hand.addEventListener('pointerover',ev=>{
+  if(ev.pointerType&&ev.pointerType!=='mouse')return;
+  const el=ev.target?.closest?.('[data-act="pick"]');
+  const idx=el?[...hand.children].indexOf(el):-1;
+  if(idx!==hoverHandIdx){hoverHandIdx=idx;applyHandPush()}
+});
+hand.addEventListener('pointerleave',()=>{
+  if(hoverHandIdx!==-1){hoverHandIdx=-1;applyHandPush()}
+});
+// Pull downward from the draw pile to draw a card tangibly (tap still draws too).
+(() => {
+  const stockEl=$('stock');if(!stockEl?.addEventListener)return;
+  let pull=null;
+  stockEl.addEventListener('pointerdown',ev=>{
+    if(!ev.isPrimary||ev.button!==0||!myTurn()||choosing||locked()||sheet.open)return;
+    pull={pid:ev.pointerId,y:ev.clientY,moved:false};
+  });
+  document.addEventListener('pointermove',ev=>{
+    if(!pull||ev.pointerId!==pull.pid)return;
+    const dy=ev.clientY-pull.y;
+    if(dy>14){
+      pull.moved=true;
+      stockEl.style.transform='translateY('+Math.min(18,dy*.35).toFixed(1)+'px) rotate(-3.5deg) scale(1.03)';
+    }
+  });
+  const endPull=(ev,commitDraw)=>{
+    if(!pull||ev&&ev.pointerId!==pull.pid)return;
+    const didMove=pull.moved;
+    const dy=ev?ev.clientY-pull.y:0;
+    pull=null;
+    stockEl.style.transform='';
+    if(commitDraw&&didMove&&dy>34&&myTurn()&&!choosing&&!locked())submit('draw');
+  };
+  document.addEventListener('pointerup',ev=>endPull(ev,true));
+  document.addEventListener('pointercancel',ev=>endPull(ev,false));
+})();
 hand.addEventListener('pointerdown',ev=>{if(ev.isTrusted&&ev.isPrimary)unlock()},{passive:true});
 // A key/assistive click cannot consume the active finger's transaction.
 // A canceled finger retains only an obsolete receipt until its click or
@@ -1076,9 +1537,19 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('visibilitychange',()=>document.hidden?suspend():resume());
 window.addEventListener('pagehide',suspend);
 window.addEventListener('pageshow',resume);
-const saved=storage.read('seats',4),restored=readSession();
+const saved=storage.read('seats',4),restored=(globalThis.location?.search||'').includes('home')?null:readSession();
 if(restored)start(restored.s.n,restored);
 else lobby(Number.isInteger(saved)&&saved>=2&&saved<=8?saved:4);
+$('lobby')?.addEventListener?.('pointerover',ev=>{
+  const tile=ev.target?.closest?.('.fanTile[data-quip]');
+  const q=$('lobbyQuip');
+  if(tile&&q)q.textContent='“'+tile.dataset.quip+'。”';
+});
+$('lobby')?.addEventListener?.('click',ev=>{
+  const tile=ev.target?.closest?.('.fanTile[data-quip]');
+  const q=$('lobbyQuip');
+  if(tile&&q)q.textContent='“'+tile.dataset.quip+'。”';
+});
 $('targetTrack').addEventListener('scroll',updateArrow,{passive:true});
 // A rotation moves just the target rail. No new deal, no controller reset,
 // no detached duplicate targets. Settle old screen-space flights, preserving
@@ -1087,8 +1558,7 @@ let previousSize=null;
 function showTurnHint(){
   const hint=$('rotateTip'),caption=$('venueTitle');
   if(!hint||!caption)return;
-  const show=presentation==='play'&&Number.isFinite(window.innerWidth)&&window.innerWidth<=540&&!wideView()&&!skipTip;
-  hint.hidden=!show;caption.hidden=show;
+  hint.hidden=true;caption.hidden=false;
 }
 function dismissTurnHint(){
   skipTip=true;storage.write('rotateTip',true);showTurnHint();
