@@ -12,20 +12,25 @@
   <link rel="icon" href="art/avatar0.svg" type="image/svg+xml">
   <link rel="preload" href="art/back.svg" as="image">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="night-market.css">
+  <link rel="stylesheet" href="feedback.css">
+  <link rel="stylesheet" href="gesture.css">
   <script defer src="engine.js"></script>
   <script defer src="session.js"></script>
   <script defer src="navigation.js"></script>
   <script defer src="hand.js"></script>
+  <script defer src="gesture.js"></script>
   <script defer src="motion.js"></script>
   <script defer src="foley.js"></script>
   <script defer src="experience.js"></script>
   <script defer src="opening.js"></script>
+  <script defer src="feedback.js"></script>
   <script defer src="table.js"></script>
 </head>
 <body>
   <main id="venue" data-presentation="setup">
     <header id="awning">
-      <div class="mark"><h1>喵局</h1><span id="venueTitle">炸弹夜市</span><button type="button" id="rotateTip" data-act="dismissTip" aria-label="建议横屏游玩，点击关闭这条提示" hidden>横屏更顺手 <strong aria-hidden="true">×</strong></button></div>
+      <div class="mark"><h1>喵局</h1><span id="venueTitle">炸弹夜市</span><button type="button" id="rotateTip" data-act="dismissTip" aria-label="关闭横竖屏提示" hidden>横竖屏可玩 <strong aria-hidden="true">×</strong></button></div>
       <nav id="deskNav" aria-label="牌桌设置">
         <button type="button" id="seats" data-act="seat" title="切换人数或重新开局"></button>
         <button type="button" id="pace" data-act="speed" aria-label="电脑速度 1 倍，点击切换到 2 倍" hidden>1×</button>
@@ -34,21 +39,30 @@
     </header>
     <section id="lobby" aria-labelledby="lobbyTitle" hidden>
       <div class="lobbyShell">
-        <div class="lobbyVisual" aria-hidden="true"><img src="art/back.svg" alt=""></div>
+        <div class="lobbyVisual marketHero" aria-hidden="true">
+          <span class="stallTag">猫市开张</span>
+          <div class="marketCards">
+            <img class="marketCat marketCatLeft" src="art/avatar1.svg" alt="" width="60" height="60">
+            <img class="marketBack" src="art/back.svg" alt="" width="154" height="224">
+            <img class="marketCat marketCatRight" src="art/avatar2.svg" alt="" width="60" height="60">
+          </div>
+          <span class="stallLabel">月下十三桌</span>
+        </div>
         <div class="lobbyBody">
-          <h2 id="lobbyTitle">开一桌炸弹猫</h2>
+          <span class="entryLabel">夜市牌桌 · 单人挑战</span>
+          <h2 id="lobbyTitle">炸弹夜市</h2>
           <ul class="lobbyQuick" aria-label="开局三条规则">
-            <li>先选择是否出牌，<strong>摸牌结束回合</strong>。</li>
-            <li>摸到炸弹：有<strong>泻火</strong>就能救命，没有就出局。</li>
-            <li><strong>同名牌</strong>可配对或凑三张；五种不同牌可换弃牌。</li>
+            <li><span class="marketRuleCopy">先选择是否出牌，<strong>摸牌结束回合</strong>。</span></li>
+            <li><span class="marketRuleCopy">摸到炸弹：有<strong>泻火</strong>就能救命，没有就出局。</span></li>
+            <li><span class="marketRuleCopy">留到最后的玩家赢下这一桌。</span></li>
           </ul>
-          <details class="lobbyRules"><summary>组合怎么出？</summary>
-            <p>两张同名：随机拿对手一张。三张同名：指定牌名，对方没有就落空。百搭猫只代替普通猫。</p>
-            <p>点「凑五种」后选五个不同牌名，从公开弃牌堆拿回一张。不能拿炸弹或本次刚付的牌。</p>
-          </details>
           <div id="lobbySeats" role="group" aria-label="总人数"><button type="button" disabled aria-pressed="false">2 人</button><button type="button" disabled aria-pressed="false">3 人</button><button type="button" disabled aria-pressed="true">4 人</button><button type="button" disabled aria-pressed="false">5 人</button><button type="button" disabled aria-pressed="false">6 人</button><button type="button" disabled aria-pressed="false">7 人</button><button type="button" disabled aria-pressed="false">8 人</button></div>
           <p id="lobbyCaption">你 + 3 位电脑 · 每席 4 张</p>
           <button type="button" class="cta" data-act="begin" id="lobbyStart" disabled>准备中…</button>
+          <details class="lobbyRules"><summary>同名牌与五种不同牌怎么出？</summary>
+            <p>两张同名：随机拿对手一张。三张同名：指定牌名，对方没有就落空。百搭猫只代替普通猫。</p>
+            <p>点「凑五种」后选五个不同牌名，从公开弃牌堆拿回一张。不能拿炸弹或本次刚付的牌。</p>
+          </details>
         </div>
       </div>
     </section>

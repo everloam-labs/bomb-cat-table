@@ -1,0 +1,44 @@
+/* Distinct, readable cues; pointer inert and the soundtrack/pace is unchanged. */
+#current[data-feedback]{white-space:normal;gap:4px}
+#current[data-feedback] .v10-turn-text{color:inherit;background:none;font:inherit;padding:0;margin:0;max-width:100%;overflow-wrap:anywhere}
+#current[data-feedback=choice]{color:#fbe5a9}
+#current[data-feedback=waiting]{color:#bfe9d8}
+#current[data-feedback] .v10-turn-debt{flex:none;margin:0}
+#actionBadge{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:2.55em;
+  border:1px solid currentColor;border-radius:5px;padding:2px 4px;font-weight:840;font-size:clamp(10px,2.9vw,12px);
+  letter-spacing:.02em;background:#192b30;color:#f3e0a5}
+#actionBadge[hidden],#ticker:has(#lastPlay:not([hidden])) #actionBadge{display:none}
+#actionBadge[data-tone=draw]{color:#b8e8ff;background:#153443}
+#actionBadge[data-tone=safe]{color:#a9f3bf;background:#143a2d}
+#actionBadge[data-tone=danger]{color:#ffd3ab;background:#53321f}
+#actionBadge[data-tone=block]{color:#ffd1d9;background:#512735}
+#actionBadge[data-tone=target]{color:#ffe4b0;background:#4d3c27}
+.opponent.v10-target-eligible .portrait{outline:2px dotted #e9bd76;outline-offset:2px}
+.opponent.v10-target-chosen .portrait{outline:3px solid #ffdd82;outline-offset:3px}
+:is(.opponent,#self).v10-target-pending :is(.portrait,img){outline:2px dashed #ffd38a;outline-offset:3px}
+:is(.opponent,#self).v10-target-hit :is(.portrait,img){outline:3px solid #92e4c0;outline-offset:3px}
+.v10-target-streak{position:fixed;pointer-events:none;height:4px;transform-origin:0 50%;opacity:0;overflow:hidden;animation:v10-cue-life var(--streak-time,225ms) linear both}
+.v10-target-streak::after{content:'';position:absolute;right:0;top:0;width:30%;height:100%;border-radius:4px;
+  background:linear-gradient(90deg,transparent,#ffda8f,#9df7c9);animation:v10-cue-travel var(--streak-time,225ms) ease-out both}
+@keyframes v10-cue-life{0%,100%{opacity:0}18%,78%{opacity:.86}}
+@keyframes v10-cue-travel{from{transform:translateX(-330%)}to{transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.v10-target-streak{display:none;animation:none}}
+
+/* Ordered choices retain their position; ordinal and textual state are independent of color. */
+#paper[data-view=order] .orderInstruction strong{color:#ffe5a7;font-size:15px}
+#paper[data-view=order] .orderChoices{margin-block:8px}
+#paper[data-view=order] .orderOption{min-height:44px;position:relative}
+#paper[data-view=order] .orderOption.sorted{transform:none}
+#paper[data-view=order] .orderMark{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:5px;min-height:28px;white-space:nowrap;font-weight:750}
+#paper[data-view=order] .orderRank{display:grid;place-items:center;width:24px;height:24px;border:1px solid #8ca9a5;border-radius:7px;color:#f5e6bd;background:#203939;font:bold 17px/1 system-ui}
+#paper[data-view=order] .sorted .orderRank{outline:1px solid #fff1bb;color:#202329;background:#ffd583}
+#paper[data-view=order] .orderSequence{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px 5px;margin:3px 0 7px;color:#eee9d8;line-height:1.32;font-size:13px}
+#paper[data-view=order] .seqToken{display:inline-flex;align-items:center;white-space:nowrap;gap:3px}
+#paper[data-view=order] .seqToken b,#paper[data-view=order] .orderSequence strong{color:#ffe3a1}
+#risk b{font-variant-numeric:tabular-nums}
+@media(orientation:landscape) and (max-height:539px){
+  #paper[data-view=order] .orderChoices{grid-area:2/1/4/2;margin:0}
+  #paper[data-view=order] .orderSequence{grid-area:4/1/5/3;margin:2px 0}
+  #paper[data-view=order] .orderUtilities{grid-area:2/2/3/3}
+  #paper[data-view=order] .orderConfirm{grid-area:3/2/4/3}
+}

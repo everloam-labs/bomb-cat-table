@@ -1,5 +1,7 @@
 # 喵局 · 炸弹夜市
 
+> **v10 公开审查分支，未部署。** 下方在线试玩仍是 v9。
+
 一款手绘风中文网页卡牌游戏。选择 2–8 个席位，和规则驱动的电脑对手玩一桌。每个席位起手 4 张，其中 1 张是泻火。选择卡牌再出牌，或从牌堆摸牌；摸到炸弹时用泻火化解，没有泻火就出局。最后一位存活玩家获胜。具体牌效和组合见游戏内「规则」。
 
 **[在线试玩](https://bomb-cat-table.bmdy51.chatgpt.site/)** · 无须登录，单机人机对局。电脑可调 0.5× / 1× / 2× / 4×；可横屏或竖屏操作。刷新可在同一个浏览器续局。此仓不包含好友房、联机后端或大模型调用。
@@ -9,7 +11,7 @@
 项目不需要安装前端依赖、构建或 API 密钥。克隆后，在仓库根目录运行：
 
 ```sh
-git clone https://github.com/bmdy6/bomb-cat-table.git
+git clone --branch review/v10-mobile-play --single-branch https://github.com/bmdy6/bomb-cat-table.git
 cd bomb-cat-table
 python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 ```

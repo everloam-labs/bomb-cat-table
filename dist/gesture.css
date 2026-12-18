@@ -1,0 +1,23 @@
+/* Native pan-x remains available on overflowing hands; upward lift is the play gesture. */
+#hand .card.miao-drag-origin{opacity:.27!important}
+#hand .card{-webkit-touch-callout:none;user-select:none}
+.miao-drag-ghost.card{
+  position:fixed;z-index:13;left:0;top:0;margin:0;pointer-events:none;
+  transform-origin:50% 58%;will-change:transform;transition:none;
+  box-shadow:0 2px 0 var(--cut-edge,#b6a184),0 9px 19px #081716aa;
+}
+.miao-drop-zone{
+  position:absolute;inset:5px 8px 5px;z-index:3;pointer-events:none;box-sizing:border-box;
+  display:flex;justify-content:center;align-items:flex-start;padding:5px;
+  border:2px dashed #cce7d0;border-radius:13px;background:#14332735;
+  box-shadow:inset 0 0 0 1px #101c18b8;
+}
+.miao-drop-zone>span{
+  max-width:100%;border-radius:999px;padding:4px 8px;text-align:center;font-size:clamp(11px,3.3vw,14px);
+  line-height:1.25;font-weight:850;color:#f2ffe6;background:#17362f;border:1px solid #b7dfa7;
+}
+.miao-drop-zone[data-state=ready]{border-style:solid;border-color:#bcef98;background:#609a472b}
+.miao-drop-zone[data-state=ready]>span{color:#173516;background:#d1f0ae;border-color:#edfbdc}
+.miao-drop-zone[data-state=unavailable]{border-color:#e9ae8c;background:#49292432}
+.miao-drop-zone[data-state=unavailable]>span{color:#ffecd9;background:#52332a;border-color:#e9ae8c}
+@media (prefers-reduced-motion:reduce){.miao-drag-ghost,.miao-drop-zone{animation:none!important;transition:none!important}}

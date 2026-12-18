@@ -1,0 +1,168 @@
+/* Night Market review skin. It changes presentation, not game state. */
+#lobby {
+  --stall-gold:#ffd991;
+  padding:clamp(10px,2.5vw,27px);
+  border-color:#a583586e;
+  color:#fff4df;
+  background:radial-gradient(ellipse at 50% 18%,#3c5452,#223b3b 55%,#182829 100%);
+  box-shadow:inset 0 0 0 3px #283939,0 5px 18px #090f1675;
+}
+.lobbyShell { width:min(100%,780px);gap:14px; }
+.lobbyBody { width:min(100%,385px);gap:8px;text-align:left; }
+.lobbyBody h2 {
+  color:#fff2cf;text-shadow:0 2px #6f392e,0 4px 16px #111f23;
+  font-size:clamp(35px,8.5vw,56px);font-weight:1000;letter-spacing:.09em;line-height:1.08;
+}
+.entryLabel {color:#ffe0a0;letter-spacing:.16em;font-size:12px;font-weight:850}
+.lobbyQuick {
+  width:100%;padding:9px 11px;background:#142a2c70;border:1px solid #ecc38945;
+  border-radius:12px;font-size:clamp(13px,3.45vw,15px);line-height:1.34;
+}
+.lobbyQuick li{display:grid;grid-template-columns:13px 1fr;align-items:baseline;column-gap:6px}
+.lobbyQuick li::before{content:"";width:7px;height:7px;display:inline-block;margin-inline-start:2px;border:1px solid #ffd991;transform:rotate(45deg);grid-area:1/1}
+.lobbyQuick li > .marketRuleCopy{grid-area:1/2}
+.lobbyQuick strong{color:#ffe1a6}
+.lobbyRules{margin:0;max-width:none;width:100%;padding-inline:4px}
+.lobbyRules summary{min-height:44px;line-height:34px;padding:5px 0;border-bottom:1px solid #d4b99240}
+.lobbyRules p{line-height:1.4}
+#lobbySeats{margin:0;gap:6px}
+#lobbySeats button{min-width:44px;background:#2b4748;border-color:#997e5d;color:#f5e5c9;font-weight:800}
+#lobbySeats button[aria-pressed=true]{color:#34251a;background:#ffdc8d;border-color:#fff0c8}
+#lobbyCaption{font-size:13px;color:#d6e1d2}
+#lobbyStart {min-height:50px;margin:0;font-size:20px;letter-spacing:.045em}
+.marketHero{
+  width:100%;height:clamp(115px,23dvh,230px);position:relative;overflow:hidden;isolation:isolate;
+  background:#23393a url("art/twilight-stall.svg") center 47%/cover no-repeat;
+  border:1px solid #dfad738a;border-radius:14px;box-shadow:inset 0 -16px 24px #13292ca6,0 5px 14px #091c2199;
+}
+.marketHero::before{content:"";position:absolute;inset:0 0 auto;height:8px;background:repeating-linear-gradient(90deg,#93473f 0 17px,#e8ad6e 18px 34px);opacity:.95;z-index:1}
+.stallTag,.stallLabel {position:absolute;color:#ffe0a6;letter-spacing:.13em;font-size:10px;font-weight:950;z-index:3;white-space:nowrap}
+.stallTag{top:14px;left:8px;padding:4px 5px;border:1px solid #d9a16a;border-radius:2px;background:#722f29;transform:rotate(-4deg)}
+.stallLabel{right:7px;bottom:7px;padding:3px 5px;background:#182c2d;border:1px solid #d9a16a75;border-radius:4px}
+.marketCards{position:absolute;inset:9px 0 3px;display:flex;justify-content:center;align-items:center;gap:clamp(3px,3.5vw,16px)}
+.marketHero .marketBack{
+  width:clamp(53px,12dvh,105px);height:auto;border-radius:6px;transform:rotate(-9deg) translateY(1px);
+  box-shadow:2px 3px #c0a374,4px 5px #292b2d,6px 8px 11px #121d23;z-index:2
+}
+.marketHero .marketCat{
+  width:clamp(40px,9.7dvh,75px);height:auto;aspect-ratio:1;border-radius:27%;
+  border:2px solid #e0b982;box-shadow:2px 4px 9px #142628b5
+}
+.marketHero .marketCatLeft{transform:rotate(-13deg) translateY(12px)}
+.marketHero .marketCatRight{transform:rotate(12deg) translateY(9px)}
+#opponents:has(>.opponent:nth-child(3):last-child){
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;justify-items:center;
+  min-height:70px;padding-block:4px 6px;background:linear-gradient(#102d326b,#1637323b);
+}
+#opponents:has(>.opponent:nth-child(3):last-child) .opponent{width:100%}
+#opponents:has(>.opponent:nth-child(3):last-child) .opponent:nth-child(2){margin-bottom:7px}
+#opponents:has(>.opponent:nth-child(3):last-child) .opponent:nth-child(2):where(:not(.v10-target-eligible,.v10-target-chosen,.v10-target-pending,.v10-target-hit)) .portrait{outline:1px solid #e7bd806b;outline-offset:2px}
+.opponent.lit strong::before{content:"▸";margin-inline-end:2px}
+#targetTrack button:not([aria-pressed=true]){color:#f9f5df}
+#targetTrack button[aria-pressed=true]{outline:2px solid #ffecba;outline-offset:-3px}
+#targetTrack button[aria-pressed=true]:focus-visible{outline:3px dashed #fff185;outline-offset:-4px}
+#ticker{font-size:clamp(13px,3.45vw,16px)}
+#historyIcon{flex:none}
+#risk,#playedBy{font-size:clamp(12px,3.95cqh,15px)}
+#commands .cta:focus-visible,#stock:focus-visible{z-index:7}
+@media(orientation:portrait){
+  #venue{min-height:495px}
+  #hintline .teachSelection{line-height:1.15}
+  /* Reserve a real row when details can be opened: don't extend the
+     hit target over the adjacent command row or the selected card. */
+  #mytable:has(.inspectLabel){
+    grid-template-rows:var(--statusH) calc(var(--action) + 8px) minmax(44px,max-content) var(--handH);
+  }
+  #hintline .inspectLabel{min-width:62px;min-height:44px}
+  #hintline .inspectLabel::after{content:none}
+  #hintline .teachCopy{overflow-wrap:anywhere}
+}
+@media(orientation:portrait) and (max-height:660px){
+  .lobbyShell{gap:8px}
+  .lobbyBody{gap:5px}
+  .lobbyQuick{padding:6px 8px;font-size:13px}
+  .marketHero{height:clamp(95px,19dvh,120px)}
+  .marketHero .marketBack{width:clamp(44px,8.9dvh,64px)}
+  .marketHero .marketCat{width:clamp(33px,7dvh,54px)}
+  .lobbyBody h2{font-size:35px}
+}
+@media (min-height:540px) and (min-width:800px){
+  .lobbyShell{grid-template-columns:minmax(0,1fr) minmax(0,1.03fr);gap:24px}
+  .marketHero{height:clamp(220px,38dvh,320px)}
+  .marketHero .marketBack{width:clamp(85px,13dvh,123px)}
+  .marketHero .marketCat{width:clamp(65px,9.7dvh,93px)}
+}
+@media(orientation:landscape) and (max-height:539px){
+  #lobby{padding:8px 11px}
+  .lobbyShell{grid-template-columns:minmax(118px,.63fr) minmax(0,1.37fr);gap:12px;align-items:center}
+  .lobbyBody{gap:4px;width:100%}
+  .lobbyBody h2{font-size:clamp(24px,4.8vw,38px);line-height:1.02}
+  .entryLabel{font-size:11px}
+  .lobbyQuick{font-size:13px;padding:5px 7px;line-height:1.25}
+  .lobbyQuick li+li{margin-top:2px}
+  #lobbySeats{grid-template-columns:repeat(7,minmax(44px,1fr));gap:3px}
+  #lobbySeats button{min-height:44px;padding:0}
+  #lobbyStart{min-height:44px;font-size:17px}
+  .lobbyRules summary{min-height:44px}
+  .marketHero{height:clamp(121px,56dvh,235px)}
+  .marketHero .marketBack{width:clamp(49px,19.5dvh,91px)}
+  .marketHero .marketCat{width:clamp(30px,13.2dvh,58px)}
+  #opponents:has(>.opponent:nth-child(3):last-child){min-height:57px;padding-block:2px 3px}
+  #opponents:has(>.opponent:nth-child(3):last-child) .opponent:nth-child(2){margin-bottom:4px}
+  #risk,#playedBy{font-size:11px}
+}
+@media(orientation:landscape) and (max-height:539px) and (max-width:550px){
+  .lobbyShell{grid-template-columns:minmax(87px,.43fr) minmax(0,1.57fr);gap:8px}
+  #lobbySeats{grid-template-columns:repeat(4,minmax(44px,1fr))}
+  .stallTag{font-size:9px}
+  .marketCards{gap:1px}
+}
+/* When the compact viewport scrolls, retain the top of the lobby instead of
+   centering an oversized grid outside the scrollable start. */
+#lobby {align-items:safe center}
+@media(max-width:365px){
+  /* Preserve all three 44px header controls even with a short viewport. */
+  #awning .mark{min-width:0}
+  #awning #rotateTip{display:none}
+  #awning #venueTitle{font-size:12px;white-space:nowrap}
+}
+
+/* The visible deck can be narrower than 44px in the compact arena when a
+   discard is on the felt. Keep its clickable area full-sized without moving
+   the visual origin used by the draw animation. */
+#stock::before{
+  content:"";position:absolute;inset:50% auto auto 50%;
+  width:max(100%,46px);height:max(100%,46px);transform:translate(-50%,-50%);
+}
+
+/* Diary follow-up: readable short-panorama state and discoverable history. */
+#historyIcon{
+  align-items:center;justify-content:center;gap:3px;color:#e2f0dc;
+}
+#historyIcon::after{
+  content:"牌谱";font-size:11px;line-height:1;white-space:nowrap;
+}
+#paper[data-view=history]{
+  scrollbar-gutter:stable;scrollbar-width:auto;
+  scrollbar-color:#d1ae76 #1b2c34;touch-action:pan-y;
+}
+#paper[data-view=history] .historyGuide{
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;
+  margin:8px 0;padding:6px 8px;border-radius:7px;border:1px solid #bfaa734f;
+  background:#243a40;color:#e7eee1;line-height:1.36;font-size:13px;
+}
+#paper[data-view=history] .historyGuide strong{color:#ffdf9d}
+#paper[data-view=history] .historyRow{font-size:14px;color:#f2f1e5;line-height:1.42}
+#paper[data-view=history] .historyRow i{font-size:12px;color:#c2d8cb}
+@media(orientation:landscape) and (max-height:539px){
+  #current{font-size:14px;line-height:1.18}
+  #current:not(.waiting){color:#ffe29e}
+  #current[data-feedback=waiting]{color:#d4f1df}
+  #ticker{font-size:13px;line-height:1.24;color:#f7faee}
+  #lastPlay{font-size:13px;line-height:1.2;color:#f1f6e9}
+  #paper[data-view=history] .stamps span{
+    flex-direction:row;min-height:34px;aspect-ratio:auto;width:min(24%,68px);
+    font-size:12px;gap:3px;border-radius:8px;
+  }
+  #paper[data-view=history] .stamps span .icon{width:14px;height:14px}
+}

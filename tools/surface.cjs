@@ -8,7 +8,7 @@ const crypto=require('node:crypto');
 const base=path.resolve(__dirname,'../dist');
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const clean=x=>JSON.parse(JSON.stringify(x));
-function surface({snapshot,storage,preferences={},reduced=true,animate=true,rate,registration='ok',clock,observe}={}){
+function surface({snapshot,storage,preferences={},reduced=true,animate=true,rate,registration='ok',clock,gesture=false,observe}={}){
   const handles=new Set(),registry=new Map(),nodes=new Map(),events=new Map(),frames=[];
   const current=clock||{setTimeout,clearTimeout,now:()=>performance.now()};
   const later=(fn,ms=0)=>{const id=current.setTimeout(()=>{handles.delete(id);fn()},ms);handles.add(id);return id};
@@ -29,6 +29,7 @@ function surface({snapshot,storage,preferences={},reduced=true,animate=true,rate
     let html='',text='',open=false;
     const el={
       id,tagName:tag.toUpperCase(),dataset:{},parentElement:parent,style,children:[],isConnected:true,
+      ownerDocument:doc,
       disabled:false,hidden:false,scrollLeft:0,scrollTop:0,clientWidth:390,scrollWidth:390,
       offsetWidth:98,offsetHeight:140,
       get firstElementChild(){return this.children[0]||null},
@@ -58,13 +59,36 @@ function surface({snapshot,storage,preferences={},reduced=true,animate=true,rate
       querySelectorAll(sel){return this.children.filter(c=>c.matches(sel))},
       querySelector(sel){return this.querySelectorAll(sel)[0]||null},
       appendChild(c){this.children.push(c);c.parentElement=this;c.isConnected=true;return c},
+      append(...cs){cs.forEach(c=>this.appendChild(c))},
+      cloneNode(deep){
+        const clone=element('',tag);clone.className=this.className;
+        clone.offsetWidth=this.offsetWidth;clone.offsetHeight=this.offsetHeight;
+        for(const [k,v] of Object.entries(attributes))if(k!=='id')clone.setAttribute(k,v);
+        for(const [k,v] of Object.entries(style))if(typeof v!=='function')clone.style[k]=v;
+        if(deep)this.children.forEach(c=>clone.appendChild(c.cloneNode(true)));
+        return clone;
+      },
+      setPointerCapture(pid){this.pointerCapture=pid},
+      hasPointerCapture(pid){return this.pointerCapture===pid},
+      releasePointerCapture(pid){if(this.hasPointerCapture(pid))this.pointerCapture=null},
       replaceChildren(...cs){for(const c of [...this.children])c.remove();cs.forEach(c=>this.appendChild(c))},
       remove(){if(!this.isConnected)return;this.isConnected=false;if(this.id&&nodes.get(this.id)===this)nodes.delete(this.id);
         if(doc.activeElement===this)doc.activeElement=null;
         const list=this.parentElement?.children,i=list?.indexOf(this);if(i>=0)list.splice(i,1)},
       get offsetLeft(){return parseFloat(this.style['--x'])||0},
-      getBoundingClientRect(){const width=this.offsetWidth,height=this.offsetHeight,left=this.offsetLeft,top=480;
-        return {top,bottom:top+height,left,right:left+width,width,height}},
+      getBoundingClientRect(){
+        function area(left,top,width,height){return {top,bottom:top+height,left,right:left+width,width,height}}
+        const landscape=gesture==='landscape';
+        if(this.id==='stage'&&landscape)return area(8,120,350,211);
+        if(this.classList.contains('miao-drop-zone'))return landscape?area(16,125,334,201):area(8,180,374,235);
+        if(this.classList.contains('miao-drag-ghost')){
+          const m=this.style.transform?.match(/translate3d\((-?[\d.]+)px,(-?[\d.]+)px/);
+          return area(Number(m?.[1]),Number(m?.[2]),parseFloat(this.style.width),parseFloat(this.style.height));
+        }
+        if(this.id==='scrollHand'&&gesture) return landscape?area(365,328,469,61):area(0,451,390,180);
+        const rail=landscape&&(this.id==='hand'||this.parentElement?.id==='hand');
+        return area(this.offsetLeft+(rail?365:0),rail?342:480,this.offsetWidth,this.offsetHeight);
+      },
       scrollTo(o){this.scrollLeft=o.left},
       get textContent(){return text},
       set textContent(x){this.replaceChildren();text=String(x);html=text},
@@ -106,7 +130,12 @@ function surface({snapshot,storage,preferences={},reduced=true,animate=true,rate
     for(const p of attr.matchAll(/(data-\w+)="([^"]*)"/g))el.setAttribute(p[1],p[2]);
   }
   nodes.get('sheet').appendChild(nodes.get('paper'));
-  const host={addEventListener:(type,fn)=>register('win/'+type,fn)};
+  if(gesture)nodes.get('scrollHand').appendChild(nodes.get('hand'));
+  doc.body=element('body','body');
+  const host={addEventListener:(type,fn)=>register('win/'+type,fn),
+    requestAnimationFrame:fn=>later(fn,16),cancelAnimationFrame:clear,
+    setTimeout:later,clearTimeout:clear,performance:{now:()=>current.now()}};
+  if(gesture)doc.defaultView=host;
   host.top=host;
   if(registration!=='unsupported')doc.modelContext={
     registerTool(tool,{signal}){

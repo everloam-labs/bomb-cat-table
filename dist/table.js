@@ -137,6 +137,10 @@ let roundNumber=0,viewChange=0,detailType=null,heldPress=false;
 // A normal draw commits at once but remains face down until it lands.
 // This is visual state only: it never delays a fresh legal decision.
 let incoming=null;
+const feedback=(globalThis.MiaoFeedback||window.MiaoFeedback)?.create(document);
+const feedbackTurn=(globalThis.MiaoFeedback||window.MiaoFeedback)?.turn;
+const feedbackOutcome=(globalThis.MiaoFeedback||window.MiaoFeedback)?.outcome;
+let feedbackHit=null;
 const stillTurning=id=>incoming!==null&&incoming.id===id;
 const lineFor=e=>e===incoming?.event?incoming.line:e.text;
 const recentMarks=new WeakMap();
@@ -178,7 +182,7 @@ function resumeTable(){
 }
 function suspend(){
   paused=true;discardPress();viewChange++;cancelTimer();gesture?.abort();intro?.lane?.finish('hidden');if(g)saveSession();
-  fx.clear();mixer.pause();
+  fx.clear();feedback?.clear();mixer.pause();
 }
 function resume(){
   if(document.hidden)return;
@@ -325,7 +329,24 @@ function showCenter(){
 }
 function status(){
   const who=current(),wait=!intro&&!g.humanAction()&&s.phase!=='end';
-  $('current').classList.toggle('waiting',wait);
+  const indicator=$('current');
+  indicator.classList.toggle('waiting',wait);
+  const q=s.pending;
+  feedback?.targets({valid:choosing?g.targets(picked()):[],selected:choosing?aim:null,
+    pending:s.phase==='reaction'&&!q.negated?q.target:null,hit:feedbackHit?.event===s.event?feedbackHit.to:null});
+  if(feedbackTurn){
+    const model=feedbackTurn({intro:!!intro,phase:s.phase,human:g.humanAction(),who:label(who),
+      chosen:choosing,target:aim===null?null:label(aim),actor:q?.source===undefined?'出牌者':label(q.source),
+      attacked:s.attacked,due:s.due,first:s.turn===1&&s.serial===1,alive:s.p[0].alive});
+    indicator.setAttribute('data-feedback',model.tone);
+    const headline=intro?model.title+' '+intro.counts[0]+'/'+intro.each:model.title;
+    const changeChoice=choosing&&aim!==null&&wideView()&&ask;
+    const text=changeChoice?button('wanted','向'+label(aim)+'要「'+name(ask)+'」 · 更改'):
+      '<span class="v10-turn-text">'+escapeText(headline)+'</span>'+
+      (model.debt?'<span class="v10-turn-debt">欠 '+model.debt+' 回合</span>':'');
+    if(indicator.innerHTML!==text)indicator.innerHTML=text;
+    return;
+  }
   const debt=s.attacked&&s.phase==='turn'?'<span>还欠 '+s.due+' 回合</span>':'';
   const message=intro?'发牌中 · '+intro.counts[0]+'/'+intro.each:
     s.phase==='end'?label(s.winner)+'获胜':
@@ -349,10 +370,13 @@ function board(){
       '<span class="portrait">'+avatar(i)+'</span><strong>'+p.name+'</strong><b>'+(p.alive?icon('cards')+shown:'出局')+'</b></div>';
   }).join('');
   $('remaining').textContent=(intro?intro.total-intro.sent:s.deck.length)+' 张';
-  $('risk').innerHTML=icon('fuse')+'炸弹 <b>× '+Math.max(0,g.alive()-1-(s.phase==='defuse'?1:0))+'</b>';
+  const bombs=Math.max(0,g.alive()-1-(s.phase==='defuse'?1:0)),deckSize=s.deck.length;
+  $('risk').innerHTML=icon('fuse')+'炸弹 <b>'+bombs+(intro?'':' / '+deckSize)+'</b>';
+  $('risk').title=intro?'正在发牌':'牌库共 '+deckSize+' 张，其中炸弹 '+bombs+' 张';
   $('stock').disabled=!myTurn()||choosing;
   const text=intro?'按座位轮流发牌':lineFor(s.event);
   if($('message').textContent!==text)$('message').textContent=text;
+  feedback?.event(intro?null:s.event.mode);
   showCenter();
   $('self').className='self'+(who===0&&s.phase!=='end'?' lit':'');
   $('self').innerHTML=avatar(0)+'<span>你 <b>'+(intro?intro.counts[0]:s.p[0].h.length)+'</b><small> 张</small></span>';
@@ -398,13 +422,13 @@ function renderHand(freshId){
 }
 const suggestText=cs=>{
   const k=classify(cs);
-  if(fiveMode)return k==='five'?'<b>五种牌</b> · 付五张 · 从弃牌堆拿回一张':'已选 '+cs.length+'/5 · 五张牌名都不同';
+  if(fiveMode)return k==='five'?(canUse(k)?'<b>五种牌</b> · 用五张换一张公开弃牌':'不能出：弃牌堆没有可换的牌'):'已选 '+cs.length+'/5 · 选不同牌名';
   if(k&&needsTarget(k)&&!g.targets(k).length)return '对手已没牌，换一张或直接摸牌';
   if(combos[k])return '<b>'+name(k)+'</b> · '+combos[k].hint;
   if(!cs.length){
     if(!s.p[0].h.length)return '摸一张牌，结束这个回合';
     if($('scrollHand').classList.contains('overflowing'))return '<span class="firstMove"><span>点牌再出 · 摸牌结束回合</span><span>左右滑看牌 · 或点「看全牌」</span></span>';
-    return '点牌抬起，再点出牌 · 不出就摸牌';
+    return globalThis.MiaoGesture?'向上拖牌或点选出牌 · 摸牌结束回合':'点牌抬起，再点出牌 · 不出就摸牌';
   }
   const type=cs[0].type,c=C[type];
   return '<b>'+c.name+'</b> · '+(k?c.hint:type==='nope'?'别人出牌时才能拦截':type==='defuse'?'遇险自动使用，不用单出':type==='wild'?'再选一只普通猫': '再选同名猫或百搭猫');
@@ -463,21 +487,24 @@ function writeCommands(){
   }
   if(!g.humanAction()){
     act.innerHTML=trace+cta('wait','等待中','ghost',true)+small('speed',settings.speed+'× 倍速');
-    hint.textContent=s.phase==='favor'?(NightMarket.actionPerspective(s)||'等待对手交牌'):'电脑行动中 · 可查看手牌或调速';return;
+    hint.textContent=s.phase==='favor'?(NightMarket.actionPerspective(s)||'等待对手交牌'):
+      s.phase==='reaction'?(s.pending.negated?'行动暂时被拦下 · 等其他玩家回应':'牌还没生效 · 正在等否决回应'):
+      s.phase==='defuse'?'对手已用泻火 · 藏牌位置不公开':'电脑行动中 · 可查看手牌或调速';return;
   }
   if(choosing){
     const missing=key==='triple'&&!ask;
     act.innerHTML=small('cancel','返回选牌')+cta(missing?'wanted':'commit',missing?'选择牌名':'确认出牌','',aim===null,'play')+small('draw','摸牌',true);
-    hint.innerHTML=aim===null?'在头像下方点选对手':
-      key==='triple'?(ask?button('wanted','向 '+label(aim)+' 要「'+name(ask)+'」 · 更改'):'再选要索取的牌名'):
-      name(key)+' → '+label(aim)+' · 确认后才会打出';
+    hint.innerHTML=aim===null?'点名字选目标；不会直接出牌':
+      key==='triple'?(ask?button('wanted','向 '+label(aim)+' 要「'+name(ask)+'」 · 更改'):'三张组合 · 还需指定牌名'):
+      name(key)+' → '+label(aim)+' · 确认后仍可被否决';
     return;
   }
   switch(s.phase){
     case 'reaction':{
       const q=s.pending;
       act.innerHTML=small('pass','放行')+cta('nope',q.negated?'反'+name('nope'):name('nope'),'hot')+small('info','详情');
-      hint.innerHTML=label(q.source)+'的「'+q.title+'」'+(q.target!==null?' → '+label(q.target):'')+(q.negated?' 已被拦 · 可恢复':' 尚未生效');
+      hint.textContent=label(q.source)+'的「'+q.title+'」'+(q.target!==null?' → '+label(q.target):'')+
+        (q.negated?' · 反否决可恢复':' · 放行不耗牌');
       break;
     }
     case 'favor':
@@ -485,7 +512,7 @@ function writeCommands(){
       hint.innerHTML=cs.length?'<span class="teachSelection"><span>将交出「'+name(cs[0].type)+'」</span>'+inspect+'</span>':escapeText(NightMarket.actionPerspective(s)||'自选一张牌交给出牌者');break;
     case 'defuse':
       act.innerHTML=small('top','牌顶')+cta('place','选位置','cool')+small('bottom','牌底');
-      hint.textContent=s.due>1?'选位置后确认 · 下个回合还是你':'选择位置后再确认 · 仅你可见';break;
+      hint.textContent=s.due>1?'已耗 1 张泻火 · 藏好后仍轮到你':'已耗 1 张泻火 · 藏哪里只有你知道';break;
     case 'reclaim':
       act.innerHTML=trace+cta('reclaim','选弃牌','cool')+small('draw','摸牌',true);
       hint.textContent='从公开弃牌堆拿回一张，再继续你的回合';break;
@@ -595,6 +622,17 @@ function deal(){
 reduced.addEventListener?.('change',()=>{if(reduced.matches){intro?.lane?.finish('reduced');mixer.silence()}});
 function effects(e,source,from,freshId){
   const {mode,who}=e,speed=normalMotionPace(settings.speed),beat=interval(s,speed,true);
+  // Intent was highlighted while choosing / awaiting a veto. The trajectory
+  // is restricted to effects that actually resolved against the target.
+  const outcome=feedbackOutcome?.(e,source);
+  if(feedback){
+    feedback.clear();
+    feedbackHit=outcome?{event:e,to:outcome.to}:null;
+    if(outcome){
+      status();
+      feedback.impact(outcome,seat,!reduced.matches,speed);
+    }
+  }
   // Only a geometrically valid human throw can schedule a release/clack.
   // Bots and reduced-motion sessions retain the original one-shot foley.
   let synced=false;
@@ -727,6 +765,7 @@ function commit(fn,bot=false){
   if((!bot&&now()<lock)||(bot&&g.humanAction())||s.phase==='end')return false;
   const rail=!bot&&selected.length?rect($('scrollHand')):null;
   const from=selected.map(id=>{
+    if(!bot&&gestureOrigin?.id===id)return gestureOrigin.rect;
     const el=hand.querySelector('[data-id="'+id+'"]'),b=rect(el);
     if(!b)return;
     // Offscreen hand slots fall back to an ordinary seat-origin animation.
@@ -905,11 +944,21 @@ function order(keep=false){
   shownChoice=s.serial;if(!keep)reorder=[];
   const top=s.pending.top;
   const options=top.map(c=>{
-    const i=reorder.indexOf(c.id);
-    return button('reorder',card(c.type)+'<span class="orderMark">'+(i===-1?'点击排序':i===0?'① 牌顶':i===1?'② 第二':'③ 第三')+'</span>',i===-1?'':'sorted','data-id="'+c.id+'" aria-label="'+name(c.type)+(i===-1?'，点击排序':'，第 '+(i+1)+' 张')+'"');
+    const i=reorder.indexOf(c.id),placed=i>=0;
+    const caption=placed?(i===0?'下次摸到':'第 '+(i+1)+' 张'):'待选';
+    return button('reorder',card(c.type)+'<span class="orderMark"><b class="orderRank" aria-hidden="true">'+
+      (placed?i+1:'＋')+'</b><span>'+caption+'</span></span>','orderOption'+(placed?' sorted':''),
+      'data-id="'+c.id+'" aria-pressed="'+placed+'" aria-label="'+name(c.type)+'，'+
+      (placed?caption+'，再点取消':'待选，点此排在第 '+(reorder.length+1)+' 张')+'"');
   }).join('');
-  open('order','重排牌顶','<p>照你想要的顺序依次点牌，先点的最先摸到。再点可撤销。</p><div class="look">'+options+
-    '</div><div class="choiceButtons">'+button('resetOrder','重新选')+button('unchanged','保持原序')+'</div><div class="actions">'+cta('rearrange','确认顺序','',reorder.length!==top.length)+'</div>',keep);
+  const sequence=reorder.map(id=>name(top.find(c=>c.id===id).type));
+  const ready=sequence.length===top.length;
+  const preview=sequence.length?sequence.map((t,i)=>'<span class="seqToken"><b>'+(i+1)+'</b>'+t+'</span>').join('<span class="seqArrow" aria-hidden="true">›</span>'):'<span>还没选择</span>';
+  open('order','改写未来 · 重排牌顶','<p class="orderInstruction"><strong>先点的牌先摸。</strong> 依次点 '+top.length+' 张；再点已选牌可取消。</p>'+
+    '<div class="look orderChoices" role="group" aria-label="按摸牌顺序点选">'+options+'</div>'+
+    '<p class="orderSequence" aria-live="polite"><strong>摸牌顺序</strong> '+preview+'</p>'+
+    '<div class="choiceButtons orderUtilities">'+button('resetOrder','清空选择','',!sequence.length?'disabled':'')+button('unchanged','保持原序')+'</div>'+
+    '<div class="actions orderConfirm">'+cta('rearrange',ready?'确认这个顺序':'还要选 '+(top.length-sequence.length)+' 张','',!ready)+'</div>',keep);
 }
 function discardChoices(){
   const byType=new Map();
@@ -935,7 +984,7 @@ function stamps(){
   return '<h3>今夜集章 · '+s.stamps.length+'/4</h3><div class="stamps">'+[['save','guard','泻火'],['counter','close','反制'],['combo','cards','巧取'],['last','cup','守擂']].map(([k,ic,title])=>'<span class="'+(s.stamps.includes(k)?'earned':'')+'">'+icon(ic)+title+'</span>').join('')+'</div>';
 }
 function history(){
-  open('history','第 '+s.turn+' 回合 · '+g.alive()+' 人在场',stamps()+'<div class="muted">从最新到最早 · 点击右上角关闭，继续牌局。</div><br>'+s.log.map(e=>'<div class="historyRow">'+(e.faces.length?img(C[e.faces.at(-1)].art):avatar(e.who))+'<span>'+escapeText(e.text)+'</span><i>#'+e.turn+'</i></div>').join(''));
+  open('history','第 '+s.turn+' 回合 · '+g.alive()+' 人在场',stamps()+'<p class="historyGuide"><strong>最新在上</strong><span>上滑或向下滚动，看更早记录 ↓</span></p>'+s.log.map(e=>'<div class="historyRow">'+(e.faces.length?img(C[e.faces.at(-1)].art):avatar(e.who))+'<span>'+escapeText(e.text)+'</span><i>#'+e.turn+'</i></div>').join(''));
 }
 function finish(){
   if(s.phase!=='end')return;
@@ -953,7 +1002,7 @@ function rules(){
   const n=s.n,each=s.openingHand||STARTING;
   open('rules','喵局怎么玩？',
     '<div class="results">'+img(0)+'<div><strong>别摸到炸弹！</strong>有泻火就能化险为夷，没泻火就出局。坚持到最后的猫获胜。</div></div>'+
-    '<h3>轮到你，先出牌，再摸牌</h3><p>点牌抬起，点「出牌」确认。再点同一张可以收回，点「取消」全部放下。需要目标时，先选对手再确认，选人时点「返回选牌」可保留已选手牌。可以连续出牌，也可以一张都不出。点「摸牌」结束一个回合。跳过可以免摸一次。</p><p><b>'+name('attack')+'</b>让下家连打两回合，<b>'+name('target')+'</b>让你选的对手连打两回合，自己都不用摸牌。<b>'+name('bottom')+'</b>从牌库最底摸一张并结束当前回合。</p>'+
+    '<h3>轮到你，先出牌，再摸牌</h3><p>点牌抬起，点「出牌」确认。也可先提起牌，再拖到桌面框内松手；需要目标的牌仍要选人。再点同一张可以收回，点「取消」全部放下。需要目标时，先选对手再确认，选人时点「返回选牌」可保留已选手牌。可以连续出牌，也可以一张都不出。点「摸牌」结束一个回合。跳过可以免摸一次。</p><p><b>'+name('attack')+'</b>让下家连打两回合，<b>'+name('target')+'</b>让你选的对手连打两回合，自己都不用摸牌。<b>'+name('bottom')+'</b>从牌库最底摸一张并结束当前回合。</p>'+
     '<p>点选后桌上出现手牌预览，预览不等于已出牌。点预览、放大镜或长按手牌能看大图和用法。手牌一排放得下时，可横滑同名牌连选；上滑抬起、下滑收回。牌多时左右滑动改为翻看，也可点「看全牌」。点桌上的消息看牌谱。右上角「菜单」可调音效和 0.5×、1×、2×、4× 电脑速度（默认 1×），点人数换桌。</p>'+
     '<h3>同名牌，不只普通猫能组合</h3><p>只选一张行动牌，就用它自己的技能。选同名两张或三张，改用组合效果，不叠加原技能。</p><p><b>两张同名：</b>选一位对手随机拿走一张。<br><b>三张同名：</b>点名索取一种牌，猜错就落空。<br>先后点选手里的同名牌即可。百搭猫只代替普通猫，不能代替功能牌。</p>'+
     (s.fiveEnabled?'<h3>五种牌</h3><p>选五张不同牌名，可以混合技能牌和普通猫。百搭猫按自己的牌名算，不能顶替其他名字。确认出牌并通过否决后，从公开弃牌堆取回一张。泻火可取，炸弹和本次付出的五张不可取；没有可取牌就不能打。</p>':'')+
@@ -1024,7 +1073,43 @@ function act(el){
     case 'close':dismiss();break;
   }
 }
-gesture=MiaoHand.bind(hand,{
+let gestureOrigin=null;
+function planDrag(id,before){
+  const reject=instruction=>({ok:false,instruction});
+  if(!myTurn()||choosing||sheet.open||locked())return reject('当前不能滑出手牌');
+  if(fiveMode&&!before.includes(id))return reject('先点选要出的五种牌');
+  const ids=before.includes(id)?before:[id];
+  if(ids.some(stillTurning))return reject('等翻牌完成后再出');
+  const cards=ids.map(id=>s.p[0].h.find(c=>c.id===id));
+  if(cards.some(c=>!c))return reject('这张牌已经不在手上');
+  if(fiveMode&&cards.length!==5)return reject('需要点选五种不同的牌');
+  const key=classify(cards);
+  if(!key)return reject(cards[0].type==='nope'?'否决只能在响应时用':cards[0].type==='defuse'?'摸到炸弹时自动泻火':'先点选同名牌或百搭猫组成组合');
+  if(!canUse(key))return reject(needsTarget(key)?'这张牌没有可选目标':'当前没有可拿回的弃牌');
+  return {ok:true,ids,key,target:needsTarget(key),instruction:'拖到桌面放下 · '+name(key),
+    release:needsTarget(key)?'松手后选择目标':'松手打出 · '+name(key)};
+}
+const dragBlocked=()=>!g||!!intro||sheet.open||paused||document.hidden||locked();
+gesture=globalThis.MiaoGesture&&hand.ownerDocument?.defaultView ? MiaoGesture.bind(hand,{
+  stage:$('stage'), blocked:dragBlocked,
+  canDrag:()=>myTurn()&&!choosing,
+  canSweep:()=>!fiveMode&&!choosing&&myTurn(),
+  overflow:()=>$('scrollHand').classList.contains('overflowing'),
+  stamp:()=>({game:g,serial:s?.serial}),cards:sorted,selection:()=>selected,
+  select:setPicked,sweep:MiaoHand.sweep,stillTurning,preview:handDetail,reduced:()=>reduced.matches,
+  plan:planDrag,
+  commit:(_plan,id,rect)=>{
+    const plan=planDrag(id,selected);
+    if(!plan.ok||plan.key!==_plan.key||plan.ids.length!==_plan.ids.length||
+       plan.ids.some((id,i)=>id!==_plan.ids[i]))return false;
+    const result=setPicked(plan.ids);
+    if(result!==null&&result!=='no_change')return false;
+    byKeys=false;
+    if(plan.target){beginTarget();return choosing}
+    gestureOrigin={id,rect};
+    try{return submit('play')===null}finally{gestureOrigin=null}
+  }
+}) : MiaoHand.bind(hand,{
   blocked:()=>!g||!!intro||sheet.open||paused||now()<lock,
   canSelect:()=>!fiveMode&&!choosing&&(myTurn()||s.phase==='favor'&&g.humanAction()),
   overflow:()=>$('scrollHand').classList.contains('overflowing'),
@@ -1087,7 +1172,7 @@ let previousSize=null;
 function showTurnHint(){
   const hint=$('rotateTip'),caption=$('venueTitle');
   if(!hint||!caption)return;
-  const show=presentation==='play'&&Number.isFinite(window.innerWidth)&&window.innerWidth<=540&&!wideView()&&!skipTip;
+  const show=presentation==='play'&&Number.isFinite(window.innerWidth)&&window.innerWidth>365&&window.innerWidth<=540&&!wideView()&&!skipTip;
   hint.hidden=!show;caption.hidden=show;
 }
 function dismissTurnHint(){

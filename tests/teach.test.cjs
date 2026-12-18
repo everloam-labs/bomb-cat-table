@@ -3,8 +3,11 @@ const t=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs
 const {desk,find}=require('./player-helper.cjs');
 t('lobby rules stay visible without expanding or opening a modal',()=>{
  const html=fs.readFileSync(__dirname+'/../dist/index.html','utf8');
- const lobby=html.slice(html.indexOf('id="lobby"'),html.indexOf('id="lobbyStart"'));
- a.match(lobby,/摸牌结束回合/);a.match(lobby,/炸弹.*泻火/);a.match(lobby,/同名牌.*五种不同牌/);
+ const lobby=html.slice(html.indexOf('id="lobby"'),html.indexOf('id="arena"'));
+ const quick=lobby.slice(lobby.indexOf('class="lobbyQuick"'),lobby.indexOf('</ul>'));
+ a.match(quick,/摸牌结束回合/);a.match(quick,/炸弹.*泻火/);a.match(quick,/最后的玩家赢/);
+ a.match(lobby,/<summary>同名牌.*五种不同牌怎么出？<\/summary>/);
+ a.ok(lobby.indexOf('id="lobbyStart"')<lobby.indexOf('<details'));
  a.match(lobby,/<details class="lobbyRules"><summary>/);a.doesNotMatch(lobby,/<details[^>]+open/);
 });
 t('single moon cat blocked, named keyboard detail available, close and continue',()=>{
