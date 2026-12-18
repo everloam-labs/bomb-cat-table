@@ -396,6 +396,23 @@ test('saved rules preference wins, stale model choice is ignored on re-enable',a
   h.click(toggle);h.click(h.by('paper','close'));h.click(h.by('commands','draw'));await settle();
   assert.equal(seen[0].model,AI.models[0]);assert.ok(h.dom.nodes.get('catSpeech').hidden);
 });
+test('server-only relay models keep provider names and send only supported options',async()=>{
+  for(const model of ['openai/gpt-6.2-sol','deepseek-chat']){
+    let body;
+    const api=createAI({env:{...env,OPENAI_AI_MODEL:model},request:(_,opts)=>{
+      body=JSON.parse(opts.body);return answer();
+    }});
+    assert.ok(!api.status().models.includes(model));
+    assert.equal((await api.decide({...input(),model})).reason,'model');
+    await api.decide(input());
+    assert.equal(body.model,model);
+    if(model==='openai/gpt-6.2-sol'){
+      assert.deepEqual([body.service_tier,body.reasoning_effort,body.max_completion_tokens],['priority','low',160]);
+    }else{
+      assert.ok(!('service_tier' in body)&&!('reasoning_effort' in body));
+    }
+  }
+});
 test('server override is restricted to allowed models and never legitimizes an invalid request',async()=>{
   for(const override of [AI.models[1],'unsupported']){
     const seen=[];
