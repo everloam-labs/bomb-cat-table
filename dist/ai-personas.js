@@ -41,9 +41,11 @@ function clean(value){
   if(typeof value!=='string')return '';
   const plain=value.replace(/<[^>]*>/g,'');
   const line=plain.replace(/[^\p{Script=Han}a-zA-Z0-9，。！？、…～~!?]/gu,'');
-  const compact=plain.normalize('NFKC').replace(/[^\p{Script=Han}\d]/gu,'');
-  if(/(?:[埋藏]了?(?:雷|炸弹)?[在到]?|(?:雷|炸弹)在)(?:牌[顶底]|第?[零一二两三四五六七八九十百\d]+[张层])/.test(compact)||
-     /第[零一二两三四五六七八九十百\d]+[张层](?:就是|是|有)?(?:雷|炸弹)/.test(compact))return '';
+  for(const sentence of plain.normalize('NFKC').split(/[。!?]/)){
+    const compact=sentence.replace(/[^\p{Script=Han}\d]/gu,'');
+    if(/第?[零一二两三四五六七八九十百\d]+[张层]/.test(compact)&&/雷|炸弹|[埋藏放塞]/.test(compact))return '';
+    if(/(?:[埋藏放塞].{0,4}|(?:雷|炸弹)在)牌[顶底]/.test(compact))return '';
+  }
   if(/openai|gpt|claude/i.test(line)||personas.some(p=>line.includes(p.split('，')[0])))return '';
   return [...line].slice(0,16).join('');
 }
