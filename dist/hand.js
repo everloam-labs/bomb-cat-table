@@ -79,6 +79,7 @@ function bind(hand,api){
     if(!m.mode){
       if(!m.canSelect)m.mode='ignore';
       else if(Math.abs(x)>Math.abs(y)*1.12)m.mode=m.overflow||api.oneOnly()?'scroll':'sweep';
+      else if(y<0&&y>=-9&&api.drag)return;
       else if(y<-9&&api.drag?.start?.(m.cards[m.index].id,m.target,ev))m.mode='drag';
       else m.mode='vertical';
     }

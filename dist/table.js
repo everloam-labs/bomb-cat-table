@@ -119,7 +119,7 @@ const normalMotionPace=x=>x===.5?1:x;
 const settings={speed:1,preference:storage.read('speedChoiceR11',0),sound:storage.read('sound',true)};
 let g,s,selected=[],modal='',timer=0,generation=0,lock=0,noticeID=0,stagedSeats=4,aim=null,ask=null,reorder=[],depth=0,shownOut=false,finishOffered=false,spread=false;
 let skipTip=storage.read('rotateTip',false),intro=null,presentation='setup',fiveMode=false,reclaimId=null;
-let onlineMode=false,onlineRoom=null,lastOnlineSerial=0,reactionCountdown=0;
+let onlineMode=false,onlineRoom=null,lastOnlineRoundId=null,lastOnlineSerial=0,reactionCountdown=0;
 const onlineApi=globalThis.MiaoOnline||window.MiaoOnline;
 function setLobbyMode(mode){
   const online=mode==='online';
@@ -190,7 +190,7 @@ function makeOnlineProxy(state){
     }
   };
 }
-function stopReactionCountdown(){clearInterval(reactionCountdown);reactionCountdown=0}
+function stopReactionCountdown(){if(reactionCountdown)clearInterval(reactionCountdown);reactionCountdown=0}
 function syncReactionCountdown(){
   stopReactionCountdown();
   if(!onlineMode||!s||s.phase!=='reaction'||!s.canReact||!s.reactionEndsAt)return;
@@ -204,26 +204,39 @@ function syncReactionCountdown(){
   tick();
   reactionCountdown=setInterval(tick,250);
 }
+function resetOnlineRound(){
+  lastOnlineRoundId=null;lastOnlineSerial=0;
+  stopReactionCountdown();cancelTimer();protect(0);clearTimeout(noticeID);
+  $('notice').classList.remove('on');
+  discardPress();gesture?.abort(false);removeTarget();closeSheet();
+  selected=[];spread=false;fiveMode=false;reclaimId=null;shownOut=false;finishOffered=false;shownChoice=-1;
+  centerKey='';stackKey='';seatBubbles.clear();seatAnim.clear();hoverHandIdx=-1;
+  liveDragOrigin=null;incoming=null;reorder=[];depth=0;
+  fx.clear();mixer.silence();
+}
+function updateRoomUrl(code){
+  const params=new URLSearchParams(location.search);
+  if(code)params.set('room',code);else params.delete('room');
+  const search=params.toString();
+  window.history.replaceState(null,'',location.pathname+(search?'?'+search:'')+location.hash);
+}
 function handleOnlineRoom(msg){
+  const entering=!onlineMode||onlineRoom?.code!==msg.code||presentation!=='play'||
+    lastOnlineRoundId!==msg.state?.roundId||(s?.phase==='end'&&msg.state?.phase!=='end');
   onlineRoom=msg;onlineMode=true;
-  try{if(location.search!=='?room='+msg.code)history.replaceState(null,'','?room='+encodeURIComponent(msg.code))}catch{}
+  if(new URLSearchParams(location.search).get('room')!==msg.code)updateRoomUrl(msg.code);
   if(msg.phase==='lobby'||!msg.state){
-    stopReactionCountdown();
-    lastOnlineSerial=0;g=null;s=null;
-    closeSheet();removeTarget();fx.clear();
+    resetOnlineRound();g=null;s=null;
     renderOnlineLounge(msg);
     return;
   }
   const prevHandIds=new Set((s?.p?.[0]?.h||[]).map(c=>c.id));
   const prevPending=s?.pending||null;
-  const entering=presentation!=='play'||!lastOnlineSerial;
-  g=makeOnlineProxy(msg.state);s=g.s;
   if(entering){
-    selected=[];spread=false;fiveMode=false;reclaimId=null;shownOut=false;finishOffered=false;shownChoice=-1;
-    centerKey='';stackKey='';seatBubbles.clear();seatAnim.clear();
-    removeTarget();closeSheet();fx.clear();
-    stagePresentation('play');controls();
+    resetOnlineRound();lastOnlineRoundId=msg.state.roundId;roundNumber++;
   }
+  g=makeOnlineProxy(msg.state);s=g.s;
+  if(entering){stagePresentation('play');controls();$('scrollHand').scrollLeft=0}
   const changed=s.serial>lastOnlineSerial;
   const fresh=changed&&!entering?s.p[0].h.find(c=>!prevHandIds.has(c.id))?.id:null;
   if(changed){
@@ -239,11 +252,14 @@ function handleOnlineRoom(msg){
     }
   }
   render(fresh);
+  if(modal==='menu')showMenu(true);
   if(changed&&!entering)effects(s.event,prevPending,[],fresh);
   syncReactionCountdown();
-  if(s.phase==='end'&&!finishOffered)setTimeout(()=>{if(onlineMode&&s?.phase==='end'&&!finishOffered)finish()},750);
-  else if(!s.p[0].alive&&!shownOut)setTimeout(()=>{if(onlineMode&&s&&!s.p[0].alive&&!shownOut)eliminated()},780);
-  else if(s.phase==='alter'&&s.actor===0&&shownChoice!==s.serial)order();
+  if(s.phase==='end'){
+    if(!finishOffered&&(changed||!timer))after(750,finish);
+  }else if(!s.p[0].alive&&!shownOut){
+    if(!timer)after(780,eliminated);
+  }else if(s.phase==='alter'&&s.actor===0&&shownChoice!==s.serial)order();
   else if(s.phase==='reclaim'&&s.actor===0&&shownChoice!==s.serial)openReclaim();
   else if(changed&&!entering&&s.event?.mode==='peek'&&s.event?.who===0)memory();
 }
@@ -270,18 +286,22 @@ async function createOnlineRoom(){
   storage.write('nick',nick);
   setOnlineStatus('正在创建房间…');
   const res=await onlineApi.createRoom();
+  if(res.cancelled)return;
   if(!res.ok){notice(res.error);setOnlineStatus(res.error);return}
   joinOnlineRoom(res.code);
 }
 function leaveOnlineRoom(){
-  stopReactionCountdown();
+  // Closing a dialog navigates back to the underlying room URL asynchronously.
+  if((sheet.open||choosing)&&window.history?.state?.miaoDialog2){
+    window.addEventListener('popstate',()=>{if(!onlineMode)updateRoomUrl(null)},{once:true});
+  }
   onlineApi?.disconnect?.();
-  onlineMode=false;onlineRoom=null;lastOnlineSerial=0;g=null;s=null;
-  closeSheet();removeTarget();fx.clear();mixer.silence();
+  resetOnlineRound();
+  onlineMode=false;onlineRoom=null;g=null;s=null;
   if($('onlineEntry'))$('onlineEntry').hidden=false;
   if($('onlineLounge'))$('onlineLounge').hidden=true;
   setOnlineStatus('发链接给朋友免登录直接入座，空位可由电脑补齐。');
-  try{if(location.search.includes('room='))history.replaceState(null,'',location.pathname)}catch{}
+  if(globalThis.location?.search&&new URLSearchParams(location.search).has('room'))updateRoomUrl(null);
   lobby(stagedSeats);
   setLobbyMode('online');
 }
@@ -369,6 +389,7 @@ const pickCards=()=>selected.map(id=>s.p[0].h.find(c=>c.id===id)).filter(Boolean
 const picked=()=>classify(pickCards());
 const escapeText=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const label=i=>s.p[i].name;
+const htmlLabel=i=>escapeText(label(i));
 const actionEffect=(state,q)=>NightMarket.actionPerspective(state)||(combos[q.key]||C[q.key]).hint;
 const current=()=>s.phase==='end'?s.winner:s.phase==='favor'?s.pending.target:s.phase==='reaction'?(g.humanAction()?0:s.pending.chain.at(-1)??s.actor):s.actor;
 const canUse=key=>key&&(key==='five'?s.fiveEnabled&&g.reclaimOptions().length>0:!needsTarget(key)||g.targets(key).length>0);
@@ -401,14 +422,17 @@ function setPace(speed){
 }
 function showMenu(keep=false){
   if(onlineMode&&onlineRoom){
+    const takeover=onlineRoom.isHost&&s.phase!=='end'?s.p.map((p,i)=>
+      i&&p.kind==='human'&&(!p.connected||p.takeover)?
+        button('toggleTakeover',(p.takeover?'取消托管':'AI 托管')+' · '+escapeText(p.name),'','data-index="'+i+'"'):'').join(''):'';
     open('menu','好友房 · '+escapeText(onlineRoom.code),
       '<div class="menuOptions">'+
-        button('copyInvite',icon('plus')+'复制邀请链接')+
+        takeover+button('copyInvite',icon('plus')+'复制邀请链接')+
         button('rules',icon('cards')+'玩法与图鉴')+
         button('history',icon('history')+'查看牌谱')+
         button('sound',icon(settings.sound?'sound':'silent')+(settings.sound?'关闭音效':'开启音效'),'','aria-pressed="'+settings.sound+'"')+
       '</div><p class="captionText muted">好友联机房间 · 刷新或切微信可自动重连原席位。</p>'+
-      '<div class="actions">'+(onlineRoom.isHost?cta('backToLounge','回房间大厅','ghost'):'')+cta('leaveRoom','离开房间','ghost')+cta('close','继续牌局','cool')+'</div>',keep);
+      '<div class="actions">'+(onlineRoom.isHost&&s.phase==='end'?cta('backToLounge','回房间大厅','ghost'):'')+cta('leaveRoom','离开房间','ghost')+cta('close','继续牌局','cool')+'</div>',keep);
     return;
   }
   const choices=PACE.map(rate=>button('speedChoose',rate+'×'+(rate===.5?'<small>慢速</small>':''),'',
@@ -545,14 +569,14 @@ function status(){
   $('current').classList.toggle('waiting',wait);
   const debt=s.attacked&&s.phase==='turn'?'<span>还欠 '+s.due+' 回合</span>':'';
   const message=intro?'发牌中 · '+intro.counts[0]+'/'+intro.each:
-    s.phase==='end'?label(s.winner)+'获胜':
-    choosing?(aim===null?($('moreTargets').hidden?'请选择对手':'选对手 · 可横滑'):wideView()&&ask?button('wanted','向'+label(aim)+'要「'+name(ask)+'」 · 更改'):'目标 · '+label(aim)):
+    s.phase==='end'?htmlLabel(s.winner)+'获胜':
+    choosing?(aim===null?($('moreTargets').hidden?'请选择对手':'选对手 · 可横滑'):wideView()&&ask?button('wanted','向'+htmlLabel(aim)+'要「'+name(ask)+'」 · 更改'):'目标 · '+htmlLabel(aim)):
     s.phase==='reaction'?(g.humanAction()?'要拦截吗？':'等待回应'):
     s.phase==='favor'?escapeText(NightMarket.actionPerspective(s)||'被索要者选一张牌交给出牌者'):
-    s.phase==='alter'?label(who)+'重排中':
-    s.phase==='reclaim'?(!who?'从弃牌堆选一张':label(who)+'正在选弃牌'):
-    s.phase==='defuse'?(s.actor?label(who)+'正在藏牌':'炸弹放在哪？'):
-    (!who?(s.turn===1&&s.serial===1?'你先手':'你的回合'):label(who)+'的回合')+debt;
+    s.phase==='alter'?htmlLabel(who)+'重排中':
+    s.phase==='reclaim'?(!who?'从弃牌堆选一张':htmlLabel(who)+'正在选弃牌'):
+    s.phase==='defuse'?(s.actor?htmlLabel(who)+'正在藏牌':'炸弹放在哪？'):
+    (!who?(s.turn===1&&s.serial===1?'你先手':'你的回合'):htmlLabel(who)+'的回合')+debt;
   if($('current').innerHTML!==message)$('current').innerHTML=message;
 }
 function drawBombChance(bombs,deckLen,draws=1){
@@ -615,8 +639,8 @@ function board(){
     const offTag=onlineMode&&p.kind==='human'&&p.connected===false?'<span class="offDot" aria-hidden="true">离线</span>':'';
     const bubbleHtml=liveBub?'<span class="seatBubble" data-mode="'+liveBub.mode+'">'+escapeText(liveBub.text)+'</span>':
       (lit&&!intro?'<span class="seatBubble thinking" aria-hidden="true">'+(onlineMode&&p.kind==='human'?'思考中…':'思考中…')+'</span>':'');
-    return '<div class="opponent'+(lit?' lit':'')+(p.alive?'':' dead')+liveAnim+'" id="seat'+i+'" style="--seat-arc:'+arcY+'" aria-label="'+(onlineMode&&p.kind==='human'?'玩家 ':'电脑 ')+p.name+'，'+(p.alive?shown+' 张手牌'+(bombed?'，已炸过 '+bombed+' 次':''):'已出局')+(lit?'，正在行动':'')+'">'+
-      '<span class="portrait">'+avatar(i)+bombedBadge+offTag+(p.alive?'':'<span class="koStamp" aria-hidden="true">已炸飞</span>')+'</span><strong>'+p.name+'</strong><b>'+(p.alive?miniFanHtml(shown):'出局')+'</b>'+bubbleHtml+'</div>';
+    return '<div class="opponent'+(lit?' lit':'')+(p.alive?'':' dead')+liveAnim+'" id="seat'+i+'" style="--seat-arc:'+arcY+'" aria-label="'+(onlineMode&&p.kind==='human'?'玩家 ':'电脑 ')+escapeText(p.name)+'，'+(p.alive?shown+' 张手牌'+(bombed?'，已炸过 '+bombed+' 次':''):'已出局')+(lit?'，正在行动':'')+'">'+
+      '<span class="portrait">'+avatar(i)+bombedBadge+offTag+(p.alive?'':'<span class="koStamp" aria-hidden="true">已炸飞</span>')+'</span><strong>'+escapeText(p.name)+'</strong><b>'+(p.alive?miniFanHtml(shown):'出局')+'</b>'+bubbleHtml+'</div>';
   }).join('');
   const bombs=Math.max(0,g.alive()-1-(s.phase==='defuse'?1:0)),deckLen=intro?intro.total-intro.sent:s.deck.length;
   $('remaining').textContent=deckLen+' 张';
@@ -754,11 +778,11 @@ function writeCommands(){
   const small=(a,t,d=false)=>cta(a,t,'ghost small',d),trace=small('history','牌谱');
   const clear=small('clear','取消',!cs.length);
   if(s.phase==='end'){
-    act.innerHTML=small('seat','换人数')+cta('again','再来一局')+small('finish','结算');
+    act.innerHTML=(onlineMode?trace:small('seat','换人数'))+rematchButton()+small('finish','结算');
     hint.textContent='本局已结束 · '+label(s.winner)+'获胜';return;
   }
   if(!s.p[0].alive){
-    act.innerHTML=trace+cta('again','再来一局')+small('speed',settings.speed+'× 倍速');
+    act.innerHTML=onlineMode?trace+cta('wait','观战中','ghost',true)+small('copyInvite','邀请好友'):trace+cta('again','再来一局')+small('speed',settings.speed+'× 倍速');
     hint.textContent='观战中 · 还剩 '+g.alive()+' 位玩家';return;
   }
   if(!g.humanAction()){
@@ -770,19 +794,19 @@ function writeCommands(){
     const missing=key==='triple'&&!ask;
     act.innerHTML=small('cancel','返回选牌')+cta(missing?'wanted':'commit',missing?'选择牌名':'确认出牌','',aim===null,'play')+small('draw','摸牌',true);
     hint.innerHTML=aim===null?'在头像下方点选对手':
-      key==='triple'?(ask?button('wanted','向 '+label(aim)+' 要「'+name(ask)+'」 · 更改'):'再选要索取的牌名'):
-      name(key)+' → '+label(aim)+' · 确认后才会打出';
+      key==='triple'?(ask?button('wanted','向 '+htmlLabel(aim)+' 要「'+name(ask)+'」 · 更改'):'再选要索取的牌名'):
+      name(key)+' → '+htmlLabel(aim)+' · 确认后才会打出';
     return;
   }
   switch(s.phase){
     case 'reaction':{
       const q=s.pending;
       act.innerHTML=small('pass','放行')+cta('nope',q.negated?'反'+name('nope'):name('nope'),'hot')+small('info','详情');
-      hint.innerHTML=label(q.source)+'的「'+q.title+'」'+(q.target!==null?' → '+label(q.target):'')+(q.negated?' 已被拦 · 可恢复':' 尚未生效');
+      hint.innerHTML=htmlLabel(q.source)+'的「'+q.title+'」'+(q.target!==null?' → '+htmlLabel(q.target):'')+(q.negated?' 已被拦 · 可恢复':' 尚未生效');
       break;
     }
     case 'favor':
-      act.innerHTML=clear+cta('give','交给'+label(s.pending.source),'',cs.length!==1,'play')+trace;
+      act.innerHTML=clear+cta('give','交给'+htmlLabel(s.pending.source),'',cs.length!==1,'play')+trace;
       hint.innerHTML=cs.length?'<span class="teachSelection"><span>将交出「'+name(cs[0].type)+'」</span>'+inspect+'</span>':escapeText(NightMarket.actionPerspective(s)||'自选一张牌交给出牌者');break;
     case 'defuse':
       act.innerHTML=small('top','牌顶')+cta('place','选位置','cool')+small('bottom','牌底');
@@ -1157,7 +1181,8 @@ function submit(kind,{target=null,wanted=null,stop,order,at,discardId}={}){
     default:return 'invalid';
   }
   if(onlineMode){
-    const sent=onlineApi.send({type:'act',action:kind,ids:selected.slice(),target,wanted,stop,order,at,discardId,cardId:selected[0]});
+    liveDragOrigin=null;
+    const sent=onlineApi.send({type:'act',action:kind,reactionId:kind==='react'?s.reactionId:undefined,ids:selected.slice(),target,wanted,stop,order,at,discardId,cardId:selected[0]});
     if(!sent){notice('连接中，请稍后再试');return 'busy'}
     removeTarget();if(sheet.open&&['order','place','reclaim'].includes(modal))closeSheet();
     selected=[];fiveMode=false;reclaimId=null;protect(160);
@@ -1270,7 +1295,7 @@ function beginTarget(){
   const choices=g.targets(key);if(!choices.length)return;
   const refocus=byKeys&&document.activeElement?.id==='play';
   choosing=true;aim=null;ask=null;nav.push();
-  $('targetTrack').innerHTML=choices.map(i=>button('aim','<span>'+label(i)+'</span>','','data-index="'+i+'" aria-pressed="false" aria-label="选 '+label(i)+'，'+s.p[i].h.length+' 张手牌"')).join('');
+  $('targetTrack').innerHTML=choices.map(i=>button('aim','<span>'+htmlLabel(i)+'</span>','','data-index="'+i+'" aria-pressed="false" aria-label="选 '+htmlLabel(i)+'，'+s.p[i].h.length+' 张手牌"')).join('');
   $('targetRail').hidden=false;$('stock').disabled=true;
   $('targetTrack').scrollLeft=0;measureTargets();commands();
   if(refocus)putFocus($('targetTrack').firstElementChild);
@@ -1311,7 +1336,7 @@ function moreTargets(){
 function wanted(){
   if(!choosing||picked()!=='triple'||aim===null)return;
   const list=keys.slice(1).map(t=>button('request',name(t),'','data-type="'+t+'" aria-pressed="'+(ask===t)+'"')).join('');
-  open('wanted','向'+label(aim)+'要哪张牌？','<p>指定牌名；对手没有就落空。选完还需确认出牌。</p><div class="askgrid">'+list+'</div><div class="actions">'+cta('close','返回牌桌','ghost')+'</div>');
+  open('wanted','向'+htmlLabel(aim)+'要哪张牌？','<p>指定牌名；对手没有就落空。选完还需确认出牌。</p><div class="askgrid">'+list+'</div><div class="actions">'+cta('close','返回牌桌','ghost')+'</div>');
 }
 function takeRequest(type){
   if(modal!=='wanted'||!choosing||picked()!=='triple'||!keys.slice(1).includes(type))return;
@@ -1324,9 +1349,9 @@ function commitTarget(){
 }
 function activeInfo(){
   if(s.phase==='reaction'){
-    const q=s.pending,t=q.target!==null?'，目标是 '+label(q.target):'';
+    const q=s.pending,t=q.target!==null?'，目标是 '+htmlLabel(q.target):'';
     const title=q.negated?'反'+name('nope'):name('nope');
-    open('reaction',title+'还是放行？','<p>'+label(q.source)+'出了「'+q.title+'」'+t+'。</p><p>'+escapeText(actionEffect(s,q))+'。</p><p>'+(q.negated?'这次行动已被拦下。再用一张「'+name('nope')+'」就能恢复原效果。':'打出'+name('nope')+'可以拦下这次行动。放行则不消耗手牌。')+'</p><p class="muted">没有倒计时。其他对手仍可以回应。</p><div class="actions">'+cta('close','返回选择','cool')+'</div>');
+    open('reaction',title+'还是放行？','<p>'+htmlLabel(q.source)+'出了「'+q.title+'」'+t+'。</p><p>'+escapeText(actionEffect(s,q))+'。</p><p>'+(q.negated?'这次行动已被拦下。再用一张「'+name('nope')+'」就能恢复原效果。':'打出'+name('nope')+'可以拦下这次行动。放行则不消耗手牌。')+'</p><p class="muted">'+(onlineMode?'联机抢拍有倒计时，请在倒计时结束前回应。':'没有倒计时。其他对手仍可以回应。')+'</p><div class="actions">'+cta('close','返回选择','cool')+'</div>');
   }else if(s.phase==='alter')preview('alter');
 }
 function memory(){
@@ -1391,17 +1416,20 @@ function historyRowHtml(e){
 function history(){
   open('history','第 '+s.turn+' 回合 · '+g.alive()+' 人在场',stamps()+'<div class="muted">从最新到最早 · 摸到炸弹与否决已高亮标出。</div><br>'+s.log.map(historyRowHtml).join(''));
 }
+function rematchButton(){
+  return onlineMode&&!onlineRoom?.isHost?cta('wait','等待房主','ghost',true):cta('again','再来一局');
+}
 function finish(){
   if(s.phase!=='end')return;
   finishOffered=true;const win=s.winner===0;
   if(win)sound('win');
-  open('finish',win?'今晚你守住了夜市！':'本局结束','<div class="results">'+img(win?18:19)+'<div><strong>'+label(s.winner)+'获胜</strong>'+s.n+' 人局 · '+s.turn+' 回合<br>你排第 '+(win?1:s.n-s.dead.indexOf(0))+' 名</div></div>'+
-    stamps()+'<div class="actions">'+cta('seat','换人数','ghost')+cta('again','再来一局')+'</div><p class="captionText">'+button('history','查看本局牌谱')+'</p>');
+  open('finish',win?'今晚你守住了夜市！':'本局结束','<div class="results">'+img(win?18:19)+'<div><strong>'+htmlLabel(s.winner)+'获胜</strong>'+s.n+' 人局 · '+s.turn+' 回合<br>你排第 '+(win?1:s.n-s.dead.indexOf(0))+' 名</div></div>'+
+    stamps()+'<div class="actions">'+(onlineMode?cta('close','返回牌桌','ghost'):cta('seat','换人数','ghost'))+rematchButton()+'</div><p class="captionText">'+button('history','查看本局牌谱')+'</p>');
 }
 function eliminated(){
   if(s.phase==='end'||s.p[0].alive)return;shownOut=true;
-  open('eliminated','引线烧到头了！','<div class="results">'+img(19)+'<div><strong>你的泻火用完了</strong>还有 '+g.alive()+' 位对手在场。可以继续看，也可以直接开新局。</div></div>'+
-    '<div class="actions">'+cta('close','继续观战','ghost')+cta('again','再来一局')+'</div>');
+  open('eliminated','引线烧到头了！','<div class="results">'+img(19)+'<div><strong>你的泻火用完了</strong>还有 '+g.alive()+' 位对手在场。'+(onlineMode?'可以继续观战。':'可以继续看，也可以直接开新局。')+'</div></div>'+
+    '<div class="actions">'+cta('close','继续观战','ghost')+(onlineMode?'':cta('again','再来一局'))+'</div>');
 }
 function rules(){
   const n=s.n,each=s.openingHand||STARTING;
@@ -1411,7 +1439,7 @@ function rules(){
     '<p>点选后桌上出现手牌预览，预览不等于已出牌。点预览、放大镜或长按手牌能看大图和用法。手牌一排放得下时，可横滑同名牌连选；上滑抬起、下滑收回。牌多时左右滑动改为翻看，也可点「看全牌」。点桌上的消息看牌谱。右上角「菜单」可调音效和 0.5×、1×、2×、4× 电脑速度（默认 1×），点人数换桌。</p>'+
     '<h3>同名牌，不只普通猫能组合</h3><p>只选一张行动牌，就用它自己的技能。选同名两张或三张，改用组合效果，不叠加原技能。</p><p><b>两张同名：</b>选一位对手随机拿走一张。<br><b>三张同名：</b>点名索取一种牌，猜错就落空。<br>先后点选手里的同名牌即可。百搭猫只代替普通猫，不能代替功能牌。</p>'+
     (s.fiveEnabled?'<h3>五种牌</h3><p>选五张不同牌名，可以混合技能牌和普通猫。百搭猫按自己的牌名算，不能顶替其他名字。确认出牌并通过否决后，从公开弃牌堆取回一张。泻火可取，炸弹和本次付出的五张不可取；没有可取牌就不能打。</p>':'')+
-    '<h3>'+name('nope')+'与叠加攻击</h3><p>行动牌或组合生效前都能拦截。为方便单机操作，从出牌者的下家起依次询问持有'+name('nope')+'的人。再打一张'+name('nope')+'可抵消上一张'+name('nope')+'。轮到你回应时没有倒计时。正常摸牌、炸弹和泻火不能拦。</p>'+
+    '<h3>'+name('nope')+'与叠加攻击</h3><p>行动牌或组合生效前都能拦截。为方便单机操作，从出牌者的下家起依次询问持有'+name('nope')+'的人。再打一张'+name('nope')+'可抵消上一张'+name('nope')+'。单机回应没有倒计时，联机抢拍有倒计时。正常摸牌、炸弹和泻火不能拦。</p>'+
     '<p>被攻击后还欠 2 回合，打出「'+name('attack')+'」就把 4 回合转给下家；若已经完成 1 回合，转给下家的是 3 回合。跳过或泻火只结清一次。</p>'+
     '<h3>本桌 '+n+' 人 · 你和 '+(n-1)+' 位电脑玩家</h3><p>每人先拿 1 张泻火，再领 '+(each-1)+' 张。剩下的牌和 '+(n-1)+' 张炸弹洗成牌库。你先手，对手按座位轮换。</p>'+
     '<p class="muted">本作支持 2 至 8 人。根据人数分组，2–3 人使用 44 张常规牌，4–7 人 67 张，8 人 111 张，另加入比人数少一张的危险牌。单机模式不含真人联机。浏览器允许时，本标签页刷新可续局或重看结算。确认开新桌才会覆盖旧局。</p>'+
@@ -1424,8 +1452,10 @@ function act(el){
   if(el.isConnected===false||el.disabled||!a||sheet.open&&!sheet.contains(el))return;
   if(presentation==='setup'){
     if(a==='lobbySeat'&&+d.num>=2&&+d.num<=8)lobby(+d.num,true);
-    else if(a==='begin'){unlock();onlineMode=false;start(stagedSeats)}
-    else if(a==='modeSolo')setLobbyMode('solo');
+    else if(a==='begin'||a==='modeSolo'){
+      leaveOnlineRoom();setLobbyMode('solo');
+      if(a==='begin'){unlock();start(stagedSeats)}
+    }
     else if(a==='modeOnline')setLobbyMode('online');
     else if(a==='createRoom'){unlock();createOnlineRoom()}
     else if(a==='joinRoom'){unlock();joinOnlineRoom($('codeInput')?.value)}
@@ -1469,12 +1499,19 @@ function act(el){
     case 'spread':showSpread();break;
     case 'seat':if(onlineMode)copyInviteLink();else if(s.phase!=='reclaim')showSeats();break;
     case 'copyInvite':copyInviteLink();break;
-    case 'backToLounge':if(onlineMode&&onlineRoom?.isHost){closeSheet();onlineApi?.send({type:'backToLobby'})}break;
+    case 'toggleTakeover':{
+      const seat=Number(d.index),p=s.p[seat];
+      if(onlineMode&&onlineRoom?.isHost&&s.phase!=='end'&&seat>0&&p?.kind==='human'&&(!p.connected||p.takeover)){
+        if(onlineApi.send({type:'toggleTakeover',seat}))closeSheet();else notice('连接中，请稍后再试');
+      }
+      break;
+    }
+    case 'backToLounge':if(onlineMode&&onlineRoom?.isHost&&s.phase==='end'){closeSheet();onlineApi?.send({type:'backToLobby'})}break;
     case 'leaveRoom':leaveOnlineRoom();break;
     case 'home':if(onlineMode)leaveOnlineRoom();else if(s.phase!=='reclaim'){cancelTimer();gesture?.abort(false);removeTarget();closeSheet();fx.clear();mixer.silence();lobby(s?.n||stagedSeats)}break;
     case 'number':showSeats(+d.num,true);break;
     case 'restart':if(modal==='seat')start(stagedSeats);break;
-    case 'again':if(onlineMode){if(onlineRoom?.isHost)onlineApi?.send({type:'start'});else notice('请等待房主点击再来一局')}else if(s.phase==='end'||!s.p[0].alive)start(s.n);break;
+    case 'again':if(onlineMode){if(s.phase==='end'&&onlineRoom?.isHost)onlineApi?.send({type:'start'});else notice('请等待房主点击再来一局')}else if(s.phase==='end'||!s.p[0].alive)start(s.n);break;
     case 'suggest':hint();break;
     case 'fiveMode':enterFive();break;
     case 'reclaim':openReclaim();break;
@@ -1520,6 +1557,23 @@ function updateAimLine(d,x1,y1,x2,y2,locked){
   d.aimSvg.innerHTML='<svg viewBox="0 0 '+window.innerWidth+' '+window.innerHeight+'" width="100%" height="100%">'+
     '<path class="aim-path'+(locked?' locked':'')+'" d="M'+x1.toFixed(1)+','+y1.toFixed(1)+' Q'+mx.toFixed(1)+','+my.toFixed(1)+' '+x2.toFixed(1)+','+y2.toFixed(1)+'" stroke="'+color+'"/>'+
     '<circle cx="'+x2.toFixed(1)+'" cy="'+y2.toFixed(1)+'" r="'+(locked?11:7)+'" fill="'+color+'" opacity=".9"/></svg>';
+}
+function portraitTarget(seats,cx,cy){
+  const hits=[];
+  for(const seat of seats){
+    const r=rect($('seat'+seat)?.querySelector('.portrait'));
+    if(!r?.width||!r.height)continue;
+    const x=r.left+r.width/2,y=r.top+r.height/2;
+    const dx=Math.abs(cx-x)-r.width/2,dy=Math.abs(cy-y)-r.height/2;
+    if(dx>16||dy>18)continue;
+    hits.push({seat,x,y,inside:dx<=0&&dy<=0,distance:Math.hypot(cx-x,cy-y)});
+  }
+  hits.sort((a,b)=>b.inside-a.inside||a.distance-b.distance);
+  const [first,second]=hits;
+  // A clear hit outranks padding. In a crowded gap, ask instead of guessing.
+  if(second&&first.inside===second.inside&&s.n===8&&window.innerWidth<=540&&
+     second.distance-first.distance<8)return null;
+  return first||null;
 }
 const dragController={
   start(id,targetEl){
@@ -1575,12 +1629,8 @@ const dragController={
     d.dx=dx;d.dy=effY;d.lastTilt=tilt;
     let locked=null,lockPt=null;
     if(d.targetable){
-      for(const i of d.validTargets){
-        const el=$('seat'+i),r=rect(el);
-        if(r&&cx>=r.left-22&&cx<=r.right+22&&cy>=r.top-18&&cy<=r.bottom+26){
-          locked=i;lockPt={x:r.left+r.width/2,y:r.top+r.height/2};break;
-        }
-      }
+      lockPt=portraitTarget(d.validTargets,cx,cy);
+      locked=lockPt?.seat??null;
       if(locked!==d.lockedSeat){
         if(d.lockedSeat!=null)$('seat'+d.lockedSeat)?.classList?.remove('target-locked');
         d.lockedSeat=locked;
@@ -1605,6 +1655,10 @@ const dragController={
   },
   end(cx,cy,dx,dy){
     const d=dragState;if(!d)return;
+    if(d.targetable){
+      d.lockedSeat=portraitTarget(g.targets(d.key),cx,cy)?.seat??null;
+      d.hot=d.lockedSeat!=null||(d.arenaRect&&cy<d.arenaRect.bottom-10)||dy<-78;
+    }
     dragState=null;clearDragClasses();
     d.aimSvg?.remove();
     if(d.hot&&d.playable){
@@ -1679,7 +1733,7 @@ hand.addEventListener('pointerleave',()=>{
   let pull=null;
   stockEl.addEventListener('pointerdown',ev=>{
     if(!ev.isPrimary||ev.button!==0||!myTurn()||choosing||locked()||sheet.open)return;
-    pull={pid:ev.pointerId,y:ev.clientY,moved:false};
+    pull={pid:ev.pointerId,y:ev.clientY,moved:false,round:roundNumber};
   });
   document.addEventListener('pointermove',ev=>{
     if(!pull||ev.pointerId!==pull.pid)return;
@@ -1691,7 +1745,7 @@ hand.addEventListener('pointerleave',()=>{
   });
   const endPull=(ev,commitDraw)=>{
     if(!pull||ev&&ev.pointerId!==pull.pid)return;
-    const didMove=pull.moved;
+    const didMove=pull.moved&&pull.round===roundNumber;
     const dy=ev?ev.clientY-pull.y:0;
     pull=null;
     stockEl.style.transform='';
@@ -1850,7 +1904,7 @@ function playerView(){
       hand:intro?sorted().slice(0,intro.counts[0]).map((c,i)=>({slot:'h'+(i+1),name:name(c.type),effect:C[c.type].note,selected:false})):[],
       opponents:intro?s.p.slice(1).map((p,i)=>({seat:i+2,name:p.name,alive:true,count:intro.counts[i+1]})):[],
       remaining:intro?intro.total-intro.sent:null,message:intro?'正在按座位发牌':'选人数后开始发牌',
-      recent:[],lastPlay:null,selected:[],selection:null,targets:[],actions:!g&&!document.hidden&&!heldPress?['miao_restart']:[],panels:[]};
+      recent:[],lastPlay:null,selected:[],selection:null,targets:[],actions:!onlineMode&&!g&&!document.hidden&&!heldPress?['miao_restart']:[],panels:[]};
     return {round:roundNumber,change:viewChange+':'+presentation,board};
   }
   const mine=s.p[0],human=g.humanAction(),k=picked(),q=s.pending,faces=s.face;
@@ -1873,7 +1927,7 @@ function playerView(){
       if(human&&s.phase==='reclaim')panels.push('reclaim');
     }
     if(panels.length)actions.push('miao_panel');
-    if(ready&&s.phase!=='reclaim'&&(onTable||['finish','eliminated','seat','menu'].includes(modal)))actions.push('miao_restart');
+    if(!onlineMode&&ready&&s.phase!=='reclaim'&&(onTable||['finish','eliminated','seat','menu'].includes(modal)))actions.push('miao_restart');
   }
   if(ready&&human){
     if((onTable||modal==='spread')&&!choosing&&['turn','favor'].includes(s.phase)&&cards.length)actions.push('miao_select');
@@ -1963,7 +2017,8 @@ function playerMove(action,input,visible){
       return null;
     }
     case 'miao_restart':
-      if(input.confirm!==true||!Number.isInteger(input.players)||input.players<2||input.players>8)return 'invalid';
+      if(onlineMode||input.confirm!==true||!Number.isInteger(input.players)||input.players<2||input.players>8)return 'invalid';
+      if(!g)onlineApi?.disconnect?.();
       start(input.players);return null;
     default:return 'invalid';
   }
