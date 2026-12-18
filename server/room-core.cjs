@@ -27,6 +27,8 @@ function sanitizeName(raw, fallback) {
   return s || fallback;
 }
 
+const EMOTES = new Set(['hurry','bomb','chill','haha','mercy','nice']);
+
 function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTimer, now = Date.now, rng = Math.random } = {}) {
   let maxSeats = 4;
   let fillBots = true;
@@ -201,7 +203,10 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     maxSeats = seats.length;
     g = game(seats.length, rng);
     // Patch real player nicknames into engine state
-    g.s.p.forEach((p, i) => { p.name = seats[i].name; });
+    g.s.p.forEach((p, i) => {
+      p.name = seats[i].name;
+      p.defusedCount = p.nopeCount = 0;
+    });
     roundId++;
     phase = 'play';
     reactionPassed = new Set();
@@ -237,6 +242,8 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     if (!g || g.s.serial === prevSerial) return;
     const e = g.s.event;
     if (!e) return;
+    if (e.mode === 'defuse') g.s.p[e.who].defusedCount++;
+    if (e.mode === 'nope') g.s.p[e.who].nopeCount++;
     const q = g.s.pending || beforePending;
     // The active player receives all three kinds of transfers, including gifts.
     const recipient = e.mode === 'gift' ? q?.source : e.who;
@@ -586,6 +593,20 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
   }
 
   // Rotate & filter authoritative state strictly for `viewerToken` (zero info leak!)
+  function emote(token, emoteId, deliver) {
+    const sender = seatByToken(token);
+    if (!sender?.connected || phase !== 'play' || !EMOTES.has(emoteId)) return false;
+    const time = now();
+    if (time - (sender.lastEmote ?? -Infinity) < 1500) return false;
+    sender.lastEmote = time;
+    for (const viewer of seats) {
+      if (!viewer.connected || !viewer.token) continue;
+      const seat = (sender.seat - viewer.seat + seats.length) % seats.length;
+      deliver(viewer.token, { type: 'emote', seat, emoteId });
+    }
+    return true;
+  }
+
   function snapshotFor(viewerToken) {
     const entry = seatByToken(viewerToken);
     if (!entry?.connected) return null;
@@ -625,7 +646,6 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
       const p = s.p[globalIdx];
       const info = seats[globalIdx];
       const isMe = localIdx === 0;
-      const defusedCount = s.log.reduce((m, e) => m + (e.who === globalIdx && e.mode === 'defuse' ? 1 : 0), 0);
       return {
         name: isMe ? '你' : p.name,
         displayName: p.name,
@@ -635,7 +655,8 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
         connected: info.connected,
         takeover: !!info.takeover,
         alive: p.alive,
-        defusedCount,
+        defusedCount: p.defusedCount,
+        nopeCount: p.nopeCount,
         h: isMe ? p.h.map(c => ({ id: c.id, type: c.type })) : p.h.map((_, k) => ({ id: -(globalIdx * 100 + k + 1), type: 'hidden' })),
         known: isMe ? p.known.map(c => ({ id: c.id, type: c.type })) : [],
         eliminated: []
@@ -742,6 +763,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     start,
     backToLobby,
     act,
+    emote,
     snapshotFor,
     stopAllTimers,
     getMeta: () => ({ code, phase, maxSeats, players: seats.length, fillBots })
@@ -786,6 +808,9 @@ function createChannel(room) {
       if (!token) return send({ type: 'error', message: '请先加入房间。' });
       let r;
       switch (msg.type) {
+        case 'emote':
+          room.emote(token, msg.emoteId, (viewer, data) => clients.get(viewer)?.send(data));
+          return;
         case 'leave': return close(true);
         case 'configure': r = room.configure(token, msg); break;
         case 'start': r = room.start(token); break;

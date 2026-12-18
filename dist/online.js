@@ -52,6 +52,7 @@ function openSocket(){
       writeToken(roomCode,myToken);
       return;
     }
+    if(msg.type==='emote')return handlers.onEmote?.(msg);
     if(msg.type==='room'){
       handlers.onRoom?.(msg);
       return;
@@ -90,12 +91,12 @@ async function createRoom(){
   return {ok:false,error:'当前是纯静态托管，联机请用 node server/local-server.mjs 或部署到 Cloudflare Workers。'};
 }
 
-function connect({code,name,onRoom,onError,onStatus}){
+function connect({code,name,onRoom,onEmote,onError,onStatus}){
   disconnect();
   roomCode=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
   myName=String(name||'').trim().slice(0,12);
   myToken=readToken(roomCode);
-  handlers={onRoom,onError,onStatus};
+  handlers={onRoom,onEmote,onError,onStatus};
   attempts=0;
   openSocket();
 }

@@ -21,6 +21,7 @@
   <script defer src="experience.js"></script>
   <script defer src="opening.js"></script>
   <script defer src="online.js"></script>
+  <script defer src="voice.js"></script>
   <script defer src="table.js"></script>
 </head>
 <body>
@@ -150,7 +151,16 @@
     </section>
     <section id="mytable" aria-label="我的操作区">
       <div class="playerbar">
-        <div class="self" id="self"></div>
+        <div id="you">
+          <div class="self" id="self"></div>
+          <button id="faceBtn" data-act="faces" aria-label="快捷表情" aria-expanded="false" aria-controls="faces">
+            <svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="#352118" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path fill="#ffda82" d="M14 2C30 1 30 26 14 26S-2 3 14 2Z"/>
+              <path d="M9 11v2m8-1 3-1m-11 6q5 6 10-1"/>
+            </svg>
+          </button>
+          <div id="faces" hidden></div>
+        </div>
         <div id="current" tabindex="-1" role="status" aria-live="polite" aria-atomic="true"></div>
         <button class="arrange" data-act="spread" id="spread"></button>
       </div>

@@ -272,7 +272,7 @@ function joinOnlineRoom(code){
   setOnlineStatus('正在连接房间 '+clean+'…');
   onlineApi.connect({
     code:clean,name:nick,
-    onRoom:handleOnlineRoom,
+    onRoom:handleOnlineRoom,onEmote:showFace,
     onError:err=>{notice(err);setOnlineStatus(err)},
     onStatus:st=>{
       if(st==='reconnecting')notice('网络波动，正在自动重连房间…');
@@ -306,6 +306,7 @@ function leaveOnlineRoom(){
   setLobbyMode('online');
 }
 function stagePresentation(stage){
+  resetParty();
   presentation=stage;$('venue').dataset.presentation=stage;$('lobby').hidden=stage!=='setup';
   for(const id of ['seats','menu','spread','ticker'])$(id).disabled=stage!=='play';
   $('pace').hidden=stage!=='play';
@@ -345,7 +346,79 @@ const seatBubbles=new Map(),seatAnim=new Map();
 let hoverHandIdx=-1;
 const fx=MiaoMotion.create({host:document,layer:$('motions'),reduced,card,back:img('back')});
 const mixer=MiaoFoley.create({host:window,enabled:()=>settings.sound&&!paused});
-const unlock=()=>mixer.unlock();
+const voice=globalThis.MiaoVoice?.create();
+const faces={hurry:'⏰ 快点啊',bomb:'💣 有炸弹!',chill:'😎 稳住',haha:'😂 哈哈哈',mercy:'🙏 别打我',nice:'🔥 绝了'};
+const pickOne=list=>list[Math.floor(Math.random()*list.length)];
+const floating=new Map();
+let nextFace=0,nextReply=0,replyTimer;
+function toggleFaces(show){
+  $('faces').hidden=!show;
+  $('faceBtn').setAttribute('aria-expanded',String(show));
+  $('faces').innerHTML=show?Object.entries(faces).map(([id,label])=>button('emote',label,'','data-face="'+id+'"')).join(''):'';
+}
+function resetParty(){
+  voice?.stop();clearTimeout(replyTimer);toggleFaces(false);
+  for(const el of floating.values())el.remove();
+  floating.clear();
+}
+function flash(parent,key,cls,html,ms){
+  if(!parent||!document.createElement)return;
+  floating.get(key)?.remove();
+  const el=document.createElement('div');
+  el.className=cls;el.innerHTML=html;el.setAttribute('role','status');
+  parent.appendChild(el);floating.set(key,el);
+  setTimeout(()=>{
+    el.remove();
+    if(floating.get(key)===el)floating.delete(key);
+  },ms);
+}
+function showFace({seat,emoteId}){
+  if(!s||!Number.isInteger(seat)||!s.p[seat]||!Object.hasOwn(faces,emoteId)||paused||document.hidden)return;
+  flash(seat?$('seat'+seat):$('you'),'face'+seat,'facePop',faces[emoteId],2000);
+}
+function sendFace(id){
+  toggleFaces(false);
+  if(now()<nextFace||!Object.hasOwn(faces,id))return;
+  nextFace=now()+1500;
+  if(onlineMode){onlineApi.send({type:'emote',emoteId:id});return}
+  showFace({seat:0,emoteId:id});
+  if(now()<nextReply||Math.random()>=.35)return;
+  nextReply=now()+5500;
+  const replies={hurry:['chill','haha'],bomb:['mercy','haha'],chill:['nice','haha'],haha:['nice','chill'],mercy:['chill','haha'],nice:['haha','nice']};
+  replyTimer=setTimeout(()=>{
+    if(sheet.open||s.phase==='end')return;
+    const bots=s.p.map((p,i)=>p.alive&&i).filter(Boolean);
+    if(bots.length)showFace({seat:pickOne(bots),emoteId:pickOne(replies[id])});
+  },800+Math.random()*600);
+}
+function highlight(e,source){
+  if(paused||document.hidden||modal==='menu')return;
+  const chain=s.pending?.chain?.length||1;
+  const kind=({out:'boom',nope:'nope',attack:'attack',arrange:'alter',peek:'peek',defuse:'defuse',gift:'steal',steal:'steal'})[e.mode]||
+    (e.mode==='note'&&['skip','reverse'].includes(source?.key)?'skip':null);
+  if(kind)voice?.play(kind,settings.speed,chain);
+  if(e.mode==='out'){
+    const p=s.p[e.who],n=p.defusedCount||0;
+    const text=n?'扛过 '+n+' 颗雷，倒在第 '+(n+1)+' 颗！':pickOne(['没泻火，当场升天！','引线没剪断，已成烤猫！','把雷当罐头了！']);
+    flash($('arena'),'out','outStrip','<span>💥 '+escapeText(p.name)+text+'</span><b>余 '+g.alive()+' 猫</b>',2200);
+  }else if(e.mode==='nope'&&chain>=2){
+    flash($('arena'),'chain','nopeSeal','否决 ×'+chain,1450);
+  }
+}
+function awards(){
+  const medals=[];
+  function most(field,title){
+    const best=Math.max(...s.p.map(p=>p[field]||0));
+    if(best)medals.push(title+' · '+s.p.filter(p=>p[field]===best).map(p=>escapeText(p.name)).join('、'));
+  }
+  most('defusedCount','拆弹专家');
+  if(s.dead.length)medals.push('头号冤种 · '+escapeText(s.p[s.dead[0]].name));
+  most('nopeCount','杠精之王');
+  return medals.length?'<div class="medals">'+medals.map(t=>'<span>🏅 '+t+'</span>').join('')+'</div>':'';
+}
+const unlock=()=>{mixer.unlock();voice?.unlock()};
+document.addEventListener('pointerdown',()=>voice?.unlock(),{once:true,passive:true});
+document.addEventListener('keydown',()=>voice?.unlock(),{once:true});
 const sound=mode=>mixer.play(mode,settings.speed);
 const memoryKey='miaoyu.game.v2:'+(globalThis.location?.pathname||'/');
 const nav=MiaoNav.create({host:window,opened:()=>sheet.open||choosing,onBack:()=>{if(sheet.open)dismiss(true);else cancelTarget();if(choosing)nav.push()}});
@@ -371,7 +444,7 @@ function resumeTable(){
 }
 function suspend(){
   paused=true;discardPress();viewChange++;cancelTimer();gesture?.abort();intro?.lane?.finish('hidden');if(g)saveSession();
-  fx.clear();mixer.pause();
+  fx.clear();mixer.pause();resetParty();
 }
 function resume(){
   if(document.hidden)return;
@@ -410,7 +483,7 @@ function controls(){
     $('seats').innerHTML='<span>'+seatsLabel(s.n)+'</span>'+icon('chevron');
     $('seats').setAttribute('aria-label',seatsLabel(s.n)+'，切换人数或重新开局');
   }
-  $('spread').innerHTML=icon('grid')+'看全牌';
+
   $('spread').setAttribute('aria-label','摊开全部手牌，只有你能看到');
   if(modal==='menu')showMenu(true);
 }
@@ -421,6 +494,8 @@ function setPace(speed){
   if(!sheet.open&&s.phase!=='end'&&!g.humanAction()&&(s.p[0].alive||shownOut))schedule();
 }
 function showMenu(keep=false){
+  voice?.stop();
+  const voiceButton=button('voice','语音播报 · '+(voice?.enabled?'开':'关'),'','aria-pressed="'+!!voice?.enabled+'"');
   if(onlineMode&&onlineRoom){
     const takeover=onlineRoom.isHost&&s.phase!=='end'?s.p.map((p,i)=>
       i&&p.kind==='human'&&(!p.connected||p.takeover)?
@@ -430,7 +505,7 @@ function showMenu(keep=false){
         takeover+button('copyInvite',icon('plus')+'复制邀请链接')+
         button('rules',icon('cards')+'玩法与图鉴')+
         button('history',icon('history')+'查看牌谱')+
-        button('sound',icon(settings.sound?'sound':'silent')+(settings.sound?'关闭音效':'开启音效'),'','aria-pressed="'+settings.sound+'"')+
+        button('sound',icon(settings.sound?'sound':'silent')+(settings.sound?'关闭音效':'开启音效'),'','aria-pressed="'+settings.sound+'"')+voiceButton+
       '</div><p class="captionText muted">好友联机房间 · 刷新或切微信可自动重连原席位。</p>'+
       '<div class="actions">'+(onlineRoom.isHost&&s.phase==='end'?cta('backToLounge','回房间大厅','ghost'):'')+cta('leaveRoom','离开房间','ghost')+cta('close','继续牌局','cool')+'</div>',keep);
     return;
@@ -442,7 +517,7 @@ function showMenu(keep=false){
       button('rules',icon('cards')+'玩法与图鉴')+
       button('history',icon('history')+'查看牌谱')+
       '<div class="speedOptions" role="group" aria-label="电脑速度"><strong>电脑速度</strong><div>'+choices+'</div><p>0.5× 放慢电脑操作，你照常出牌。</p></div>'+
-      button('sound',icon(settings.sound?'sound':'silent')+(settings.sound?'关闭音效':'开启音效'),'','aria-pressed="'+settings.sound+'"')+
+      button('sound',icon(settings.sound?'sound':'silent')+(settings.sound?'关闭音效':'开启音效'),'','aria-pressed="'+settings.sound+'"')+voiceButton+
     '</div><details class="installNote"><summary>添加到手机主屏幕</summary><p>iPhone：在 Safari 点「分享」→「添加到主屏幕」。安卓：在 Chrome 菜单找「安装应用」或「添加到主屏幕」。浏览器提供的选项可能不同。</p><p>横屏更适合看手牌，竖屏也能玩。请联网打开；独立窗口可能需要重新登录，旧标签页的牌局不会同步过去。</p></details><p class="captionText muted">单机牌桌 · 你和 '+(s.n-1)+' 位电脑玩家。打开菜单时暂停。</p>'+
     '<div class="actions">'+(s.phase==='reclaim'?'':cta('home','返回主页','ghost')+cta('seat','换人数','ghost'))+cta('close','继续牌局','cool')+'</div>',keep);
 }
@@ -606,7 +681,7 @@ function riskBadgeHtml(bombs,deckLen){
       :'炸弹 '+bombs+'/'+deckLen+' · 约 <b>'+p1+'%</b>';
   }
   return {
-    level,
+    level,danger:knownTop?knownTop.type==='bomb':pDue>=35,
     html:icon('fuse')+'<span class="riskCopy">'+copy+'</span><span class="riskBars" data-level="'+level+'" aria-hidden="true"><i></i><i></i><i></i></span>'
   };
 }
@@ -625,6 +700,7 @@ function board(){
   $('splash').hidden=!quench;
   const oppCount=s.p.length-1,midOpp=(oppCount-1)/2;
   const tNow=now();
+  const debt=i=>!intro&&s.phase!=='end'&&s.actor===i&&s.due>=2?'<i class="debt">×'+s.due+'</i>':'';
   const defuseCounts=s.p.map((p,idx)=>Number.isInteger(p.defusedCount)?p.defusedCount:s.log.reduce((m,e)=>m+(e.who===idx&&e.mode==='defuse'?1:0),0));
   $('opponents').innerHTML=s.p.slice(1).map((p,j)=>{
     const i=j+1,lit=s.phase!=='end'&&i===who&&p.alive,shown=intro?intro.counts[i]:p.h.length;
@@ -640,12 +716,17 @@ function board(){
     const bubbleHtml=liveBub?'<span class="seatBubble" data-mode="'+liveBub.mode+'">'+escapeText(liveBub.text)+'</span>':
       (lit&&!intro?'<span class="seatBubble thinking" aria-hidden="true">'+(onlineMode&&p.kind==='human'?'思考中…':'思考中…')+'</span>':'');
     return '<div class="opponent'+(lit?' lit':'')+(p.alive?'':' dead')+liveAnim+'" id="seat'+i+'" style="--seat-arc:'+arcY+'" aria-label="'+(onlineMode&&p.kind==='human'?'玩家 ':'电脑 ')+escapeText(p.name)+'，'+(p.alive?shown+' 张手牌'+(bombed?'，已炸过 '+bombed+' 次':''):'已出局')+(lit?'，正在行动':'')+'">'+
-      '<span class="portrait">'+avatar(i)+bombedBadge+offTag+(p.alive?'':'<span class="koStamp" aria-hidden="true">已炸飞</span>')+'</span><strong>'+escapeText(p.name)+'</strong><b>'+(p.alive?miniFanHtml(shown):'出局')+'</b>'+bubbleHtml+'</div>';
+      '<span class="portrait">'+avatar(i)+debt(i)+bombedBadge+offTag+(p.alive?'':'<span class="koStamp" aria-hidden="true">已炸飞</span>')+'</span><strong>'+escapeText(p.name)+'</strong><b>'+(p.alive?miniFanHtml(shown):'出局')+'</b>'+bubbleHtml+'</div>';
   }).join('');
+  for(let i=1;i<s.n;i++){
+    const bubble=floating.get('face'+i);
+    if(bubble)$('seat'+i).appendChild(bubble);
+  }
   const bombs=Math.max(0,g.alive()-1-(s.phase==='defuse'?1:0)),deckLen=intro?intro.total-intro.sent:s.deck.length;
   $('remaining').textContent=deckLen+' 张';
   $('stock').style?.setProperty?.('--deck-depth',String(Math.max(1,Math.min(6,Math.ceil(deckLen/10)))));
   const riskInfo=riskBadgeHtml(bombs,deckLen);
+  $('arena').classList.toggle('heartbeat',myTurn()&&riskInfo.danger);
   $('risk').innerHTML=riskInfo.html;
   if($('risk').dataset)$('risk').dataset.level=riskInfo.level;
   if($('stage').dataset)$('stage').dataset.tension=riskInfo.level==='low'?'':riskInfo.level;
@@ -661,7 +742,8 @@ function board(){
   showCenter();
   const myBombed=defuseCounts[0]||0;
   $('self').className='self'+(who===0&&s.phase!=='end'?' lit':'');
-  $('self').innerHTML=avatar(0)+'<span>你 <b>'+(intro?intro.counts[0]:s.p[0].h.length)+'</b><small> 张</small>'+(myBombed?'<em class="selfBomb" title="你已被炸 '+myBombed+' 次">💣'+myBombed+'</em>':'')+'</span>';
+  $('self').innerHTML=avatar(0)+debt(0)+'<span>你 <b>'+(intro?intro.counts[0]:s.p[0].h.length)+'</b><small> 张</small>'+(myBombed?'<em class="selfBomb" title="你已被炸 '+myBombed+' 次">💣'+myBombed+'</em>':'')+'</span>';
+  $('spread').textContent='展开 '+s.p[0].h.length+' 张';
   $('spread').disabled=!!intro||!s.p[0].h.length;
   status();
 }
@@ -919,6 +1001,7 @@ function deal(){
 }
 reduced.addEventListener?.('change',()=>{if(reduced.matches){intro?.lane?.finish('reduced');mixer.silence()}});
 function effects(e,source,from,freshId){
+  highlight(e,source);
   const {mode,who}=e,speed=normalMotionPace(settings.speed),beat=interval(s,speed,true);
   // Only a geometrically valid human throw can schedule a release/clack.
   // Bots and reduced-motion sessions retain the original one-shot foley.
@@ -985,7 +1068,7 @@ function effects(e,source,from,freshId){
   else if(mode==='shuffle')fx.mix($('stock'),stock,speed);
   else if(mode==='insert')send(seat(who),stock);
   if(fromBottom&&(mode==='out'||mode==='defuse'))fx.bottomCue(stock,speed);
-  const title={defuse:'泻火！',out:'砰！',nope:(s.pending?.negated?'':'反')+name('nope')+'！',attack:'连打 ×'+s.due}[mode];
+  const title={defuse:'泻火！',out:'砰！',nope:s.pending?.chain?.length>=2?'':(s.pending?.negated?'':'反')+name('nope')+'！',attack:'连打 ×'+s.due}[mode];
   if(title){
     const a=rect($('stock')),b=rect(pile),t=rect(ticker);
     fx.flourish({...params,title,pile:rect(pile),topOfMessage:t?.top,bottomOfLabel:Math.max(a?.bottom,b?.bottom)+8});
@@ -1422,9 +1505,9 @@ function rematchButton(){
 function finish(){
   if(s.phase!=='end')return;
   finishOffered=true;const win=s.winner===0;
-  if(win)sound('win');
+  if(win){sound('win');voice?.play('win',settings.speed)}
   open('finish',win?'今晚你守住了夜市！':'本局结束','<div class="results">'+img(win?18:19)+'<div><strong>'+htmlLabel(s.winner)+'获胜</strong>'+s.n+' 人局 · '+s.turn+' 回合<br>你排第 '+(win?1:s.n-s.dead.indexOf(0))+' 名</div></div>'+
-    stamps()+'<div class="actions">'+(onlineMode?cta('close','返回牌桌','ghost'):cta('seat','换人数','ghost'))+rematchButton()+'</div><p class="captionText">'+button('history','查看本局牌谱')+'</p>');
+    awards()+stamps()+'<div class="actions">'+(onlineMode?cta('close','返回牌桌','ghost'):cta('seat','换人数','ghost'))+rematchButton()+'</div><p class="captionText">'+button('history','查看本局牌谱')+'</p>');
 }
 function eliminated(){
   if(s.phase==='end'||s.p[0].alive)return;shownOut=true;
@@ -1523,6 +1606,9 @@ function act(el){
     case 'finish':finish();break;
     case 'speed':setPace(nextPace(settings.speed));break;
     case 'speedChoose':if(modal==='menu')setPace(Number(d.speed));break;
+    case 'faces':toggleFaces($('faces').hidden);break;
+    case 'emote':sendFace(d.face);break;
+    case 'voice':voice?.toggle();showMenu(true);break;
     case 'sound':settings.sound=!settings.sound;storage.write('sound',settings.sound);controls();if(!settings.sound)mixer.silence();else{unlock();sound('tap')}notice(settings.sound?'已开启音效':'已关闭音效');break;
     case 'close':dismiss();break;
   }
@@ -1772,6 +1858,7 @@ document.addEventListener('pointerup',ev=>{if(press?.id===ev.pointerId)heldPress
 document.addEventListener('pointercancel',discardPress,true);
 window.addEventListener('blur',discardPress);
 document.addEventListener('click',ev=>{
+  if(!$('faces').hidden&&!ev.target.closest('#you'))toggleFaces(false);
   if(paused||document.hidden)return;
   if(ev.detail>0&&press){
     const began=press;
@@ -1793,6 +1880,7 @@ document.addEventListener('keydown',e=>{
     if(button&&(e.repeat||button.dataset.act==='pick'&&stillTurning(+button.dataset.id))){e.preventDefault();return}
   }
   if(sheet.open||!s)return;
+  if(e.key==='Escape'&&!$('faces').hidden){toggleFaces(false);$('faceBtn').focus();return}
   if(e.key==='Escape'&&choosing){cancelTarget();return}
   if(e.key==='Escape'&&(selected.length||fiveMode))clearSelection();
 });

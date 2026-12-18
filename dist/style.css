@@ -290,7 +290,7 @@ dialog::backdrop{background:#090e20b8;backdrop-filter:blur(4px)}dialog[open]{ani
   #opponents{gap:1px;padding-inline:2px}
   #hintline{font-size:12px}
   #current:has(button){grid-column:1/3}
-  .playerbar:has(#current button) .self{display:none}
+  .playerbar:has(#current button) #you{display:none}
   #current button{font-size:12.5px}
   #ticker{gap:4px;padding-inline:6px;font-size:11.5px}
   #lastPlay{font-size:11px}
@@ -2013,3 +2013,65 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   @keyframes inkLift{from{translate:0 3px}65%{translate:0 -2px}to{translate:0}}
 }
 @media(prefers-reduced-motion:reduce){.card[data-type]::after{transition:none;opacity:.055}}
+
+/* Quiet by default. The rail is the source of truth for overflow. */
+#spread{display:none}
+#mytable:has(#scrollHand.overflowing) #spread:enabled{
+  display:inline-flex;align-items:center;white-space:nowrap;height:36px;
+  padding-inline:9px;animation:partyIn .18s ease-out
+}
+#mytable:not(:has(.overflowing)) .playerbar{grid-template-columns:auto 1fr}
+#you,.self{position:relative}
+#you{display:flex;align-items:center;gap:2px}
+#faceBtn{display:grid;place-items:center;width:36px;height:36px;padding:0;background:none;border:0;box-shadow:none}
+#faceBtn:hover svg,#faceBtn[aria-expanded=true] svg{transform:rotate(-9deg)}
+#faces:not([hidden]){
+  position:absolute;bottom:100%;left:0;z-index:20;display:grid;grid-template-columns:repeat(3,1fr);
+  background:#32251d;color:#fff1cd;border-radius:13px;padding:5px;box-shadow:0 4px 16px #180e0bab;
+  animation:partyIn .16s ease-out
+}
+#faces button{background:none;color:inherit;white-space:nowrap;font-size:13px;padding:0 9px;height:39px;border-radius:9px}
+#faces button:hover,#faces button:focus-visible{background:#674530}
+.facePop,.outStrip,.nopeSeal,.debt{position:absolute;z-index:16;pointer-events:none;font-weight:900;white-space:nowrap}
+.facePop{
+  left:0;bottom:100%;padding:5px 9px;font-size:13px;border:2px solid #2e1b13;
+  color:#342019;background:#fff1cc;border-radius:14px 14px 14px 3px;animation:partyPop 2s both
+}
+.opponent .facePop{top:100%;bottom:auto;left:50%;translate:-50%;border-radius:4px 14px 14px;font-size:11px;padding:4px 6px}
+.opponent:first-child .facePop{left:0;translate:0}
+.opponent:last-child .facePop{left:auto;right:0;translate:0}
+.opponent:has(.facePop) .seatBubble{display:none}
+.debt{left:-5px;top:-4px;background:#ffcd58;color:#301710;border-radius:6px;padding:1px 4px;font:900 11px/1.2 system-ui;box-shadow:0 0 0 1.5px #301710}
+.outStrip{
+  top:5px;left:50%;translate:-50%;max-width:98%;display:flex;align-items:center;gap:9px;
+  padding:5px 11px;color:#ffeed1;background:linear-gradient(110deg,#bc2427 8px,#23191b 9px 82%,#ab2229 82%);
+  border-block:2px solid #ee4741;font-size:clamp(11px,3vw,15px);animation:warningSlide 2.2s both
+}
+.outStrip span{white-space:normal;overflow-wrap:anywhere}
+.outStrip b{font-size:.9em}
+.nopeSeal{
+  left:50%;top:50%;translate:-50% -50%;rotate:-11deg;padding:2px 11px;border:4px double;
+  color:#b41d1b;background:#ffedc7;border-radius:7px;font-size:clamp(21px,5vw,32px);animation:partyPop 1.45s both
+}
+#arena.heartbeat{animation:riskGlow 1.45s ease-in-out infinite alternate}
+#arena.heartbeat.table-shake{animation:tableShake .28s ease-out}
+.medals{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 10px;margin:8px 0;font-size:12px;overflow-wrap:anywhere}
+@keyframes riskGlow{from{box-shadow:inset 0 0 18px #fd43221f}to{box-shadow:inset 0 0 36px #f4423066}}
+@keyframes partyIn{from{opacity:0;transform:translateY(5px)}}
+@keyframes partyPop{0%{opacity:0;transform:scale(1.22)}12%,80%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-6px)}}
+@keyframes warningSlide{0%,100%{transform:translateY(-130%)}12%,88%{transform:none}}
+@media(orientation:landscape) and (max-height:539px){
+  #faces:not([hidden]){left:auto;right:100%;bottom:auto;top:0}
+  #you .facePop{left:auto;right:100%;bottom:auto}
+}
+@media(prefers-reduced-motion:reduce){
+  #arena.heartbeat,.facePop,.outStrip,.nopeSeal,#faces:not([hidden]),#mytable:has(#scrollHand.overflowing) #spread:enabled{animation:none}
+  #arena.heartbeat{box-shadow:inset 0 0 24px #f4423044}
+}
+
+@media(max-width:480px),(orientation:landscape) and (max-height:539px){
+  .playerbar{gap:4px}
+  #current{flex-wrap:wrap;white-space:normal;overflow-wrap:anywhere;font-size:13px}
+  #current span{padding:1px 4px}
+  #mytable:has(.overflowing) .self small{display:none}
+}

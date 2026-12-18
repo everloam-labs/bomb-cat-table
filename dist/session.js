@@ -37,7 +37,14 @@ function createVersion(n,initialSeed,version){
   for(const key of Object.keys(validators)){
     session[key]=(...args)=>{
       if(!validators[key](args)||g.s.phase==='end'||(key==='advanceBots')===g.humanAction())return false;
+      const before=g.s.serial;
       if(!g[key](...args))return false;
+      // Rebuild lifetime totals during replay, even after the log rolls over.
+      const {mode,who}=g.s.event;
+      if(before!==g.s.serial&&(mode==='defuse'||mode==='nope')){
+        const player=g.s.p[who],field=mode==='defuse'?'defusedCount':'nopeCount';
+        player[field]=(player[field]||0)+1;
+      }
       saved.moves.push([key,...args.map(x=>Array.isArray(x)?x.slice():x)]);
       return true;
     };

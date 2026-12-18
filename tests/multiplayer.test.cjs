@@ -348,6 +348,11 @@ test('HTTP and live sockets isolate strangers, reconnect safely, serialize vetoe
   assert.equal((await fetch(base + '/')).status, 200);
   assert.equal((await fetch(base + '/api/health')).status, 200);
 
+  const audio = await fetch(base + '/sfx/v-boom-1.mp3');
+  assert.equal(audio.status, 200);
+  assert.equal(audio.headers.get('content-type'), 'audio/mpeg');
+  assert.ok((await audio.arrayBuffer()).byteLength > 0);
+
   const [guest, old, b, c] = await Promise.all(Array.from({ length: 4 }, () => peer(t, port)));
   old.send({ type: 'join' });
   const { token } = await old.next('joined');
@@ -378,11 +383,14 @@ test('HTTP and live sockets isolate strangers, reconnect safely, serialize vetoe
   c.send(stop);
   const counter = await host.next('room');
   assert.equal(counter.state.pending.chain.length, 1);
+  assert.equal(counter.state.p[counter.state.pending.chain[0]].nopeCount, 1);
   const loser = counter.state.pending.chain[0] === 1 ? c : b;
   await loser.next('room');
   await loser.next('error');
   guest.send({ type: 'ping' });
   await guest.next('pong');
+  host.send({ type: 'emote', emoteId: 'nice' });
+  assert.deepEqual(await host.next('emote'), { type: 'emote', seat: 0, emoteId: 'nice' });
   host.send({ type: 'backToLobby' });
   assert.match((await host.next('error')).message, /进行中/);
   host.send({ type: 'start' });
@@ -471,4 +479,45 @@ test('live nonzero transfers preserve privacy and a pass cannot be reversed', { 
   }
   host.send({ type: 'leave', explicitLeave: true });
   assert.equal((await actor.next('room')).isHost, true);
+});
+
+test('emotes are seat-relative, room-only, allowlisted and throttled per sender', () => {
+  const { createChannel } = require('../server/room-core.cjs');
+  let time = 0;
+  const room = createRoom('MEOW', { now: () => time });
+  const channel = createChannel(room);
+  function peerIn(ch, join = true) {
+    const messages = [];
+    const peer = ch.connect(m => messages.push(m));
+    if (join) peer.receive({ type: 'join' });
+    return { peer, messages, send: emoteId => peer.receive({ type: 'emote', emoteId, seat: 7 }) };
+  }
+  const a = peerIn(channel), b = peerIn(channel), guest = peerIn(channel, false);
+  const stranger = peerIn(createChannel(createRoom('OTHER')));
+  const token = a.messages[0].token;
+  a.peer.receive({ type: 'start' });
+  const before = room.snapshotFor(token);
+  assert.ok(before.state);
+  for (const p of [a, b, guest, stranger]) p.messages.length = 0;
+  guest.send('nice');
+  assert.equal(guest.messages.pop().type, 'error');
+  for (const invalid of ['__proto__', 'constructor', 'Nice', '<img>', ['haha'], null]) a.send(invalid);
+  assert.deepEqual(a.messages, []);
+  assert.deepEqual(b.messages, []);
+  for (const emoteId of ['hurry', 'bomb', 'chill', 'haha', 'mercy', 'nice']) {
+    a.send(emoteId);
+    assert.deepEqual(a.messages.shift(), { type: 'emote', seat: 0, emoteId });
+    assert.deepEqual(b.messages.shift(), { type: 'emote', seat: before.state.p.length - 1, emoteId });
+    b.send('nice');
+    assert.equal(a.messages.shift().seat, 1);
+    assert.equal(b.messages.shift().seat, 0);
+    time += 1499;
+    a.send('nice');
+    assert.deepEqual(a.messages, []);
+    assert.deepEqual(b.messages, []);
+    time++;
+  }
+  assert.deepEqual(guest.messages, []);
+  assert.deepEqual(stranger.messages, []);
+  assert.deepEqual(room.snapshotFor(token), before);
 });
