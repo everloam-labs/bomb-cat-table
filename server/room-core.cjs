@@ -27,7 +27,7 @@ function sanitizeName(raw, fallback) {
   return s || fallback;
 }
 
-const EMOTES = new Set(['hurry','bomb','chill','haha','mercy','nice']);
+const EMOTE_IDS = new Set(['smug','hurry','bomb','haha','mercy','watch','cool','sweat','nice']);
 
 function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTimer, now = Date.now, rng = Math.random } = {}) {
   let maxSeats = 4;
@@ -615,7 +615,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
   function emote(token, emoteId, deliver) {
     const sender = seatByToken(token);
-    if (!sender?.connected || phase !== 'play' || !EMOTES.has(emoteId)) return false;
+    if (!sender?.connected || phase !== 'play' || !EMOTE_IDS.has(emoteId)) return false;
     if (!g || g.s.phase === 'end' || !g.s.p[sender.seat]?.alive) return false;
     const time = now();
     if (time - (sender.lastEmote ?? -Infinity) < 1500) return false;

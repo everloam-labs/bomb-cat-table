@@ -632,10 +632,14 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   --cut-edge:#52755e;
 }
 .card[data-type]>img,.card[data-type]>.artWaiting{
-  left:4.5%;width:91%;top:20.5%;height:75%;border-radius:2cqw 2cqw 4cqw 4cqw;
+  left:2%;width:96%;top:21%;height:76%;border-radius:2cqw 2cqw 4cqw 4cqw;
   border:1px solid var(--art-keyline);background-color:var(--art-mat);
 }
-.card[data-type]>img{background-image:none}
+/* Match the square canvases, extending only their paper into the letterbox. */
+.card[data-type]>img{object-fit:contain;background:#fffdf8}
+.card[data-type=bomb]>img{background:radial-gradient(circle 65cqw,#38353a,#2f2c31 69%,#262428)}
+.card[data-type=defuse]>img{background:radial-gradient(circle 65cqw,#c5e5c8,#b9dcbf 69%,#a4caa8)}
+.card[data-type]>.strip{height:20.5%}
 .card[data-type]>.artWaiting{background-image:none}
 #hand .card[data-type]{box-shadow:inset 0 1px 0 var(--laminate),0 var(--cut-depth) 0 var(--cut-edge),0 5px 8px #11242375}
 #hand .card.chosen[data-type]{box-shadow:inset 0 1px 0 var(--laminate),0 var(--cut-depth) 0 var(--cut-edge),0 5px 8px #061a16a6}
@@ -2050,16 +2054,24 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   background:#32251d;color:#fff1cd;border-radius:13px;padding:5px;box-shadow:0 4px 16px #180e0bab;
   animation:partyIn .16s ease-out
 }
-#faces button{background:none;color:inherit;white-space:nowrap;font-size:13px;padding:0 9px;height:39px;border-radius:9px}
-#faces button:hover,#faces button:focus-visible{background:#674530}
-.facePop,.outStrip,.nopeSeal,.debt{position:absolute;z-index:16;pointer-events:none;font-weight:900;white-space:nowrap}
-.facePop{
-  left:0;bottom:100%;padding:5px 9px;font-size:13px;border:2px solid #2e1b13;
-  color:#342019;background:#fff1cc;border-radius:14px 14px 14px 3px;animation:partyPop 2s both
+#faces button{
+  display:grid;justify-items:center;gap:1px;min-width:76px;padding:4px;
+  color:inherit;white-space:nowrap;font:700 13px/17px system-ui,sans-serif;border-radius:9px
 }
-.opponent .facePop{top:100%;bottom:auto;left:50%;translate:-50%;border-radius:4px 14px 14px;font-size:11px;padding:4px 6px}
-.opponent:first-child .facePop{left:0;translate:0}
-.opponent:last-child .facePop{left:auto;right:0;translate:0}
+#faces button img{width:52px;height:52px}
+#faces button:hover,#faces button:focus-visible{background:#674530}
+.outStrip,.nopeSeal,.debt{position:absolute;z-index:16;pointer-events:none;font-weight:900;white-space:nowrap}
+.facePop{
+  position:absolute;z-index:16;pointer-events:none;left:0;bottom:100%;
+  display:flex;align-items:center;gap:3px;width:max-content;padding:2px 7px 2px 3px;
+  font:700 13px/18px system-ui,sans-serif;white-space:nowrap;text-shadow:none;-webkit-font-smoothing:antialiased;
+  color:#342019;background:#fff1cc;border:2px solid #231917;border-radius:14px 14px 14px 3px;
+  animation:partyPop 2.2s ease-out
+}
+.facePop img{width:44px;height:44px}
+.opponent .facePop{top:100%;bottom:auto;inset-inline:-64px;margin-inline:auto;border-radius:4px 14px 14px}
+.opponent:first-child:not(:only-child) .facePop{inset-inline:0 auto}
+.opponent:last-child:not(:only-child) .facePop{inset-inline:auto 0}
 .opponent:has(.facePop) .seatBubble{display:none}
 .debt{left:-5px;top:-4px;background:#ffcd58;color:#301710;border-radius:6px;padding:1px 4px;font:900 11px/1.2 system-ui;box-shadow:0 0 0 1.5px #301710}
 .outStrip{
@@ -2092,11 +2104,19 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 .medals{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 10px;margin:8px 0;font-size:12px;overflow-wrap:anywhere}
 @keyframes riskGlow{from{box-shadow:inset 0 0 18px #fd43221f}to{box-shadow:inset 0 0 36px #f4423066}}
 @keyframes partyIn{from{opacity:0;transform:translateY(5px)}}
-@keyframes partyPop{0%{opacity:0;transform:scale(1.22)}12%,80%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-6px)}}
+@keyframes partyPop{
+  0%{opacity:0;transform:translateY(7px)}
+  6%{opacity:1;transform:translateY(-4px)}
+  10%{transform:translateY(2px)}
+  14%,88%{opacity:1;transform:none}
+  100%{opacity:0;transform:translateY(-6px)}
+}
 @keyframes warningSlide{0%,100%{transform:translateY(-130%)}12%,88%{transform:none}}
 @media(orientation:landscape) and (max-height:539px){
-  #faces:not([hidden]){left:auto;right:100%;bottom:auto;top:0}
-  #you .facePop{left:auto;right:100%;bottom:auto}
+  #faces:not([hidden]){left:auto;right:calc(100% + 14px);bottom:auto;top:0}
+  #faces button{min-width:64px;padding:2px;font-size:12px}
+  #faces button img{width:clamp(32px,11dvh,48px);height:clamp(32px,11dvh,48px)}
+  #you .facePop{left:auto;right:calc(100% + 14px);bottom:auto}
 }
 @media(prefers-reduced-motion:reduce){
   #arena.heartbeat,.facePop,.outStrip,.nopeSeal,#faces:not([hidden]),#mytable:has(#scrollHand:is(.overflowing,.dense)) #spread:enabled{animation:none}
@@ -2190,3 +2210,42 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 .stolen-ghost em{display:block;background:#833929;color:white;line-height:16px;border-radius:4px;overflow-wrap:anywhere}
 @keyframes stolenFade{90%{opacity:.76}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.stolen-ghost{animation:none}}
+
+@media (min-width:900px) and (min-height:600px){
+  #stage #risk,.opponent strong,.medals{font-size:14px}
+  .handCount{font-size:13px;min-width:20px;height:20px}
+  #current{font-size:16px}
+  #cardInspector{
+    position:absolute;z-index:3;right:16px;width:272px;max-height:calc(100% - 8px);
+    overflow:auto;overscroll-behavior:contain;padding:14px;
+    background:linear-gradient(115deg,#fff6dd,#fbe7bc);color:#321f17;
+    border:3px solid #231917;border-radius:16px 13px 18px 12px;
+    box-shadow:0 3px #a56c3e,0 6px 14px #120a0766;
+    font-size:15px;line-height:1.5;
+  }
+  #closeInspector{
+    position:sticky;float:right;top:0;z-index:1;width:34px;height:34px;border-radius:50%;
+    background:#39251d;color:#fff0ce;font:700 23px/1 system-ui;
+  }
+  #closeInspector:focus-visible{outline-color:#b43a17}
+  #inspectorTitle{font-size:20px;line-height:34px}
+  #cardInspector .heroCard{width:118px;margin:6px auto 14px}
+  #cardInspector p{margin-top:6px}
+  #cardInspector .muted{font-size:14px;color:#644539}
+  #cardInspector .flavor{color:#963d20;font-weight:700}
+  @container (max-height:420px){
+    #cardInspector .heroCard{float:left;width:72px;margin:8px 12px 6px 0}
+    #cardInspector{padding:10px}
+  }
+  @container (max-height:225px){
+    #cardInspector .heroCard{width:54px}
+    #cardInspector{font-size:14px;line-height:1.4}
+  }
+  @media (max-width:1050px){
+    #stage:has(#cardInspector:not([hidden])) #middle{margin-right:160px}
+  }
+  @media (prefers-reduced-motion:no-preference){
+    #cardInspector{animation:inspectIn .18s ease-out}
+    @keyframes inspectIn{from{opacity:0;transform:translateX(12px)}}
+  }
+}

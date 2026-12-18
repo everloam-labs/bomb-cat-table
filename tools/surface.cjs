@@ -8,7 +8,7 @@ const crypto=require('node:crypto');
 const base=path.resolve(__dirname,'../dist');
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const clean=x=>JSON.parse(JSON.stringify(x));
-function surface({snapshot,storage,preferences={},reduced=true,animate=true,rate,registration='ok',clock,observe}={}){
+function surface({snapshot,storage,width,height,preferences={},reduced=true,animate=true,rate,registration='ok',clock,observe}={}){
   const handles=new Set(),registry=new Map(),nodes=new Map(),events=new Map(),frames=[];
   const current=clock||{setTimeout,clearTimeout,now:()=>performance.now()};
   const later=(fn,ms=0)=>{const id=current.setTimeout(()=>{handles.delete(id);fn()},ms);handles.add(id);return id};
@@ -80,7 +80,7 @@ function surface({snapshot,storage,preferences={},reduced=true,animate=true,rate
           }
         }
         if(this.id==='self')this.children.push(element('','img',this));
-        if(!['hand','centerPlay','lobbySeats','commands','targetTrack','paper','hintline'].includes(this.id))return;
+        if(!['hand','centerPlay','lobbySeats','commands','targetTrack','paper','hintline','faces'].includes(this.id))return;
         for(const tag of html.matchAll(/<(button|input|p)\b([^>]*)>/g)){
           const child=element('',tag[1],this);child.disabled=/\sdisabled\b/.test(tag[2]);
           for(const kv of tag[2].matchAll(/([\w-]+)="([^"]*)"/g))child.setAttribute(kv[1],kv[2]);
@@ -103,10 +103,10 @@ function surface({snapshot,storage,preferences={},reduced=true,animate=true,rate
   for(const m of page.matchAll(/<([a-z]+)\b([^>]+?)\bid="([^"]+)"([^>]*)>/g)){
     const el=element(m[3],m[1]);
     const attr=m[2]+m[4];if(attr.includes(' hidden'))el.hidden=true;
-    for(const p of attr.matchAll(/(data-\w+)="([^"]*)"/g))el.setAttribute(p[1],p[2]);
+    for(const p of attr.matchAll(/((?:data|aria)-[\w-]+)="([^"]*)"/g))el.setAttribute(p[1],p[2]);
   }
   nodes.get('sheet').appendChild(nodes.get('paper'));
-  const host={addEventListener:(type,fn)=>register('win/'+type,fn)};
+  const host={innerWidth:width,innerHeight:height,addEventListener:(type,fn)=>register('win/'+type,fn)};
   host.top=host;
   if(registration!=='unsupported')doc.modelContext={
     registerTool(tool,{signal}){

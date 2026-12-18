@@ -330,6 +330,7 @@ function leaveOnlineRoom(){
   setLobbyMode('online');
 }
 function stagePresentation(stage){
+  closeInspector();
   resetParty();
   presentation=stage;$('venue').dataset.presentation=stage;$('lobby').hidden=stage!=='setup';
   for(const id of ['seats','menu','spread','ticker'])$(id).disabled=stage!=='play';
@@ -373,7 +374,11 @@ const fx=MiaoMotion.create({host:document,layer:$('motions'),reduced,card,back:i
 const mixer=MiaoFoley.create({host:window,enabled:()=>settings.sound&&!paused});
 const voice=globalThis.MiaoVoice?.create();
 const bgm=globalThis.MiaoBgm?.create();
-const faces={hurry:'⏰ 快点啊',bomb:'💣 有炸弹!',chill:'😎 稳住',haha:'😂 哈哈哈',mercy:'🙏 别打我',nice:'🔥 绝了'};
+const faces={
+  smug:'就这？',hurry:'快点啊',bomb:'来炸我呀',haha:'笑死我了',mercy:'跪了别打',
+  watch:'暗中观察',cool:'稳如老狗',sweat:'慌得一批',nice:'骚操作!'
+};
+const sticker=id=>img('emote-'+id)+'<span>'+faces[id]+'</span>';
 const pickOne=list=>list[Math.floor(Math.random()*list.length)];
 const floating=new Map();
 const voiceSpeed=()=>onlineMode?1:settings.speed;
@@ -382,7 +387,7 @@ let nextFace=0,nextReply=0,replyTimer;
 function toggleFaces(show){
   $('faces').hidden=!show;
   $('faceBtn').setAttribute('aria-expanded',String(show));
-  $('faces').innerHTML=show?Object.entries(faces).map(([id,label])=>button('emote',label,'','data-face="'+id+'"')).join(''):'';
+  $('faces').innerHTML=show?Object.keys(faces).map(id=>button('emote',sticker(id),'','data-face="'+id+'"')).join(''):'';
 }
 function clearFlash(key){
   const item=floating.get(key);
@@ -414,7 +419,7 @@ function flash(parent,key,cls,html,ms){
 }
 function showFace({seat,emoteId}){
   if(!s||s.phase==='end'||!Number.isInteger(seat)||!s.p[seat]?.alive||!Object.hasOwn(faces,emoteId)||paused||document.hidden)return;
-  flash(seat?$('seat'+seat):$('you'),'face'+seat,'facePop',faces[emoteId],2000);
+  flash(seat?$('seat'+seat):$('you'),'face'+seat,'facePop',sticker(emoteId),2200);
 }
 function sendFace(id){
   toggleFaces(false);
@@ -424,7 +429,10 @@ function sendFace(id){
   showFace({seat:0,emoteId:id});
   if(now()<nextReply||Math.random()>=.35)return;
   nextReply=now()+5500;
-  const replies={hurry:['chill','haha'],bomb:['mercy','haha'],chill:['nice','haha'],haha:['nice','chill'],mercy:['chill','haha'],nice:['haha','nice']};
+  const replies={
+    smug:['watch','bomb'],hurry:['cool','sweat'],bomb:['mercy','haha'],haha:['smug','nice'],
+    mercy:['cool','smug'],watch:['sweat','watch'],cool:['bomb','nice'],sweat:['hurry','mercy'],nice:['haha','cool']
+  };
   replyTimer=setTimeout(()=>{
     if(sheet.open||s.phase==='end')return;
     const bots=s.p.map((p,i)=>p.alive&&i).filter(Boolean);
@@ -1053,6 +1061,7 @@ function updateChosen(){
     else if(!chosen)el.querySelector('.choice')?.remove();
   });
   applyHandPush();showCenter();commands();
+  if(!inspector.hidden&&selected.length)showInspector(pickCards().at(-1).type);
 }
 function handDetail(id){
   if(stillTurning(id))return 'busy';
@@ -1525,12 +1534,36 @@ const quips={
   defuse:'忍着点，我正攒最后一滴。',
   nope:'鱼可以留下，嘴拿开。'
 };
-function preview(type){
-  if(!C[type])return;
-  detailType=type;
+const inspector=$('cardInspector');
+const desktopTable=()=>window.innerWidth>=900&&window.innerHeight>=600;
+function closeInspector(){
+  if(inspector.hidden)return;
+  const focused=inspector.contains(document.activeElement);
+  inspector.hidden=true;
+  $('inspectorBody').innerHTML='';
+  viewChange++;
+  if(focused)putFocus($('hintline').querySelector('[data-act="inspect"]')||$('current'));
+}
+function previewBody(type,desktop=false){
   const extra=type==='bomb'?'牌顶、牌底都有可能遇到。':type==='defuse'?'保留至少一张更安全。同名牌也能用来组对子。':
     type==='wild'||cats.includes(type)?'对子随机拿一张，三张可以点名索取。':'同名的两张或三张还能打组合，不再执行原有效果。';
-  open('preview',name(type),'<div class="heroCard">'+card(type)+'</div>'+(quips[type]?'<p class="flavor">“'+quips[type]+'”</p>':'')+'<p>'+C[type].note+'</p><p class="muted">'+extra+'</p><div class="actions">'+cta('close',spread?'返回手牌':'知道了','cool')+'</div>');
+  const quip=quips[type]?'<p class="flavor">“'+quips[type]+'”</p>':'';
+  const rules='<p>'+C[type].note+'</p><p class="muted">'+extra+'</p>';
+  return '<div class="heroCard">'+card(type)+'</div>'+(desktop?rules+quip:quip+rules);
+}
+function showInspector(type){
+  detailType=type;
+  $('inspectorBody').innerHTML='<h2 id="inspectorTitle">'+name(type)+'</h2>'+previewBody(type,true);
+  inspector.hidden=false;inspector.scrollTop=0;viewChange++;
+}
+function preview(type){
+  if(!C[type])return;
+  if(desktopTable()){
+    if(sheet.open)dismiss();
+    showInspector(type);return;
+  }
+  detailType=type;
+  open('preview',name(type),previewBody(type)+'<div class="actions">'+cta('close',spread?'返回手牌':'知道了','cool')+'</div>');
 }
 function showSpread(keep=false){
   spread=true;
@@ -1770,6 +1803,7 @@ function act(el){
     case 'depth':if(modal==='place')showDepth(+d.depth);break;
     case 'insert':if(modal==='place')submit('hide',{at:depth});break;
     case 'memory':memory();break;
+    case 'closeInspector':closeInspector();break;
     case 'preview':preview(d.type);break;
     case 'inspect':if(pickCards().length)preview(pickCards()[0].type);break;
     case 'spread':showSpread();break;
@@ -2083,6 +2117,7 @@ document.addEventListener('keydown',e=>{
   }
   if(sheet.open||!s)return;
   if(e.key==='Escape'&&!$('faces').hidden){toggleFaces(false);$('faceBtn').focus();return}
+  if(e.key==='Escape'&&!inspector.hidden){closeInspector();return}
   if(e.key==='Escape'&&choosing){cancelTarget();return}
   if(e.key==='Escape'&&(selected.length||fiveMode))clearSelection();
 });
@@ -2132,6 +2167,7 @@ function dismissTurnHint(){
   skipTip=true;storage.write('rotateTip',true);showTurnHint();
 }
 function fitTable(){
+  if(!desktopTable())closeInspector();
   const wide=wideView(),w=window.innerWidth,h=window.innerHeight;
   const rotated=!!previousSize&&previousSize.wide!==wide;
   const changed=!!previousSize&&(rotated||Math.abs(previousSize.w-w)>3||Math.abs(previousSize.h-h)>60);
@@ -2209,6 +2245,7 @@ function playerView(){
   if(canTouch){
     if(sheet.open)panels.push('close');
     else if(ready){
+      if(!inspector.hidden)panels.push('close');
       if(cards.length)panels.push('detail');
       if(choosing)panels.push('cancelTarget');
       if(myTurn()&&!choosing&&!selected.length&&mine.known.length)panels.push('memory');
@@ -2263,7 +2300,7 @@ function playerView(){
     board.placement={min:1,max:s.deck.length+1};
     if(modal==='place')board.placement.current=depth+1;
   }
-  if(modal==='preview'&&C[detailType])board.detail={name:name(detailType),effect:C[detailType].note};
+  if((modal==='preview'||!inspector.hidden)&&C[detailType])board.detail={name:name(detailType),effect:C[detailType].note};
   if(modal==='memory'||modal==='order'&&human&&s.phase==='alter'){
     const visible=modal==='order'?q.top:mine.known;
     board.reveal=visible.map((c,i)=>({slot:'p'+(i+1),name:name(c.type),effect:C[c.type].note}));
@@ -2298,7 +2335,7 @@ function playerMove(action,input,visible){
       if((op==='detail')!==('slot'in input))return 'invalid';
       if(!visible.panels.includes(op))return 'unavailable';
       if(op==='detail')return handDetail(own(input.slot)?.id);
-      else if(op==='close')dismiss();
+      else if(op==='close')sheet.open?dismiss():closeInspector();
       else if(op==='cancelTarget')cancelTarget();
       else if(op==='placement')place(Math.floor(s.deck.length/2));
       else if(op==='order')order();

@@ -507,10 +507,10 @@ test('emotes are seat-relative, room-only, allowlisted and throttled per sender'
   for (const p of [a, b, guest, stranger]) p.messages.length = 0;
   guest.send('nice');
   assert.equal(guest.messages.pop().type, 'error');
-  for (const invalid of ['__proto__', 'constructor', 'Nice', '<img>', ['haha'], null]) a.send(invalid);
+  for (const invalid of ['__proto__', 'constructor', 'chill', 'Nice', '<img>', ['haha'], null]) a.send(invalid);
   assert.deepEqual(a.messages, []);
   assert.deepEqual(b.messages, []);
-  for (const emoteId of ['hurry', 'bomb', 'chill', 'haha', 'mercy', 'nice']) {
+  for (const emoteId of ['smug', 'hurry', 'bomb', 'haha', 'mercy', 'watch', 'cool', 'sweat', 'nice']) {
     a.send(emoteId);
     assert.deepEqual(a.messages.shift(), { type: 'emote', seat: 0, emoteId });
     assert.deepEqual(b.messages.shift(), { type: 'emote', seat: before.state.p.length - 1, emoteId });
