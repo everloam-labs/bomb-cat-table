@@ -490,6 +490,8 @@ const canBuildFive=()=>myTurn()&&s.fiveEnabled&&g.reclaimOptions().length>0&&
   new Set(s.p[0].h.map(c=>c.type)).size>=5;
 const seatsLabel=n=>n+' 人局';
 function controls(){
+  $('seats').classList.toggle('room',!!onlineMode);
+  $('pace').classList.toggle('default-speed',settings.speed===1);
   $('historyIcon').innerHTML=icon('history');
   if(onlineMode&&onlineRoom){
     $('seats').innerHTML='<span>房号 '+escapeText(onlineRoom.code)+'</span>';
@@ -630,6 +632,7 @@ function renderDiscardStack(topCount){
     return '<div class="stackCard" style="--sx:'+ox+'px;--sy:'+oy+'px;--stilt:'+angle+'deg;z-index:'+(idx+1)+'">'+card(c.type)+'</div>';
   }).join('');
 }
+let badgeTimer;
 function showCenter(){
   const center=$('centerPlay'),face=s.face;
   const types=face?.faces||[];
@@ -642,17 +645,26 @@ function showCenter(){
     const baseTilt=face?((face.num*23)%13)-6:0;
     center.innerHTML=types.length?types.map((type,i,a)=>card(type,{act:'preview',label:'查看桌面牌：'+name(type)})
       .replace('--tone:','--shift:'+((i-(a.length-1)/2)*19)+'%;--tilt:'+(baseTilt+(i-(a.length-1)/2)*11)+'deg;--tone:')).join(''):
-      '<span class="empty">'+icon('paw')+'<span>出牌区</span><small>上滑甩牌</small></span>';
+      '<span class="empty">'+icon('paw')+'<span>出牌区</span></span>';
   }
   renderDiscardStack(types.length);
   const badge=$('playedBy');
-  if(face){
-    badge.hidden=false;
+  const highlight=face&&face.num===s.event.num&&(
+    ['nope','defuse','out','attack'].includes(face.mode)||
+    face.mode==='play'&&([2,3].includes(types.length)||types[0]==='attack'));
+  if(highlight){
+    if(badge.dataset.event!==String(face.num)){
+      clearTimeout(badgeTimer);
+      badge.dataset.event=String(face.num);
+      badge.hidden=false;
+      badgeTimer=setTimeout(()=>{badge.hidden=true},1600);
+    }
     badge.classList.remove('unstaged');
     badge.dataset.mode=face.mode;
     badge.innerHTML='<span class="byAv">'+avatar(face.who)+'</span><b>'+escapeText(label(face.who))+'</b><em>'+escapeText(playActionSummary(face))+'</em>';
   }else{
     badge.hidden=true;
+    delete badge.dataset.event;
     badge.textContent='';
   }
   $('lastPlay').hidden=true;
@@ -697,12 +709,12 @@ function riskBadgeHtml(bombs,deckLen){
   }else{
     level=pDue>=30?'hot':pDue>=15?'warm':'low';
     copy=due>1
-      ?'炸弹 '+bombs+'/'+deckLen+' · 连抽'+due+'张 <b>'+pDue+'%</b>'
-      :'炸弹 '+bombs+'/'+deckLen+' · 约 <b>'+p1+'%</b>';
+      ?bombs+'/'+deckLen+' · 连抽'+due+'张 <b>'+pDue+'%</b>'
+      :bombs+'/'+deckLen+' · <b>'+p1+'%</b>';
   }
   return {
     level,danger:knownTop?knownTop.type==='bomb':pDue>=35,
-    html:icon('fuse')+'<span class="riskCopy">'+copy+'</span><span class="riskBars" data-level="'+level+'" aria-hidden="true"><i></i><i></i><i></i></span>'
+    html:'🔥<span class="riskCopy">'+copy+'</span><span class="riskBars" data-level="'+level+'" aria-hidden="true"><i></i><i></i><i></i></span>'
   };
 }
 function miniFanHtml(count){
@@ -728,7 +740,7 @@ function board(){
   $('opponents').innerHTML=s.p.slice(1).map((p,j)=>{
     const i=j+1,lit=s.phase!=='end'&&i===who&&p.alive,shown=intro?intro.counts[i]:p.h.length;
     const dist=oppCount>2?Math.abs(j-midOpp)/Math.max(1,midOpp):0;
-    const arcY=(dist*dist*(oppCount>4?9:6)).toFixed(1)+'px';
+    const arcY=Math.round(dist*dist*(oppCount>4?9:6))+'px';
     const bub=seatBubbles.get(i);
     const liveBub=bub&&bub.until>tNow?bub:null;
     const anim=seatAnim.get(i);
@@ -775,17 +787,34 @@ function resizeHand(){
   const width=$('scrollHand').clientWidth;
   hand.style.setProperty('--rail-cardw',MiaoHand.cap(width)+'px');
   const cardWidth=hand.firstElementChild.offsetWidth;
-  const {step,overflow,extent,pad}=MiaoHand.measure(width,cardWidth,n);
+  // Group only revealed faces. A draw must stay anonymous until the flip.
+  const cards=Array.from(hand.children);
+  const offsets=[0];
+  for(let i=0;i<n;){
+    const type=cards[i].dataset.type;
+    let end=i+1;
+    while(type&&end<n&&cards[end].dataset.type===type)end++;
+    for(let j=i;j<end;j++){
+      const el=cards[j],twin=j>i;
+      el.classList.toggle('twin-head',!twin&&end-i>1);
+      el.classList.toggle('twin-card',twin);
+      if(end-i>1)el.dataset.twinCount=String(end-i);
+      else delete el.dataset.twinCount;
+      if(j)offsets.push(offsets[j-1]+Math.max(44,Math.round(cardWidth*(twin ? .66 : .92))));
+    }
+    i=end;
+  }
+  const total=offsets[n-1]+cardWidth,pad=Math.max(8,(width-total)/2);
+  const extent=Math.max(width,total+16),overflow=extent>width;
   hand.classList.remove('indexed');
   hand.style.width=extent+'px';
   $('scrollHand').classList.toggle('overflowing',overflow);
-  const fan=!overflow&&n>=2&&n<=8&&!wideView();
-  const maxTilt=n<=4?3.8:n<=6?2.8:2.0,arc=n<=5?4.2:2.4,mid=(n-1)/2;
-  Array.from(hand.children).forEach((el,i)=>{
-    el.style.setProperty('--x',pad+i*step+'px');
-    const off=i-mid;
-    el.style.setProperty('--tilt',fan?(off*maxTilt).toFixed(2)+'deg':'0deg');
-    el.style.setProperty('--drop',fan?(off*off*arc).toFixed(1)+'px':'0px');
+  const mid=(n-1)/2,wide=wideView();
+  cards.forEach((el,i)=>{
+    el.style.setProperty('--x',pad+offsets[i]+'px');
+    const off=overflow||!mid?0:(i-mid)/mid;
+    el.style.setProperty('--tilt',(off*(wide?3:5)).toFixed(2)+'deg');
+    el.style.setProperty('--drop',(off*off*(wide?3:7)).toFixed(1)+'px');
     el.style.setProperty('--push','0px');
   });
   applyHandPush();
@@ -831,7 +860,8 @@ const suggestText=cs=>{
   if(combos[k])return '<b>'+name(k)+'</b> · '+combos[k].hint;
   if(!cs.length){
     if(!s.p[0].h.length)return '摸一张牌，结束这个回合';
-    if($('scrollHand').classList.contains('overflowing'))return '<span class="firstMove"><span>上滑甩牌或点牌再出 · 摸牌结束回合</span><span>左右滑看牌 · 或点「看全牌」</span></span>';
+    if($('scrollHand').classList.contains('overflowing'))return '<span class="firstMove"><span>上滑甩牌或点牌再出 · 摸牌结束回合</span><span>左右滑看牌 · 或点「展开」</span></span>';
+    if(s.turn>1)return '';
     return '上滑甩牌直接出 · 点牌也能选 · 不出就摸牌';
   }
   const type=cs[0].type,c=C[type];
@@ -1072,6 +1102,7 @@ function effects(e,source,from,freshId){
           target.removeAttribute('aria-disabled');
           target.classList.remove('awaiting-face');
           target.classList.add('fresh');
+          resizeHand();
         }
         $('message').textContent=e.text;
         if($('lastPlay').hidden)ticker.setAttribute('aria-label',e.text+'，查看牌局记录');
@@ -1093,7 +1124,7 @@ function effects(e,source,from,freshId){
   if(fromBottom&&(mode==='out'||mode==='defuse'))fx.bottomCue(stock,speed);
   const title={defuse:'泻火！',out:'砰！',nope:s.pending?.chain?.length>=2?'':(s.pending?.negated?'':'反')+name('nope')+'！',attack:'连打 ×'+s.due}[mode];
   if(title){
-    const a=rect($('stock')),b=rect(pile),t=rect(ticker);
+    const a=rect($('stock')),b=rect(pile),t=rect($('mytable'));
     fx.flourish({...params,title,pile:rect(pile),topOfMessage:t?.top,bottomOfLabel:Math.max(a?.bottom,b?.bottom)+8});
   }
   if(e.faces.length)pulseClass(pile,'impact-pop',260);
@@ -1542,7 +1573,7 @@ function rules(){
   open('rules','炸弹猫怎么玩？',
     '<div class="results">'+img(0)+'<div><strong>别摸到炸弹！</strong>有泻火就能化险为夷，没泻火就出局。坚持到最后的猫获胜。</div></div>'+
     '<h3>轮到你，先出牌，再摸牌</h3><p>点牌抬起，点「出牌」确认。再点同一张可以收回，点「取消」全部放下。需要目标时，先选对手再确认，选人时点「返回选牌」可保留已选手牌。可以连续出牌，也可以一张都不出。点「摸牌」结束一个回合。跳过可以免摸一次。</p><p><b>'+name('attack')+'</b>让下家连打两回合，<b>'+name('target')+'</b>让你选的对手连打两回合，自己都不用摸牌。<b>'+name('bottom')+'</b>从牌库最底摸一张并结束当前回合。</p>'+
-    '<p>点选后桌上出现手牌预览，预览不等于已出牌。点预览、放大镜或长按手牌能看大图和用法。手牌一排放得下时，可横滑同名牌连选；上滑抬起、下滑收回。牌多时左右滑动改为翻看，也可点「看全牌」。点桌上的消息看牌谱。右上角「菜单」可调音效和 0.5×、1×、2×、4× 电脑速度（默认 1×），点人数换桌。</p>'+
+    '<p>点选后桌上出现手牌预览，预览不等于已出牌。点预览、放大镜或长按手牌能看大图和用法。手牌一排放得下时，可横滑同名牌连选；上滑抬起、下滑收回。牌多时左右滑动改为翻看，也可点「展开」。点右上角时钟看牌谱。右上角「菜单」可调音效和 0.5×、1×、2×、4× 电脑速度（默认 1×），也可选「换人数」换桌。</p>'+
     '<h3>同名牌，不只普通猫能组合</h3><p>只选一张行动牌，就用它自己的技能。选同名两张或三张，改用组合效果，不叠加原技能。</p><p><b>两张同名：</b>选一位对手随机拿走一张。<br><b>三张同名：</b>点名索取一种牌，猜错就落空。<br>先后点选手里的同名牌即可。百搭猫只代替普通猫，不能代替功能牌。</p>'+
     (s.fiveEnabled?'<h3>五种牌</h3><p>选五张不同牌名，可以混合技能牌和普通猫。百搭猫按自己的牌名算，不能顶替其他名字。确认出牌并通过否决后，从公开弃牌堆取回一张。泻火可取，炸弹和本次付出的五张不可取；没有可取牌就不能打。</p>':'')+
     '<h3>'+name('nope')+'与叠加攻击</h3><p>行动牌或组合生效前都能拦截。为方便单机操作，从出牌者的下家起依次询问持有'+name('nope')+'的人。再打一张'+name('nope')+'可抵消上一张'+name('nope')+'。单机回应没有倒计时，联机抢拍有倒计时。正常摸牌、炸弹和泻火不能拦。</p>'+

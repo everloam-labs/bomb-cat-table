@@ -1156,13 +1156,13 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 /* Comic Speech / Action Bubbles on Seats */
 .seatBubble{
   position:absolute;
-  top:calc(100% + 2px);left:50%;
-  transform:translateX(-50%);
+  top:calc(100% + 2px);inset-inline:-40px;margin-inline:auto;width:max-content;
   z-index:12;
   padding:3px 9px;border-radius:999px;
   background:#fff6de;color:#23180f;
   border:1.5px solid #e5b865;
-  font-size:11px;font-weight:900;line-height:1.2;
+  font-size:12px;font-weight:700;line-height:1.2;
+  -webkit-font-smoothing:antialiased;text-shadow:none;
   white-space:nowrap;
   box-shadow:0 4px 12px #06151bb8;
   pointer-events:none;
@@ -1176,7 +1176,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 }
 .seatBubble.thinking{
   background:#133136e0;color:#c7ebe0;border-color:#7fb8ac5e;
-  font-weight:750;font-size:10px;padding:2px 8px;
+  padding:2px 8px;
   animation:thinkPulse 1.1s ease-in-out infinite alternate;
 }
 .seatBubble.thinking::before{border-color:#7fb8ac5e}
@@ -1194,7 +1194,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 .seatBubble[data-mode="defuse"]::before{border-color:#ffd7a8}
 .seatBubble[data-mode="draw"],.seatBubble[data-mode="insert"]{
   background:#112e34d9;color:#cfe7df;border-color:#7fb8ac4f;
-  font-size:10px;font-weight:750;padding:2px 8px;
+  padding:2px 8px;
   box-shadow:0 2px 6px #06151b80;
 }
 .seatBubble[data-mode="draw"]::before,.seatBubble[data-mode="insert"]::before{border-color:#7fb8ac4f}
@@ -1376,13 +1376,13 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 
 /* 6. Keyframes */
 @keyframes bubblePop{
-  0%{opacity:0;transform:translateX(-50%) translateY(-6px) scale(.68)}
-  70%{opacity:1;transform:translateX(-50%) translateY(2px) scale(1.06)}
-  100%{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
+  0%{opacity:0;transform:translateY(-6px) scale(.68)}
+  70%{opacity:1;transform:translateY(2px) scale(1.06)}
+  100%{opacity:1;transform:none}
 }
 @keyframes thinkPulse{
-  from{opacity:.7;transform:translateX(-50%) scale(.96)}
-  to{opacity:1;transform:translateX(-50%) scale(1.02)}
+  from{opacity:.7}
+  to{opacity:1}
 }
 @keyframes seatAct{
   0%,100%{transform:translateY(var(--seat-arc,0px)) scale(1)}
@@ -2075,3 +2075,54 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   #current span{padding:1px 4px}
   #mytable:has(.overflowing) .self small{display:none}
 }
+
+/* One continuous painted table, including the landscape hand rail. */
+#venue:not([data-presentation=setup]){
+  background:linear-gradient(transparent 54%,#160e0ad9 82%,#160e0af2),
+    url("art/bg-table.jpg") center / 100% 100% no-repeat #154330;
+}
+#arena{background:none;box-shadow:none;margin:0;border-radius:0}
+#mytable:before,#awning .mark,#awning #seats:not(.room),#awning #pace.default-speed,
+#awning #pace span,#self>span,#commands #play:disabled,#commands [data-act=suggest]{display:none}
+#awning{background:none;border:0;box-shadow:none;padding:calc(var(--north) + 4px) var(--edge) 0}
+#deskNav{width:100%}
+#awning #ticker{margin-left:auto}
+#awning :is(#ticker,#menu){
+  display:grid;place-items:center;width:38px;height:38px;min-width:38px;min-height:38px;
+  border-radius:50%;padding:0;background:#20180fab;color:#fff2d2;border:1px solid #ffe6ae66;
+}
+#awning :is(#ticker,#menu) .icon{width:21px;height:21px;color:#fff2d2}
+#ticker .feedCol,#mytable:has([data-act=wait]) #hintline{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;
+}
+#commands:has([data-act=wait])>*{display:none}
+#awning :is(#seats.room,#pace){height:30px;font-size:12px;background:#21160db0}
+#stage #risk{
+  border:0;box-shadow:none;background:#0e291e55;padding:2px 5px;font-size:12px;
+  text-shadow:0 1px 2px #112319;gap:3px;
+}
+#stage[data-tension=hot] #risk{background:#9c291fdd;color:white}
+.riskBars{gap:2px}
+.riskBars i{width:2px}
+#commands #draw{grid-column:3;grid-row:1}
+#commands:has(#play:disabled) #draw{grid-column:2;font-size:18px}
+#commands #play:enabled{grid-column:2;grid-row:1}
+#commands [data-act=clear],#commands [data-act=fiveMode]{grid-column:1;grid-row:1}
+#hintline{opacity:1;text-shadow:0 1px 3px #160e0a}
+#mytable:has(#hintline:empty){--hintH:0px}
+#mytable:has([data-act=wait]){--hintH:0px;--action:0px}
+#hand .card:is(.twin-head,.twin-card):has(+.twin-card) .strip{
+  width:58%;font-size:11cqw;letter-spacing:0;
+}
+#hand .card:has(+.twin-card) .strip .icon{display:none}
+@media (hover:hover) and (pointer:fine){
+  #hand .card:has(+.twin-card):hover:not(.chosen):not(:has(+.chosen)) .strip{width:96%;font-size:16cqw}
+}
+#mytable:not(:has(.overflowing)) .playerbar{grid-template-columns:66px 1fr 66px}
+#current{grid-column:2}
+@media (min-width:900px) and (min-height:600px){
+  #hand .card{top:24px}
+}
+.opponent.lit{transform:translateY(calc(var(--seat-arc,0px) - 3px))}
+.opponent:first-child .seatBubble{inset-inline-start:-4px;margin-left:0}
+.opponent:last-child .seatBubble{inset-inline-end:-4px;margin-right:0}

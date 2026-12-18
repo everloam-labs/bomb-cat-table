@@ -31,7 +31,15 @@
       <nav id="deskNav" aria-label="牌桌设置">
         <button type="button" id="seats" data-act="seat" title="切换人数或重新开局"></button>
         <button type="button" id="pace" data-act="speed" aria-label="电脑速度 1 倍，点击切换到 2 倍" hidden>1×</button>
-        <button type="button" id="menu" data-act="menu" aria-haspopup="dialog">菜单</button>
+        <button type="button" id="ticker" data-act="history" aria-label="查看牌局记录">
+          <span id="lastPlay" hidden></span>
+          <span class="feedCol">
+            <span id="prevMsg" aria-hidden="true"></span>
+            <span id="message" role="status" aria-live="polite"></span>
+          </span>
+          <span id="historyIcon"></span>
+        </button>
+        <button type="button" id="menu" data-act="menu" aria-haspopup="dialog" aria-label="菜单"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6L20 5.5M4 12H20M4 18L20 17.5"/></svg></button>
       </nav>
     </header>
     <section id="lobby" aria-labelledby="lobbyTitle" hidden>
@@ -140,14 +148,6 @@
           </div>
         </div>
       </div>
-      <button type="button" id="ticker" data-act="history" aria-label="查看牌局记录">
-        <span id="lastPlay" hidden></span>
-        <span class="feedCol">
-          <span id="prevMsg" aria-hidden="true"></span>
-          <span id="message" role="status" aria-live="polite"></span>
-        </span>
-        <span id="historyIcon"></span>
-      </button>
     </section>
     <section id="mytable" aria-label="我的操作区">
       <div class="playerbar">
