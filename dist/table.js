@@ -180,9 +180,11 @@ function placeSpeech(){
   el.style.setProperty('--tail',Math.max(10,Math.min(width-10,center-left))+'px');
 }
 function speak(i,text,thinking=false){
-  clearTimeout(speechTimer);
   const el=$('catSpeech');
   const line=thinking?'琢磨中…':MiaoAI.clean(text);
+  // A new request or a silent answer must not replace or extend a spoken line.
+  if(i&&speaker&&!el.classList.contains('waiting')&&(thinking||!line))return;
+  clearTimeout(speechTimer);
   speaker=line?i:0;el.hidden=!speaker;
   if(!speaker)return;
   el.textContent=line;
@@ -190,8 +192,11 @@ function speak(i,text,thinking=false){
   placeSpeech();
   speechTimer=setTimeout(()=>speak(0),thinking?aiWaitMs:2600);
 }
+function clearThinking(){
+  if($('catSpeech').classList.contains('waiting'))speak(0);
+}
 function cancelAI(){
-  requestAI?.abort();requestAI=null;speak(0);
+  requestAI?.abort();requestAI=null;clearThinking();
 }
 function ponder(i,emote=''){
   if(!aiEnabled()||!budget||!i||onlineMode)return;
@@ -214,7 +219,7 @@ function ponder(i,emote=''){
     if(result?.reason==='round_budget')budget=0;
     const index=result?.actionIndex;
     if(ctrl.signal.aborted||!Number.isInteger(index)||!actions[index]){
-      if(!reaction)speak(0);
+      if(!reaction)clearThinking();
       return null;
     }
     if(!reaction)speak(i,chat.say(i,s.p[i].name,actions[index].key,result.quip,now()));
@@ -579,7 +584,7 @@ function clearFlash(key){
   floating.delete(key);
 }
 function clearTransient(){
-  cancelAI();onlineSpeech=null;
+  cancelAI();speak(0);onlineSpeech=null;
   voice?.silence();fx.clear('contact');toggleFaces(false);
   for(const key of floating.keys())clearFlash(key);
 }
@@ -2025,7 +2030,7 @@ function act(el){
     case 'toggleAI':
       if(modal!=='menu'||!available||(onlineMode&&!onlineRoom?.isHost))break;
       toggleAI();
-      cancelAI();syncRoomAI();showMenu(true);break;
+      cancelAI();speak(0);syncRoomAI();showMenu(true);break;
     case 'dismissTip':dismissTurnHint();if(byKeys)putFocus($('seats'));break;
     case 'pass':case 'nope':submit('react',{stop:a==='nope'});break;
     case 'give':submit('give');break;

@@ -179,6 +179,7 @@ test('emote reply is speech only and the menu toggle persists without exposing t
   assert.equal(h.dom.nodes.get('catSpeech').textContent,'别急呀轮到你了');
   assert.deepEqual(h.read().hand,before.hand);
   h.click(h.dom.nodes.get('menu'));
+  assert.ok(!h.dom.nodes.get('catSpeech').hidden);
   const toggle=()=>h.by('paper','toggleAI');
   assert.equal(toggle().getAttribute('aria-pressed'),'true');
   assert.doesNotMatch(h.dom.nodes.get('paper').innerHTML,/<select|gpt-|电脑大脑/);
@@ -507,6 +508,8 @@ test('private plant countdown and public elapsed draws distinguish bottom, defus
   event('defuse',0);assert.ok(!('myPlantedBomb' in view(1)));
   event('insert',2,null,4);event('arranged',1);
   assert.ok(!('myPlantedBomb' in view(2)));
+  event('insert',1,null,5);event('arranged',1);
+  assert.ok(!('myPlantedBomb' in view(1)));
   event('insert',1,null,3);event('shuffle',0);
   assert.ok(!('myPlantedBomb' in view(1)));assert.deepEqual(view(2).publicClues,[]);
 });
@@ -710,6 +713,53 @@ test('room keeps stickers during pending decisions and drops muted draws from la
     time+=320;jobs.shift()();await settle();
     assert.equal(seen[n].phase,'turn');
     assert.deepEqual(seen[n].tableChat,chat);
-    assert.equal(room.snapshotFor(token).state.speech,undefined);
+    assert.equal(room.snapshotFor(token).state.speech.text,'这张我先摸了');
+  }
+  time=2600;
+  assert.equal(room.snapshotFor(token).state.speech,undefined);
+});
+
+test('specific bomb placements never reach the public bubble, chat, or speech cooldown',async()=>{
+  const chat=AI.createChat();
+  for(const line of ['埋牌顶了','我埋到牌底','埋在第十二层','埋3张','第2张是雷','第三张，炸弹','雷藏在第二层','第十层有炸弹','雷在第３张','埋在牌<br>顶']){
+    assert.equal(AI.clean(line),'');
+    assert.equal(chat.say(1,'团子','defuse',line,0),'');
+  }
+  assert.deepEqual(chat.tableChat,[]);assert.deepEqual(chat.recentQuips,[]);
+  assert.equal(chat.say(1,'团子','draw','顶上怕是有雷吧',1),'顶上怕是有雷吧');
+  const api=createAI({env,request:()=>answer(0,'我埋在第3张')});
+  assert.deepEqual(await api.decide(input()),{actionIndex:0,quip:''});
+});
+
+test('late solo speech survives the next ponder and silent answers until its original expiry',async t=>{
+  for(const next of [null,{actionIndex:0,quip:''},{actionIndex:0,quip:'我也来摸一张'},{actionIndex:2,quip:'这下轮到你了'}]){
+    const seen=[],replies=[];
+    const h=desk({snapshot:create(4,9).snapshot(),reduced:true,fetch:async(url,opts)=>{
+      if(url.endsWith('status'))return response({available:true});
+      seen.push(JSON.parse(opts.body));
+      return new Promise(resolve=>replies.push(data=>resolve(response(data))));
+    }});
+    t.after(h.stop);await settle();h.click(h.by('commands','draw'));
+    h.clock.tick(1300);await settle();
+    replies[0]({actionIndex:0,quip:'我先摸一张试试'});await settle();
+    const bubble=h.dom.nodes.get('catSpeech');
+    const visible=text=>{
+      assert.equal(bubble.hidden,false);assert.equal(bubble.classList.contains('waiting'),false);
+      assert.equal(bubble.textContent,text);
+    };
+    visible('我先摸一张试试');
+    const chat=[seen[0].seatName+': 我先摸一张试试'];
+    assert.deepEqual(seen[1].tableChat,chat);
+    h.clock.tick(200);replies[1](next);await settle();
+    if(next?.actionIndex===2){
+      visible('这下轮到你了');
+      h.ok('restart',{players:4,confirm:true});assert.ok(bubble.hidden);
+      continue;
+    }
+    visible('我先摸一张试试');
+    h.clock.tick(120);await settle();
+    if(next)assert.deepEqual(seen[2].tableChat,chat);
+    h.clock.tick(2279);await settle();visible('我先摸一张试试');
+    h.clock.tick(1);assert.ok(bubble.hidden);
   }
 });
