@@ -322,3 +322,65 @@ test('voice cues follow resolved events and the previous pending action, never a
   s.phase='end';s.winner=0;s.serial++;sock.emit(room(s));h.clock.tick(751);
   assert.equal(audio.src,'sfx/v-win.mp3');
 });
+
+test('favor uses seat names once, with no history command on either side',t=>{
+  const h=client(t),sock=h.join('BBBB'),s=state();
+  s.p[2].name='钱';
+  for(const [source,target,line] of [[2,0,'选一张牌给 钱'],[0,2,'等待 钱 选牌…']]){
+    Object.assign(s,{phase:'favor',actor:source,pending:{source,target,key:'favor'}});
+    sock.emit(room(s));
+    assert.equal(h.node('current').textContent,line);
+    assert.ok(!h.node('hintline').textContent.includes(line));
+    assert.doesNotMatch(h.node('commands').innerHTML+h.node('hintline').innerHTML,/乌龙|牌谱/);
+  }
+});
+
+test('reaction clock handles skew in either direction and older snapshots',t=>{
+  const epoch=1700000000000,h=client(t,null,{epoch}),sock=h.join('BBBB'),s=state();
+  Object.assign(s,{phase:'reaction',canReact:false,pending:{source:0,key:'target',target:1,chain:[]}});
+  for(const skew of [-3600000,3600000,0]){
+    const server=epoch+h.clock.now()+skew;
+    s.serverNow=skew?server:undefined;s.reactionEndsAt=server+3100;
+    sock.emit(room(s));assert.equal(h.node('current').textContent,'等待回应 · 4s');
+    h.clock.tick(100);assert.equal(h.node('current').textContent,'等待回应 · 3s');
+  }
+});
+
+test('host can return from settlement or bottom controls without leaving the room',t=>{
+  const h=client(t),sock=h.join('BBBB'),s=state();
+  Object.assign(s,{phase:'end',winner:0,serial:88});
+  sock.emit(room(s));h.clock.tick(800);
+  for(const id of ['commands','paper']){
+    assert.ok(h.by(id,'again'));
+    assert.match(h.node(id).innerHTML,/data-act="backToLounge"[^>]*>返回房间</);
+  }
+  h.click(h.by('paper','backToLounge'));
+  assert.deepEqual(sock.sent.at(-1),{type:'backToLobby'});
+  sock.emit({type:'room',code:'BBBB',phase:'lobby',isHost:true,roster:[],maxSeats:4,fillBots:true});
+  assert.match(h.urls.at(-1),/room=BBBB/);
+});
+
+test('private stolen ghost survives rerenders, expires, resets and leaves real cards playable',t=>{
+  const h=client(t),sock=h.join('BBBB'),ghost=()=>h.node('scrollHand').querySelector('.stolen-ghost');
+  for(const [round,target,face] of [[1,0,'defuse'],[2,0,'defuse'],[3,2,null],[4,0,null],[5,0,'defuse'],[6,0,'defuse']]){
+    const s=state(round);s.p[1].name='钱';
+    s.p[0].h=[{id:501,type:'skip'},{id:502,type:'defuse'}];
+    Object.assign(s,{phase:'reaction',actor:1,pending:{source:1,target,key:'pair',chain:[]}});
+    sock.emit(room(s));assert.ok(!ghost());
+    if(!target)s.p[0].h.pop();
+    s.phase='turn';s.pending=null;s.serial++;
+    s.event={mode:'steal',who:1,num:s.serial,turn:2,faces:[],face,text:face?'钱从你拿到「泻火」':'钱拿到一张牌'};
+    sock.emit(room(s));
+    assert.equal(h.node('hand').querySelectorAll('.card').length,s.p[0].h.length);
+    if(!face){assert.ok(!ghost());continue}
+    assert.equal(ghost().getAttribute('aria-hidden'),'true');
+    assert.match(ghost().innerHTML,/泻火.*已被 钱 拿走/);
+    s.actor=0;sock.emit(room(s));assert.ok(ghost());
+    if(round===1){h.clock.tick(7999);assert.ok(ghost());h.clock.tick(1);assert.ok(!ghost())}
+    if(round===5){
+      h.click(h.by('hand','pick'));assert.ok(!ghost());h.click(h.by('commands','play'));
+      assert.deepEqual(sock.sent.at(-1).ids,[501]);
+    }
+    if(round===6){sock.close();assert.ok(!ghost())}
+  }
+});

@@ -110,6 +110,8 @@ test('multiplayer room: defusedCount increments publicly when a player survives 
     if (s1.phase === 'end') break;
     if (s1.phase === 'defuse') {
       sawDefuse = true;
+      assert.deepEqual(s1.stamps, s1.actor === 0 ? ['save'] : []);
+      assert.deepEqual(s2.stamps, s2.actor === 0 ? ['save'] : []);
       const ownerToken = s1.actor === 0 ? p1.token : p2.token;
       const totalDefused = s1.p[0].defusedCount + s1.p[1].defusedCount;
       assert.ok(totalDefused >= 1, 'defusedCount should reflect bomb survival immediately');
@@ -284,6 +286,8 @@ test('nonzero draw, steal and gift show exact card only to participants, includi
       assert.equal(s.event.text.includes(label), i === 1 || (i === 2 && kind !== 'draw'));
       assert.deepEqual(s.log[0], s.event);
       assert.deepEqual(s.event.faces, []);
+      assert.equal(s.event.face, kind === 'steal' && i === 2 ? card.type : undefined);
+      assert.deepEqual(s.stamps, kind === 'steal' && i === 1 ? ['combo'] : []);
     }
   }
 });
@@ -368,7 +372,9 @@ test('HTTP and live sockets isolate strangers, reconnect safely, serialize vetoe
   const host = await peer(t, port);
   host.send({ type: 'join', token });
   await host.next('joined');
-  assert.deepEqual((await host.next('room')).state, started.state);
+  const resumed = (await host.next('room')).state;
+  assert.ok(resumed.serverNow >= started.state.serverNow);
+  assert.deepEqual(resumed, { ...started.state, serverNow: resumed.serverNow });
   old.socket.close();
   await once(old.socket, 'close');
   host.send({ type: 'start' });
@@ -519,7 +525,7 @@ test('emotes are seat-relative, room-only, allowlisted and throttled per sender'
   }
   assert.deepEqual(guest.messages, []);
   assert.deepEqual(stranger.messages, []);
-  assert.deepEqual(room.snapshotFor(token), before);
+  assert.deepEqual(room.snapshotFor(token), { ...before, state: { ...before.state, serverNow: time } });
 });
 
 test('eliminated seats and even the surviving winner cannot broadcast emotes after play', () => {
@@ -544,4 +550,58 @@ test('eliminated seats and even the surviving winner cannot broadcast emotes aft
   advance(2000);
   assert.equal(send(state(0).winner), false);
   assert.equal(deliveries.length, 0);
+});
+
+test('only the final counter earns a stamp after resolution', () => {
+  const { state, play, act, clock } = table(2);
+  assert.equal(state(0).serverNow, 1000);
+  assert.ok(play(0, 'target', 1));
+  for (const i of [1, 2]) {
+    assert.ok(act(i, 'react', { reactionId: state(i).reactionId, stop: true }));
+    assert.deepEqual(state(i).stamps, []);
+  }
+  clock.flushOne();
+  assert.deepEqual([0, 1, 2].map(i => state(i).stamps), [[], [], ['counter']]);
+});
+
+test('winner keeps last until host reopens the same room, invites a friend and fills a bot', () => {
+  const { room, players, tokens, state, act } = table(3);
+  for (let i = 0; i < 100 && state(0).phase !== 'end'; i++) {
+    const s = state(0);
+    assert.ok(act(s.actor, s.phase === 'defuse' ? 'hide' : 'draw', { at: 0 }));
+  }
+  assert.equal(state(0).phase, 'end');
+  tokens.forEach((token, i) => assert.equal(state(i).stamps.includes('last'), state(0).winner === i));
+  assert.ok(!room.backToLobby(tokens[1]).ok);
+  room.leave(tokens[2], players[2].connId);
+  assert.ok(room.backToLobby(tokens[0]).ok);
+  assert.ok(room.join(players[2]).reconnected);
+  tokens.forEach((token, i) => {
+    const m = room.snapshotFor(token);
+    assert.equal(m.code, 'TEST');
+    assert.equal(m.phase, 'lobby');
+    assert.equal(m.mySeat, i);
+  });
+  assert.ok(room.configure(tokens[0], { maxSeats: 5 }).ok);
+  const friend = room.join({ name: '钱' });
+  assert.equal(friend.seat, 3);
+  assert.ok(room.start(tokens[0]).ok);
+  assert.equal(state(0).p[3].name, '钱');
+  assert.equal(state(0).p[4].kind, 'bot');
+  for (const token of [...tokens, friend.token]) assert.deepEqual(room.snapshotFor(token).state.stamps, []);
+});
+
+test('five distinct cards earn combo only once the discard is recovered', () => {
+  const { act, hand, clock, state } = table(2, 2);
+  assert.ok(act(0, 'draw'));
+  const skip = hand(1).find(c => c.type === 'skip');
+  assert.ok(act(1, 'play', { ids: [skip.id] }));
+  clock.flushOne();
+  assert.ok(act(0, 'play', { ids: hand(0).map(c => c.id) }));
+  clock.flushOne();
+  assert.equal(state(0).phase, 'reclaim');
+  assert.deepEqual(state(0).stamps, []);
+  assert.ok(act(0, 'reclaim', { discardId: skip.id }));
+  assert.deepEqual(state(0).stamps, ['combo']);
+  assert.deepEqual(state(1).stamps, []);
 });

@@ -44,6 +44,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     grace.delete(token);
   };
   let seats = []; // [{ seat, kind: 'human'|'bot'|'agent', name, token, connected, avatar, takeover }]
+  let roomStamps = [];
   let reactionPassed = new Set();
   let reactionEndsAt = 0;
   let reactionTimer = null;
@@ -81,6 +82,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     if (existing) {
       cancelGrace(token);
       existing.connected = true;
+      existing.left = false;
       existing.connId = ++nextConnId;
       if (!hostToken) hostToken = token;
       if (rawName && phase === 'lobby') existing.name = sanitizeName(rawName, existing.name);
@@ -115,6 +117,13 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     const entry = seatByToken(token);
     if (!entry?.connected || entry.connId !== connId) return;
     entry.connected = false;
+    entry.left = explicitLeave;
+    scheduleDeparture(entry, explicitLeave);
+    notify();
+  }
+
+  function scheduleDeparture(entry, explicitLeave = false) {
+    const { token, connId } = entry;
     const expire = () => {
       if (entry.connected || entry.connId !== connId || !seats.includes(entry)) return;
       grace.delete(token);
@@ -127,11 +136,11 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
         seats = seats.filter(s => s !== entry);
         seats.forEach((s, i) => { s.seat = i; s.avatar = i % 8; });
       }
-      notify();
     };
     if (explicitLeave || !scheduleTimer) return expire();
-    if (phase === 'lobby' || token === hostToken) grace.set(token, scheduleTimer(expire, 5000));
-    notify();
+    if (phase === 'lobby' || token === hostToken) {
+      grace.set(token, scheduleTimer(() => { expire(); notify(); }, 5000));
+    }
   }
 
   function isHostOnline(token) {
@@ -207,6 +216,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
       p.name = seats[i].name;
       p.defusedCount = p.nopeCount = 0;
     });
+    roomStamps = seats.map(() => new Set());
     roundId++;
     phase = 'play';
     reactionPassed = new Set();
@@ -226,8 +236,12 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     }
     stopAllTimers();
     g = null;
+    roomStamps = [];
+    eventMeta.clear();
     phase = 'lobby';
-    seats = seats.filter(s => s.kind !== 'bot' && s.connected);
+    // Preserve a dropped member's seat for the normal lobby reconnect window.
+    seats = seats.filter(s => s.kind !== 'bot' && !s.left);
+    for (const entry of seats.slice()) if (!entry.connected) scheduleDeparture(entry);
     seats.forEach((s, i) => { s.seat = i; s.avatar = i % 8; s.takeover = false; });
     notify();
     return { ok: true };
@@ -242,7 +256,12 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     if (!g || g.s.serial === prevSerial) return;
     const e = g.s.event;
     if (!e) return;
-    if (e.mode === 'defuse') g.s.p[e.who].defusedCount++;
+    if (e.mode === 'defuse') {
+      g.s.p[e.who].defusedCount++;
+      roomStamps[e.who].add('save');
+    }
+    if (e.mode === 'steal' || e.mode === 'reclaim') roomStamps[e.who].add('combo');
+    if (g.s.phase === 'end') roomStamps[g.s.winner].add('last');
     if (e.mode === 'nope') g.s.p[e.who].nopeCount++;
     const q = g.s.pending || beforePending;
     // The active player receives all three kinds of transfers, including gifts.
@@ -269,7 +288,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
   function formatEventForViewer(e, viewerSeat) {
     const m = eventMeta.get(e.num);
     const whoName = idx => (idx === viewerSeat ? '你' : (seats[idx]?.name || ('玩家' + (idx + 1))));
-    if (!m) return e.text;
+    if (!m) return whoName(e.who) + '已行动';
     if (m.kind === 'deal') return m.n + ' 人入座，' + m.bombs + ' 张炸弹已混入牌库';
     const actor = whoName(m.who);
     const tgt = m.target != null ? whoName(m.target) : '';
@@ -331,7 +350,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
         if (m.key === 'skip') return actor + '跳过一个回合';
         if (m.key === 'triple' && m.wanted) return tgt + '没有「' + name(m.wanted) + '」，落空！';
         if (m.target != null && m.rawText.includes('已没有手牌')) return tgt + '已没有手牌';
-        return m.rawText;
+        return actor + '已行动';
       }
     }
   }
@@ -360,6 +379,8 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     // Fast-forward engine cursor to end of order so g.resolve() succeeds
     g.s.pending.cursor = g.s.pending.order.length;
     g.resolve();
+    const counter = beforePending.chain.at(-1);
+    if (counter != null) roomStamps[counter].add('counter');
     captureEventMeta(prevSerial, beforePending, beforeHand);
     reactionPassed = new Set();
     scheduleNext();
@@ -666,7 +687,10 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
     const mapEvent = e => {
       if (!e) return null;
+      const meta = eventMeta.get(e.num);
+      const victim = meta?.mode === 'steal' && meta.target === mySeat;
       return {
+        ...(victim ? { face: meta.privateType } : {}),
         text: formatEventForViewer(e, mySeat),
         who: toLocal(e.who),
         mode: e.mode,
@@ -733,7 +757,8 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
       serial: s.serial,
       face: mapEvent(s.face),
       winner: toLocal(s.winner),
-      stamps: [],
+      stamps: [...roomStamps[mySeat]],
+      serverNow: now(),
       total: s.total,
       n,
       openingHand: s.openingHand,

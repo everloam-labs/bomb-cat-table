@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Target rail browser regression</title>
+<output>Running</output>
+<script>
+ // Serve the repository root over loopback and open /tests/target-rail.html.
+ // Replay real two- and eight-seat hands in isolated viewport sizes.
+ async function check(width,height,n,seed){
+   const frame=document.createElement('iframe');
+   frame.width=width;frame.height=height;
+   const url=new URL('../dist/index.html',location.href);
+   const key='miaoyu.game.v2:'+url.pathname,previous=sessionStorage.getItem(key);
+   sessionStorage.setItem(key,JSON.stringify({v:4,n,seed,moves:[]}));
+   try{
+     await new Promise(resolve=>{frame.onload=resolve;frame.src=url;document.body.append(frame)});
+     const doc=frame.contentDocument;
+     doc.querySelector('#hand [data-type="favor"]').click();
+     doc.querySelector('#play').click();
+     const track=doc.querySelector('#targetTrack'),buttons=track.querySelectorAll('button');
+     if(buttons.length!==n-1)throw Error('Missing targets');
+     const box=buttons[0].getBoundingClientRect(),rail=track.getBoundingClientRect();
+     if(box.width<44||box.height<44||box.width>240)throw Error('Target size '+box.width+' × '+box.height);
+     if(n===2&&Math.abs(box.left+box.width/2-rail.left-rail.width/2)>1)throw Error('Off center');
+     if(n===8){
+       if(box.left<rail.left-1)throw Error('First target clipped');
+       track.scrollLeft=track.scrollWidth;
+       if(buttons[6].getBoundingClientRect().right>rail.right+1)throw Error('Last target clipped');
+     }
+     return width+'px / '+n+' seats / '+box.width+'px target';
+   }finally{
+     frame.remove();
+     if(previous===null)sessionStorage.removeItem(key);else sessionStorage.setItem(key,previous);
+   }
+ }
+ (async()=>{
+   const output=document.querySelector('output');
+   try{output.textContent='PASS '+await check(1440,900,2,3)+' · '+await check(320,680,8,23)}
+   catch(error){output.textContent='FAIL '+error;throw error}
+ })();
+</script>

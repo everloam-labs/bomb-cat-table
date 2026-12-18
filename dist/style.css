@@ -2175,3 +2175,18 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 .opponent.lit{transform:translateY(calc(var(--seat-arc,0px) - 3px))}
 .opponent:first-child .seatBubble{inset-inline-start:-4px;margin-left:0}
 .opponent:last-child .seatBubble{inset-inline-end:-4px;margin-right:0}
+
+#targetTrack{justify-content:safe center}
+#targetTrack button{max-width:176px}
+#targetTrack button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.stolen-ghost{
+  position:absolute;z-index:8;pointer-events:none;user-select:none;
+  left:clamp(38px,var(--slot),calc(var(--extent,100%) - 38px));top:2px;transform:translateX(-50%) rotate(-5deg);
+  width:68px;padding:2px;border:1px dashed #ffe2a1;border-radius:8px;
+  background:#35251d;color:#fff1cb;text-align:center;opacity:.76;font-size:12px;
+  animation:stolenFade 8s linear forwards;
+}
+.stolen-ghost img{display:block;width:100%;height:48px;object-fit:cover;border-radius:5px}
+.stolen-ghost em{display:block;background:#833929;color:white;line-height:16px;border-radius:4px;overflow-wrap:anywhere}
+@keyframes stolenFade{90%{opacity:.76}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.stolen-ghost{animation:none}}

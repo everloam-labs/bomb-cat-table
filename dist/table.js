@@ -119,6 +119,7 @@ const normalMotionPace=x=>x===.5?1:x;
 const settings={speed:1,preference:storage.read('speedChoiceR11',0),sound:storage.read('sound',true)};
 let g,s,selected=[],modal='',timer=0,generation=0,lock=0,noticeID=0,stagedSeats=4,aim=null,ask=null,reorder=[],depth=0,shownOut=false,finishOffered=false,spread=false;
 let skipTip=storage.read('rotateTip',false),intro=null,presentation='setup',fiveMode=false,reclaimId=null;
+let onlineClockOffset=0;
 let reconnecting=false,onlineMode=false,onlineRoom=null,lastOnlineRoundId=null,lastOnlineSerial=0,reactionCountdown=0;
 const onlineApi=globalThis.MiaoOnline||window.MiaoOnline;
 function setLobbyMode(mode){
@@ -192,7 +193,7 @@ function makeOnlineProxy(state){
 }
 function stopReactionCountdown(){clearTimeout(reactionCountdown);reactionCountdown=0}
 function reactionTime(){
-  return onlineMode&&s?.phase==='reaction'&&s.reactionEndsAt>0?Math.max(0,s.reactionEndsAt-Date.now()):0;
+  return onlineMode&&s?.phase==='reaction'&&s.reactionEndsAt>0?Math.max(0,s.reactionEndsAt-(Date.now()+onlineClockOffset)):0;
 }
 function seconds(ms){return ms>0?' · '+Math.ceil(ms/1000)+'s':''}
 function syncReactionCountdown(){
@@ -207,6 +208,7 @@ function syncReactionCountdown(){
   if(left>0)reactionCountdown=setTimeout(syncReactionCountdown,left%1000||1000);
 }
 function resetOnlineRound(){
+  clearStolenGhost();
   reconnecting=false;resetParty();
   lastOnlineRoundId=null;lastOnlineSerial=0;
   stopReactionCountdown();cancelTimer();protect(0);clearTimeout(noticeID);
@@ -241,6 +243,7 @@ function handleOnlineRoom(msg){
   if(entering){
     resetOnlineRound();lastOnlineRoundId=msg.state.roundId;roundNumber++;
   }
+  onlineClockOffset=Number.isFinite(msg.state.serverNow)?msg.state.serverNow-Date.now():0;
   g=makeOnlineProxy(msg.state);s=g.s;
   if(entering){stagePresentation('play');controls();$('scrollHand').scrollLeft=0}
   const changed=s.serial>lastOnlineSerial;
@@ -294,7 +297,7 @@ function joinOnlineRoom(code){
     onError:err=>{notice(err);setOnlineStatus(err)},
     onStatus:st=>{
       if(st==='reconnecting'){
-        reconnecting=true;resetParty();
+        reconnecting=true;clearStolenGhost();resetParty();
         notice('网络波动，正在自动重连房间…');
       }
       else if(st==='offline')setOnlineStatus('连接已断开，请重新加入');
@@ -333,6 +336,7 @@ function stagePresentation(stage){
   $('pace').hidden=stage!=='play';
 }
 function lobby(n,refocus=false){
+  clearStolenGhost();
   stagedSeats=n;stagePresentation('setup');viewChange++;
   $('lobbySeats').innerHTML=Array.from({length:7},(_,i)=>button('lobbySeat',i+2+' 人','','data-num="'+(i+2)+'" aria-pressed="'+(n===i+2)+'"')).join('');
   const roster=$('lobbyRoster');
@@ -511,7 +515,18 @@ const picked=()=>classify(pickCards());
 const escapeText=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const label=i=>s.p[i].name;
 const htmlLabel=i=>escapeText(label(i));
-const actionEffect=(state,q)=>NightMarket.actionPerspective(state)||(combos[q.key]||C[q.key]).hint;
+function actionEffect(state,q){
+  if(q.target!=null){
+    const from=label(q.source),to=label(q.target);
+    if(q.key==='favor')return to+'选一张牌给'+from;
+    if(q.key==='attack'||q.key==='target')return to+'接下来要打 '+(state.attacked?state.due+2:2)+' 个回合，'+from+'不用摸牌';
+  }
+  return (combos[q.key]||C[q.key]).hint;
+}
+function favorPrompt({source,target}){
+  if(target===0)return '选一张牌给 '+label(source);
+  return source===0?'等待 '+label(target)+' 选牌…':actionEffect(s,s.pending);
+}
 const current=()=>s.phase==='end'?s.winner:s.phase==='favor'?s.pending.target:s.phase==='reaction'?(g.humanAction()?0:s.pending.chain.at(-1)??s.actor):s.actor;
 const canUse=key=>key&&(key==='five'?s.fiveEnabled&&g.reclaimOptions().length>0:!needsTarget(key)||g.targets(key).length>0);
 const canBuildFive=()=>myTurn()&&s.fiveEnabled&&g.reclaimOptions().length>0&&
@@ -630,6 +645,7 @@ function protect(ms){
   },ms+1);
 }
 function start(n,restored=null){
+  clearStolenGhost();
   roundNumber++;heldPress=false;
   const restarted=!!s,refocus=byKeys&&restarted;
   cancelTimer();gesture?.abort(false);removeTarget();closeSheet();
@@ -721,7 +737,7 @@ function status(){
     s.phase==='end'?htmlLabel(s.winner)+'获胜':
     choosing?(aim===null?($('moreTargets').hidden?'请选择对手':'选对手 · 可横滑'):wideView()&&ask?button('wanted','向'+htmlLabel(aim)+'要「'+name(ask)+'」 · 更改'):'目标 · '+htmlLabel(aim)):
     s.phase==='reaction'?(g.humanAction()?'要拦截吗？':'等待回应'+seconds(remaining)):
-    s.phase==='favor'?escapeText(NightMarket.actionPerspective(s)||'被索要者选一张牌交给出牌者'):
+    s.phase==='favor'?escapeText(favorPrompt(s.pending)):
     s.phase==='alter'?htmlLabel(who)+'重排中':
     s.phase==='reclaim'?(!who?'从弃牌堆选一张':htmlLabel(who)+'正在选弃牌'):
     s.phase==='defuse'?(s.actor?htmlLabel(who)+'正在藏牌':'炸弹放在哪？'):
@@ -862,6 +878,7 @@ function resizeHand(){
   hand.classList.toggle('compact',compact);
   hand.classList.remove('indexed');
   hand.style.width=extent+'px';
+  stolenGhost?.style.setProperty('--extent',extent+'px');
   $('scrollHand').classList.toggle('overflowing',overflow);
   const mid=(n-1)/2,wide=wideView();
   cards.forEach((el,i)=>{
@@ -904,7 +921,7 @@ function renderHand(freshId){
     resizeHand();return;
   }
   const p=s.p[0],h=sorted(),container=$('scrollHand'),scroll=container.scrollLeft;
-  if(!h.length){container.classList.remove('overflowing','dense','edge-left','edge-right');hand.style.width='100%';hand.innerHTML='<div class="emptyhand">'+img(p.alive?17:19)+(p.alive?'手里没牌了，轮到时直接摸牌。':'已出局，可观战至最后一位胜出。')+'</div>';return}
+  if(!h.length){stolenGhost?.style.setProperty('--extent','100%');container.classList.remove('overflowing','dense','edge-left','edge-right');hand.style.width='100%';hand.innerHTML='<div class="emptyhand">'+img(p.alive?17:19)+(p.alive?'手里没牌了，轮到时直接摸牌。':'已出局，可观战至最后一位胜出。')+'</div>';return}
   // While a new card is in flight this real, same-sized slot has no face
   // nodes, ink color, or card type. Keep focus on the same button at reveal.
   hand.innerHTML=h.map(c=>stillTurning(c.id)?
@@ -978,10 +995,10 @@ function writeCommands(){
     :suggestText(cs))+'</span>'+inspect+'</span>':suggestText(cs);
   status();
   if(intro){act.innerHTML='<span></span>'+cta('skipOpening','跳过发牌','ghost')+'<span></span>';hint.textContent='每个座位轮流发一张';return}
-  const small=(a,t,d=false)=>cta(a,t,'ghost small',d),trace=small('history','牌谱');
+  const small=(a,t,d=false)=>cta(a,t,'ghost small',d),trace=s.phase==='favor'?'<span></span>':small('history','牌谱');
   const clear=small('clear','取消',!cs.length);
   if(s.phase==='end'){
-    act.innerHTML=(onlineMode?trace:small('seat','换人数'))+rematchButton()+small('finish','结算');
+    act.innerHTML=(onlineMode?(onlineRoom.isHost?small('backToLounge','返回房间'):trace):small('seat','换人数'))+rematchButton()+small('finish','结算');
     hint.textContent='本局已结束 · '+label(s.winner)+'获胜';return;
   }
   if(!s.p[0].alive){
@@ -990,7 +1007,7 @@ function writeCommands(){
   }
   if(!g.humanAction()){
     act.innerHTML=trace+cta('wait','等待中','ghost',true)+(onlineMode?small('copyInvite','邀请好友'):small('speed',settings.speed+'× 倍速'));
-    hint.textContent=s.phase==='favor'?(NightMarket.actionPerspective(s)||'等待对手交牌'):
+    hint.textContent=s.phase==='favor'?'由被索要者决定交哪张牌':
       onlineMode?'等待 '+label(current())+' 行动 · 可查看手牌':'电脑行动中 · 可查看手牌或调速';return;
   }
   if(choosing){
@@ -1009,8 +1026,8 @@ function writeCommands(){
       break;
     }
     case 'favor':
-      act.innerHTML=clear+cta('give','交给'+htmlLabel(s.pending.source),'',cs.length!==1,'play')+trace;
-      hint.innerHTML=cs.length?'<span class="teachSelection"><span>将交出「'+name(cs[0].type)+'」</span>'+inspect+'</span>':escapeText(NightMarket.actionPerspective(s)||'自选一张牌交给出牌者');break;
+      act.innerHTML=clear+cta('give','交给'+htmlLabel(s.pending.source),'',cs.length!==1,'play');
+      hint.innerHTML=cs.length?'<span class="teachSelection"><span>将交出「'+name(cs[0].type)+'」</span>'+inspect+'</span>':'点选手牌后确认，或直接上滑交牌';break;
     case 'defuse':
       act.innerHTML=small('top','牌顶')+cta('place','选位置','cool')+small('bottom','牌底');
       hint.textContent=s.due>1?'选位置后确认 · 下个回合还是你':'选择位置后再确认 · 仅你可见';break;
@@ -1294,14 +1311,31 @@ function seatBubbleText(e,hitSeat,loss){
     default:return '';
   }
 }
-// Only the victim can have a disappearing local card. Solo events use
-// privateType; room snapshots carry the viewer-filtered line and our own hand.
+// Keep the overlay outside #hand so layout, gestures and selection see only real slots.
+let stolenGhost=null,ghostTimer=0;
+function clearStolenGhost(){
+  clearTimeout(ghostTimer);ghostTimer=0;
+  stolenGhost?.remove();stolenGhost=null;
+}
+function showStolenGhost(slot,type,who){
+  clearStolenGhost();
+  const ghost=document.createElement('span');
+  ghost.className='stolen-ghost';
+  ghost.setAttribute('aria-hidden','true');
+  ghost.style.setProperty('--slot',slot.offsetLeft+slot.offsetWidth/2+'px');
+  ghost.innerHTML=img(C[type].art)+'<b>'+name(type)+'</b><em>已被 '+htmlLabel(who)+' 拿走</em>';
+  $('scrollHand').appendChild(ghost);
+  stolenGhost=ghost;
+  ghostTimer=setTimeout(clearStolenGhost,8000);
+}
+// Legacy rooms can still show the existing text cue without a private face.
 function stolenCard(e,source){
   if(e.mode!=='steal'||source?.target!==0||e.who===0)return;
   const cards=[...hand.children],ids=new Set(s.p[0].h.map(c=>c.id));
   const missing=cards.find(el=>el.dataset.id&&!ids.has(+el.dataset.id));
   const type=e.face??e.privateType??missing?.dataset.type;
   if(!Object.hasOwn(C,type)||(!e.face&&!e.privateType&&!e.text.includes('「'+name(type)+'」')))return;
+  if(missing?.dataset.type===type&&(onlineMode?e.face:e.privateType))showStolenGhost(missing,type,e.who);
   if(reduced.matches)return {type};
   const positions=new Map(cards.map(el=>[el.dataset.id,rect(el).left]));
   const origin=rect(missing),rail=rect($('scrollHand'));
@@ -1374,6 +1408,7 @@ function setPicked(ids){
   if(build?(s.phase!=='turn'||!s.fiveEnabled||new Set(cards.map(c=>c.type)).size!==cards.length||
       cards.some(c=>c.type==='bomb')):ids.length>1&&!match(cards))return 'invalid';
   if(ids.length===selected.length&&ids.every(id=>selected.includes(id)))return 'no_change';
+  clearStolenGhost();
   fx.clear('deal');fx.clear('draw-reveal');fiveMode=build;selected=ids.slice();updateChosen();sound('tap');
   if(modal==='spread')showSpread(true);
   return null;
@@ -1419,6 +1454,7 @@ function submit(kind,{target=null,wanted=null,stop,order,at,discardId}={}){
     liveDragOrigin=null;
     const sent=onlineApi.send({type:'act',action:kind,reactionId:kind==='react'?s.reactionId:undefined,ids:selected.slice(),target,wanted,stop,order,at,discardId,cardId:selected[0]});
     if(!sent){notice('连接中，请稍后再试');return 'busy'}
+    clearStolenGhost();
     removeTarget();if(sheet.open&&['order','place','reclaim'].includes(modal))closeSheet();
     selected=[];fiveMode=false;reclaimId=null;protect(160);
     return null;
@@ -1445,6 +1481,7 @@ function commit(fn,bot=false){
   const prev=s.serial,source=s.pending,oldHand=new Set(s.p[0].h.map(c=>c.id));
   gesture?.abort(false);
   if(!fn()){if(!bot)notice('此刻不能这样出牌');else schedule();return false}
+  if(!bot)clearStolenGhost();
   const refocus=byKeys&&(!bot||document.activeElement===$('current'));
   cancelTimer();fx.clear('deal');fx.clear('cue');fx.clear('draw-reveal');
   removeTarget();closeSheet();saveSession();
@@ -1663,7 +1700,7 @@ function finish(){
   finishOffered=true;const win=s.winner===0;
   if(win){sound('win');voice?.play('win',voiceSpeed())}
   open('finish',win?'今晚你守住了夜市！':'本局结束','<div class="results">'+img(win?18:19)+'<div><strong>'+htmlLabel(s.winner)+'获胜</strong>'+s.n+' 人局 · '+s.turn+' 回合<br>你排第 '+(win?1:s.n-s.dead.indexOf(0))+' 名</div></div>'+
-    awards()+stamps()+'<div class="actions">'+(onlineMode?cta('close','返回牌桌','ghost'):cta('seat','换人数','ghost'))+rematchButton()+'</div><p class="captionText">'+button('history','查看本局牌谱')+'</p>');
+    awards()+stamps()+'<div class="actions">'+(onlineMode?(onlineRoom.isHost?cta('backToLounge','返回房间','ghost'):cta('close','返回牌桌','ghost')):cta('seat','换人数','ghost'))+rematchButton()+'</div><p class="captionText">'+button('history','查看本局牌谱')+'</p>');
 }
 function eliminated(){
   if(s.phase==='end'||s.p[0].alive)return;shownOut=true;
