@@ -6,7 +6,7 @@ const {game}=require('../dist/engine.js');
 
 // Supply the browser APIs missing from the shared table surface. Exercise the
 // real scripts through socket events, rendered controls and pointer gestures.
-function client(t){
+function client(t,Audio){
   const sockets=[],requests=[],urls=[],tokens=new Map();
   class Socket{
     constructor(url){this.url=url;this.sent=[];this.readyState=1;sockets.push(this)}
@@ -19,7 +19,7 @@ function client(t){
   const mock=t.mock.method(vm,'createContext',(ctx,opts)=>{
     const location=new URL('https://example.test/play?other=1#table');
     Object.assign(ctx,{sessionStorage:{getItem:k=>tokens.get(k),setItem:(k,v)=>tokens.set(k,v),removeItem:k=>tokens.delete(k)},
-      location,URLSearchParams,WebSocket:Socket,setInterval:()=>1,clearInterval(){},
+      location,URLSearchParams,Audio,WebSocket:Socket,setInterval:()=>1,clearInterval(){},
       fetch:()=>new Promise(resolve=>requests.push(code=>resolve({ok:true,json:async()=>({ok:true,code})})))});
     Object.assign(ctx.window,{innerWidth:360,innerHeight:800,history:{
       replaceState(_,__,url){urls.push(url);location.href=new URL(url,location).href}
@@ -142,4 +142,62 @@ test('automatic reconnect is isolated from the previous socket and cancelled by 
   assert.equal(h.urls.length,0);
   b.close();h.clickId('lobbyStart');h.clock.tick(5000);
   assert.equal(h.sockets.length,2);assert.equal(h.read().players,4);
+});
+
+test('same-round reconnect clears party UI and stale effects, and dead seats lose emotes',t=>{
+  const h=client(t),sock=h.join('BBBB'),s=state();
+  s.deck=s.deck.slice(0,10);s.due=2;s.attacked=true;
+  sock.emit(room(s));
+  const arena=h.node('arena'),face=h.node('faceBtn'),faces=h.node('faces');
+  assert.ok(arena.classList.contains('heartbeat'));
+  assert.match(h.node('self').innerHTML,/class="debt"/);
+  h.clickId('faceBtn');assert.equal(faces.hidden,false);
+  h.click(h.node('self').firstElementChild);assert.equal(faces.hidden,true);
+  h.clickId('faceBtn');
+  sock.emit({type:'emote',seat:0,emoteId:'nice'});
+  assert.ok(h.node('you').querySelector('.facePop'));
+  sock.close();
+  assert.ok(faces.hidden&&face.disabled);
+  assert.ok(!h.node('you').querySelector('.facePop'));
+  assert.ok(!arena.classList.contains('heartbeat'));
+  h.clock.tick(701);
+  const next=h.sockets[1];next.open();
+  s.serial++;s.event={mode:'out',who:1,text:'出局',faces:['bomb'],num:s.serial};
+  s.p[1].alive=false;s.dead=[1];s.due=1;s.attacked=false;
+  next.emit(room(s));
+  assert.ok(!arena.querySelector('.outStrip'));
+  assert.ok(!face.disabled&&!face.hidden);
+  assert.doesNotMatch(h.node('self').innerHTML,/class="debt"/);
+  h.clickId('faceBtn');
+  s.serial++;s.event={...s.event,who:0,num:s.serial};s.p[0].alive=false;s.dead.push(0);
+  next.emit(room(s));
+  assert.ok(face.disabled&&face.hidden&&faces.hidden);
+  assert.ok(arena.querySelector('.outStrip'));
+  next.emit(room(state(2)));
+  assert.ok(!arena.querySelector('.outStrip'));
+  assert.ok(!face.disabled);
+  const end=state(2);end.phase='end';end.winner=0;end.serial++;
+  next.emit(room(end));
+  assert.ok(face.hidden&&face.disabled);
+});
+
+test('online voice plays ordinary cues after a 4x solo game and stops on disconnect',t=>{
+  let audio;
+  const h=client(t,class {
+    constructor(){audio=this}
+    play(){this.paused=false}
+    pause(){this.paused=true}
+  });
+  h.clickId('tabSolo');h.clickId('lobbyStart');h.clickId('menu');
+  h.click(h.node('paper').children.find(el=>el.dataset.speed==='4'));
+  assert.match(h.node('pace').innerHTML,/4×/);
+  h.click(h.by('paper','home'));h.clickId('tabOnline');
+  const sock=h.join('BBBB'),s=state();
+  sock.emit(room(s));
+  s.serial++;s.event={mode:'peek',who:1,text:'透视未来',faces:[],num:s.serial};
+  sock.emit(room(s));
+  assert.equal(audio.src,'sfx/v-peek.mp3');
+  assert.equal(audio.paused,false);
+  sock.close();
+  assert.equal(audio.paused,true);
 });

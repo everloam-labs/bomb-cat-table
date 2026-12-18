@@ -52,3 +52,20 @@ test('voice uses one channel, persists mute and filters by speed and per-cue coo
     v.stop();
   }
 });
+
+test('silence cancels a pending switch and clears round cooldowns', async () => {
+  let audio;
+  const v = create({ Audio: class {
+    constructor() { audio = this; }
+    play() { this.paused = false; }
+    pause() { this.paused = true; }
+  } }, () => 0);
+  v.unlock();
+  v.play('peek');
+  v.play('boom');
+  v.silence();
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.ok(audio.paused);
+  assert.equal(audio.src, 'sfx/v-peek.mp3');
+  assert.equal(v.play('peek'), true);
+});

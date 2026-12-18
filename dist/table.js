@@ -119,7 +119,7 @@ const normalMotionPace=x=>x===.5?1:x;
 const settings={speed:1,preference:storage.read('speedChoiceR11',0),sound:storage.read('sound',true)};
 let g,s,selected=[],modal='',timer=0,generation=0,lock=0,noticeID=0,stagedSeats=4,aim=null,ask=null,reorder=[],depth=0,shownOut=false,finishOffered=false,spread=false;
 let skipTip=storage.read('rotateTip',false),intro=null,presentation='setup',fiveMode=false,reclaimId=null;
-let onlineMode=false,onlineRoom=null,lastOnlineRoundId=null,lastOnlineSerial=0,reactionCountdown=0;
+let reconnecting=false,onlineMode=false,onlineRoom=null,lastOnlineRoundId=null,lastOnlineSerial=0,reactionCountdown=0;
 const onlineApi=globalThis.MiaoOnline||window.MiaoOnline;
 function setLobbyMode(mode){
   const online=mode==='online';
@@ -205,6 +205,7 @@ function syncReactionCountdown(){
   reactionCountdown=setInterval(tick,250);
 }
 function resetOnlineRound(){
+  reconnecting=false;resetParty();
   lastOnlineRoundId=null;lastOnlineSerial=0;
   stopReactionCountdown();cancelTimer();protect(0);clearTimeout(noticeID);
   $('notice').classList.remove('on');
@@ -221,6 +222,8 @@ function updateRoomUrl(code){
   window.history.replaceState(null,'',location.pathname+(search?'?'+search:'')+location.hash);
 }
 function handleOnlineRoom(msg){
+  const restoredSocket=reconnecting;
+  if(restoredSocket){reconnecting=false;resetParty()}
   const entering=!onlineMode||onlineRoom?.code!==msg.code||presentation!=='play'||
     lastOnlineRoundId!==msg.state?.roundId||(s?.phase==='end'&&msg.state?.phase!=='end');
   onlineRoom=msg;onlineMode=true;
@@ -238,9 +241,10 @@ function handleOnlineRoom(msg){
   g=makeOnlineProxy(msg.state);s=g.s;
   if(entering){stagePresentation('play');controls();$('scrollHand').scrollLeft=0}
   const changed=s.serial>lastOnlineSerial;
-  const fresh=changed&&!entering?s.p[0].h.find(c=>!prevHandIds.has(c.id))?.id:null;
+  const liveChange=changed&&!entering&&!restoredSocket;
+  const fresh=liveChange?s.p[0].h.find(c=>!prevHandIds.has(c.id))?.id:null;
   if(changed){
-    if(!entering)recordSeatReaction(s.event,prevPending);
+    if(liveChange)recordSeatReaction(s.event,prevPending);
     lastOnlineSerial=s.serial;
     // Prune selected cards no longer in hand
     selected=selected.filter(id=>s.p[0].h.some(c=>c.id===id));
@@ -253,7 +257,7 @@ function handleOnlineRoom(msg){
   }
   render(fresh);
   if(modal==='menu')showMenu(true);
-  if(changed&&!entering)effects(s.event,prevPending,[],fresh);
+  if(liveChange)effects(s.event,prevPending,[],fresh);
   syncReactionCountdown();
   if(s.phase==='end'){
     if(!finishOffered&&(changed||!timer))after(750,finish);
@@ -261,7 +265,7 @@ function handleOnlineRoom(msg){
     if(!timer)after(780,eliminated);
   }else if(s.phase==='alter'&&s.actor===0&&shownChoice!==s.serial)order();
   else if(s.phase==='reclaim'&&s.actor===0&&shownChoice!==s.serial)openReclaim();
-  else if(changed&&!entering&&s.event?.mode==='peek'&&s.event?.who===0)memory();
+  else if(liveChange&&s.event?.mode==='peek'&&s.event?.who===0)memory();
 }
 function joinOnlineRoom(code){
   if(!onlineApi){notice('联机模块未加载');return}
@@ -275,7 +279,10 @@ function joinOnlineRoom(code){
     onRoom:handleOnlineRoom,onEmote:showFace,
     onError:err=>{notice(err);setOnlineStatus(err)},
     onStatus:st=>{
-      if(st==='reconnecting')notice('网络波动，正在自动重连房间…');
+      if(st==='reconnecting'){
+        reconnecting=true;resetParty();
+        notice('网络波动，正在自动重连房间…');
+      }
       else if(st==='offline')setOnlineStatus('连接已断开，请重新加入');
     }
   });
@@ -350,35 +357,48 @@ const voice=globalThis.MiaoVoice?.create();
 const faces={hurry:'⏰ 快点啊',bomb:'💣 有炸弹!',chill:'😎 稳住',haha:'😂 哈哈哈',mercy:'🙏 别打我',nice:'🔥 绝了'};
 const pickOne=list=>list[Math.floor(Math.random()*list.length)];
 const floating=new Map();
+const voiceSpeed=()=>onlineMode?1:settings.speed;
+const canEmote=()=>!reconnecting&&!intro&&s?.phase!=='end'&&!!s?.p[0].alive;
 let nextFace=0,nextReply=0,replyTimer;
 function toggleFaces(show){
   $('faces').hidden=!show;
   $('faceBtn').setAttribute('aria-expanded',String(show));
   $('faces').innerHTML=show?Object.entries(faces).map(([id,label])=>button('emote',label,'','data-face="'+id+'"')).join(''):'';
 }
+function clearFlash(key){
+  const item=floating.get(key);
+  if(!item)return;
+  clearTimeout(item.timer);
+  item.el.remove();
+  floating.delete(key);
+}
+function clearTransient(){
+  voice?.silence();clearTimeout(replyTimer);toggleFaces(false);
+  for(const key of floating.keys())clearFlash(key);
+}
 function resetParty(){
-  voice?.stop();clearTimeout(replyTimer);toggleFaces(false);
-  for(const el of floating.values())el.remove();
-  floating.clear();
+  clearTransient();
+  nextFace=nextReply=0;
+  seatBubbles.clear();seatAnim.clear();
+  $('arena').classList.remove('heartbeat');
+  for(const badge of document.querySelectorAll('.debt'))badge.remove();
+  $('faceBtn').disabled=$('faceBtn').hidden=true;
 }
 function flash(parent,key,cls,html,ms){
   if(!parent||!document.createElement)return;
-  floating.get(key)?.remove();
+  clearFlash(key);
   const el=document.createElement('div');
   el.className=cls;el.innerHTML=html;el.setAttribute('role','status');
-  parent.appendChild(el);floating.set(key,el);
-  setTimeout(()=>{
-    el.remove();
-    if(floating.get(key)===el)floating.delete(key);
-  },ms);
+  parent.appendChild(el);
+  floating.set(key,{el,timer:setTimeout(()=>clearFlash(key),ms)});
 }
 function showFace({seat,emoteId}){
-  if(!s||!Number.isInteger(seat)||!s.p[seat]||!Object.hasOwn(faces,emoteId)||paused||document.hidden)return;
+  if(!s||s.phase==='end'||!Number.isInteger(seat)||!s.p[seat]?.alive||!Object.hasOwn(faces,emoteId)||paused||document.hidden)return;
   flash(seat?$('seat'+seat):$('you'),'face'+seat,'facePop',faces[emoteId],2000);
 }
 function sendFace(id){
   toggleFaces(false);
-  if(now()<nextFace||!Object.hasOwn(faces,id))return;
+  if(!canEmote()||now()<nextFace||!Object.hasOwn(faces,id))return;
   nextFace=now()+1500;
   if(onlineMode){onlineApi.send({type:'emote',emoteId:id});return}
   showFace({seat:0,emoteId:id});
@@ -396,7 +416,7 @@ function highlight(e,source){
   const chain=s.pending?.chain?.length||1;
   const kind=({out:'boom',nope:'nope',attack:'attack',arrange:'alter',peek:'peek',defuse:'defuse',gift:'steal',steal:'steal'})[e.mode]||
     (e.mode==='note'&&['skip','reverse'].includes(source?.key)?'skip':null);
-  if(kind)voice?.play(kind,settings.speed,chain);
+  if(kind)voice?.play(kind,voiceSpeed(),chain);
   if(e.mode==='out'){
     const p=s.p[e.who],n=p.defusedCount||0;
     const text=n?'扛过 '+n+' 颗雷，倒在第 '+(n+1)+' 颗！':pickOne(['没泻火，当场升天！','引线没剪断，已成烤猫！','把雷当罐头了！']);
@@ -444,7 +464,7 @@ function resumeTable(){
 }
 function suspend(){
   paused=true;discardPress();viewChange++;cancelTimer();gesture?.abort();intro?.lane?.finish('hidden');if(g)saveSession();
-  fx.clear();mixer.pause();resetParty();
+  fx.clear();mixer.pause();clearTransient();
 }
 function resume(){
   if(document.hidden)return;
@@ -694,6 +714,9 @@ function miniFanHtml(count){
   return '<span class="miniFan" aria-hidden="true">'+slivers+'</span><span class="handCount">'+count+'</span>';
 }
 function board(){
+  const available=canEmote();
+  $('faceBtn').disabled=$('faceBtn').hidden=!available;
+  if(!available&&!$('faces').hidden)toggleFaces(false);
   const who=intro?-1:current(),quench=s.phase==='defuse'&&!s.actor;
   $('arena').classList.toggle('crowded',s.n>5);
   $('stage').classList.toggle('quenched',quench);
@@ -719,7 +742,7 @@ function board(){
       '<span class="portrait">'+avatar(i)+debt(i)+bombedBadge+offTag+(p.alive?'':'<span class="koStamp" aria-hidden="true">已炸飞</span>')+'</span><strong>'+escapeText(p.name)+'</strong><b>'+(p.alive?miniFanHtml(shown):'出局')+'</b>'+bubbleHtml+'</div>';
   }).join('');
   for(let i=1;i<s.n;i++){
-    const bubble=floating.get('face'+i);
+    const bubble=floating.get('face'+i)?.el;
     if(bubble)$('seat'+i).appendChild(bubble);
   }
   const bombs=Math.max(0,g.alive()-1-(s.phase==='defuse'?1:0)),deckLen=intro?intro.total-intro.sent:s.deck.length;
@@ -1505,7 +1528,7 @@ function rematchButton(){
 function finish(){
   if(s.phase!=='end')return;
   finishOffered=true;const win=s.winner===0;
-  if(win){sound('win');voice?.play('win',settings.speed)}
+  if(win){sound('win');voice?.play('win',voiceSpeed())}
   open('finish',win?'今晚你守住了夜市！':'本局结束','<div class="results">'+img(win?18:19)+'<div><strong>'+htmlLabel(s.winner)+'获胜</strong>'+s.n+' 人局 · '+s.turn+' 回合<br>你排第 '+(win?1:s.n-s.dead.indexOf(0))+' 名</div></div>'+
     awards()+stamps()+'<div class="actions">'+(onlineMode?cta('close','返回牌桌','ghost'):cta('seat','换人数','ghost'))+rematchButton()+'</div><p class="captionText">'+button('history','查看本局牌谱')+'</p>');
 }
@@ -1858,7 +1881,7 @@ document.addEventListener('pointerup',ev=>{if(press?.id===ev.pointerId)heldPress
 document.addEventListener('pointercancel',discardPress,true);
 window.addEventListener('blur',discardPress);
 document.addEventListener('click',ev=>{
-  if(!$('faces').hidden&&!ev.target.closest('#you'))toggleFaces(false);
+  if(!$('faces').hidden&&!ev.target.closest('#faceBtn')&&!ev.target.closest('#faces'))toggleFaces(false);
   if(paused||document.hidden)return;
   if(ev.detail>0&&press){
     const began=press;

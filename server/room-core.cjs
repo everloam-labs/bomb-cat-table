@@ -592,10 +592,10 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     return { ok: true };
   }
 
-  // Rotate & filter authoritative state strictly for `viewerToken` (zero info leak!)
   function emote(token, emoteId, deliver) {
     const sender = seatByToken(token);
     if (!sender?.connected || phase !== 'play' || !EMOTES.has(emoteId)) return false;
+    if (!g || g.s.phase === 'end' || !g.s.p[sender.seat]?.alive) return false;
     const time = now();
     if (time - (sender.lastEmote ?? -Infinity) < 1500) return false;
     sender.lastEmote = time;
@@ -607,6 +607,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     return true;
   }
 
+  // Rotate & filter authoritative state strictly for `viewerToken` (zero info leak!)
   function snapshotFor(viewerToken) {
     const entry = seatByToken(viewerToken);
     if (!entry?.connected) return null;

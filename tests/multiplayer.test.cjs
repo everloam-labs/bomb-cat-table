@@ -521,3 +521,27 @@ test('emotes are seat-relative, room-only, allowlisted and throttled per sender'
   assert.deepEqual(stranger.messages, []);
   assert.deepEqual(room.snapshotFor(token), before);
 });
+
+test('eliminated seats and even the surviving winner cannot broadcast emotes after play', () => {
+  const { room, tokens, state, act, advance } = table(3);
+  const deliveries = [];
+  const send = i => room.emote(tokens[i], 'nice', (...args) => deliveries.push(args));
+  let checkedOut = false;
+  for (let i = 0; i < 100 && state(0).phase !== 'end'; i++) {
+    const s = state(0);
+    if (s.dead.length && !checkedOut) {
+      assert.equal(send(s.dead[0]), false);
+      assert.equal(deliveries.length, 0);
+      assert.equal(send(s.actor), true);
+      assert.equal(deliveries.length, tokens.length);
+      deliveries.length = 0;
+      checkedOut = true;
+    }
+    assert.ok(act(s.actor, s.phase === 'defuse' ? 'hide' : 'draw', { at: 0 }));
+  }
+  assert.ok(checkedOut);
+  assert.equal(state(0).phase, 'end');
+  advance(2000);
+  assert.equal(send(state(0).winner), false);
+  assert.equal(deliveries.length, 0);
+});

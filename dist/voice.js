@@ -56,7 +56,11 @@ function create(host=root,now=Date.now){
     if(!enabled)stop();else unlock();
     try{host.localStorage.setItem('miao.voice',enabled?'on':'off')}catch{}
   }
-  return {unlock,stop,play,toggle,get enabled(){return enabled}};
+  function silence(){
+    stop();
+    last.clear();
+  }
+  return {unlock,stop,silence,play,toggle,get enabled(){return enabled}};
 }
 if(typeof module!=='undefined')module.exports={create};else root.MiaoVoice={create};
 })(globalThis);
