@@ -1,0 +1,713 @@
+/* 炸弹猫 | Authoritative multiplayer room core (pure JS, zero runtime deps).
+ * Runs identically in Node.js (server/local-server.mjs) and Cloudflare Durable Objects.
+ * Reuses dist/engine.js as the single source of truth for all card rules. */
+'use strict';
+
+const NightMarket = require('../dist/engine.js');
+const { C, keys, classify, needsTarget, name, game } = NightMarket;
+
+const BOT_NAMES = ['团子', '乌龙', '麻薯', '泡芙', '阿橘', '墨墨', '青豆', '奶糖'];
+const REACTION_MS = 4500;
+const COUNTER_REACTION_MS = 3500;
+const BOT_BEAT_MS = 820;
+
+function randomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+function randomToken() {
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10) + '-' + Math.random().toString(36).slice(2, 8);
+}
+
+function sanitizeName(raw, fallback) {
+  const s = String(raw || '').replace(/[\r\n\t<>]/g, '').trim().slice(0, 12);
+  return s || fallback;
+}
+
+function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTimer, rng = Math.random } = {}) {
+  let maxSeats = 4;
+  let fillBots = true;
+  let phase = 'lobby'; // 'lobby' | 'play'
+  let hostToken = null;
+  let g = null;
+  let seats = []; // [{ seat, kind: 'human'|'bot'|'agent', name, token, connected, avatar, takeover }]
+  let reactionPassed = new Set();
+  let reactionEndsAt = 0;
+  let reactionTimer = null;
+  let botTimer = null;
+  let eventMeta = new Map(); // event.num -> structured public/private metadata for personalized log text
+
+  const notify = () => { if (typeof onBroadcast === 'function') onBroadcast(); };
+  const stopReactionTimer = () => {
+    if (reactionTimer !== null) { clearTimer?.(reactionTimer); reactionTimer = null; }
+    reactionEndsAt = 0;
+  };
+  const stopBotTimer = () => {
+    if (botTimer !== null) { clearTimer?.(botTimer); botTimer = null; }
+  };
+  const stopAllTimers = () => { stopReactionTimer(); stopBotTimer(); };
+
+  function seatByToken(token) {
+    return token ? seats.find(s => s.token === token) || null : null;
+  }
+
+  function findFreeHumanSlot() {
+    if (phase === 'lobby') {
+      return seats.length < 8 ? seats.length : -1;
+    }
+    return -1;
+  }
+
+  function join({ name: rawName, token, isAgent = false } = {}) {
+    // 1. Reconnect existing token
+    const existing = seatByToken(token);
+    if (existing) {
+      existing.connected = true;
+      if (rawName && phase === 'lobby') existing.name = sanitizeName(rawName, existing.name);
+      notify();
+      return { ok: true, token: existing.token, seat: existing.seat, host: existing.token === hostToken, reconnected: true };
+    }
+    if (phase !== 'lobby') {
+      return { ok: false, error: '牌局已开始，暂不支持中途加入。请等待下一局或用原设备重连。' };
+    }
+    if (seats.length >= 8) {
+      return { ok: false, error: '房间已满（最多 8 人）。' };
+    }
+    const idx = findFreeHumanSlot();
+    const newToken = randomToken();
+    const nickname = sanitizeName(rawName, (isAgent ? 'Agent ' : '玩家 ') + (idx + 1));
+    const entry = {
+      seat: idx,
+      kind: isAgent ? 'agent' : 'human',
+      name: nickname,
+      token: newToken,
+      connected: true,
+      avatar: idx % 8,
+      takeover: false
+    };
+    seats.push(entry);
+    if (!hostToken) hostToken = newToken;
+    if (seats.length > maxSeats) maxSeats = seats.length;
+    notify();
+    return { ok: true, token: newToken, seat: idx, host: newToken === hostToken, reconnected: false };
+  }
+
+  function leave(token) {
+    const entry = seatByToken(token);
+    if (!entry) return;
+    if (phase === 'lobby') {
+      seats = seats.filter(s => s.token !== token);
+      seats.forEach((s, i) => { s.seat = i; s.avatar = i % 8; });
+      if (hostToken === token) hostToken = seats[0]?.token || null;
+    } else {
+      entry.connected = false;
+    }
+    notify();
+  }
+
+  function configure(token, opts = {}) {
+    if (token !== hostToken || phase !== 'lobby') return { ok: false, error: '仅房主可在大厅修改设置。' };
+    if (Number.isInteger(opts.maxSeats)) {
+      maxSeats = Math.max(Math.max(2, seats.length), Math.min(8, opts.maxSeats));
+    }
+    if (typeof opts.fillBots === 'boolean') fillBots = opts.fillBots;
+    notify();
+    return { ok: true };
+  }
+
+  function toggleTakeover(token, targetLocalSeat) {
+    const actor = seatByToken(token);
+    if (!actor || phase !== 'play' || !g) return { ok: false, error: '当前不可切换托管。' };
+    const n = seats.length;
+    const globalSeat = (Number(targetLocalSeat) + actor.seat) % n;
+    const target = seats[globalSeat];
+    if (!target || target.kind === 'bot') return { ok: false, error: '无效席位。' };
+    if (token !== hostToken && token !== target.token) return { ok: false, error: '仅房主或本人可切换托管。' };
+    target.takeover = !target.takeover;
+    scheduleNext();
+    notify();
+    return { ok: true, takeover: target.takeover };
+  }
+
+  function isBotControlled(seatIdx) {
+    const s = seats[seatIdx];
+    return !s || s.kind === 'bot' || s.takeover;
+  }
+
+  function buildPlayerNames() {
+    return seats.map(s => s.name);
+  }
+
+  function start(token) {
+    if (token !== hostToken) return { ok: false, error: '只有房主可以开始游戏。' };
+    const humanSeats = seats.filter(s => s.kind !== 'bot');
+    const targetCount = fillBots ? Math.max(2, Math.min(8, Math.max(maxSeats, humanSeats.length))) : humanSeats.length;
+    if (targetCount < 2) return { ok: false, error: '至少需要 2 位玩家（或开启电脑补位）。' };
+
+    stopAllTimers();
+    // Rebuild active seats array: keep humans first, fill remaining with bots
+    const finalSeats = humanSeats.map((s, i) => ({ ...s, seat: i, avatar: i % 8, takeover: false }));
+    const usedNames = new Set(finalSeats.map(s => s.name));
+    let botCursor = 0;
+    while (finalSeats.length < targetCount) {
+      let bn = BOT_NAMES[botCursor % BOT_NAMES.length];
+      botCursor++;
+      if (usedNames.has(bn)) bn = bn + (finalSeats.length + 1);
+      usedNames.add(bn);
+      const idx = finalSeats.length;
+      finalSeats.push({
+        seat: idx,
+        kind: 'bot',
+        name: bn,
+        token: null,
+        connected: true,
+        avatar: idx % 8,
+        takeover: false
+      });
+    }
+    seats = finalSeats;
+    maxSeats = seats.length;
+    g = game(seats.length, rng);
+    // Patch real player nicknames into engine state
+    g.s.p.forEach((p, i) => { p.name = seats[i].name; });
+    phase = 'play';
+    reactionPassed = new Set();
+    eventMeta = new Map();
+    if (g.s.event) {
+      eventMeta.set(g.s.event.num, { kind: 'deal', n: seats.length, bombs: seats.length - 1 });
+    }
+    scheduleNext();
+    notify();
+    return { ok: true };
+  }
+
+  function backToLobby(token) {
+    if (token !== hostToken) return { ok: false, error: '只有房主可以返回房间大厅。' };
+    stopAllTimers();
+    g = null;
+    phase = 'lobby';
+    seats = seats.filter(s => s.kind !== 'bot');
+    seats.forEach((s, i) => { s.seat = i; s.avatar = i % 8; s.takeover = false; });
+    notify();
+    return { ok: true };
+  }
+
+  // Record semantic metadata so each seat sees personalized, leak-free Chinese text
+  function captureEventMeta(prevSerial, beforePending) {
+    if (!g || g.s.serial === prevSerial) return;
+    const e = g.s.event;
+    if (!e) return;
+    const q = g.s.pending || beforePending;
+    eventMeta.set(e.num, {
+      mode: e.mode,
+      who: e.who,
+      faces: e.faces ? e.faces.slice() : [],
+      privateType: e.privateType || null,
+      source: q?.source ?? null,
+      target: q?.target ?? null,
+      key: q?.key ?? null,
+      title: q?.title ?? null,
+      wanted: q?.wanted ?? null,
+      negated: !!q?.negated,
+      due: g.s.due,
+      topLen: q?.top?.length ?? (g.s.p[e.who]?.known?.length || 3),
+      rawText: e.text
+    });
+  }
+
+  function formatEventForViewer(e, viewerSeat) {
+    const m = eventMeta.get(e.num);
+    const whoName = idx => (idx === viewerSeat ? '你' : (seats[idx]?.name || ('玩家' + (idx + 1))));
+    if (!m) return e.text;
+    if (m.kind === 'deal') return m.n + ' 人入座，' + m.bombs + ' 张炸弹已混入牌库';
+    const actor = whoName(m.who);
+    const tgt = m.target != null ? whoName(m.target) : '';
+    const src = m.source != null ? whoName(m.source) : '';
+    switch (m.mode) {
+      case 'play': {
+        const eff = m.key === 'triple' && m.wanted ? '，要「' + name(m.wanted) + '」' : '';
+        return actor + (m.target != null ? '对' + tgt : '') + '打出「' + (m.title || name(m.key)) + '」' + eff;
+      }
+      case 'nope':
+        return actor + (m.negated ? '用「否决」拦下「' + m.title + '」' : '用「否决」恢复「' + m.title + '」');
+      case 'cancel':
+        return actor + '的「' + m.title + '」被否决拦下';
+      case 'attack':
+        return actor + '要连打 ' + m.due + ' 个回合';
+      case 'peek':
+        return actor + '看了顶部 ' + m.topLen + ' 张牌';
+      case 'arrange':
+        return actor + '正在重排顶部的牌';
+      case 'arranged':
+        return actor + '已重新排好顶部 ' + m.topLen + ' 张';
+      case 'shuffle':
+        return actor + '洗乱了牌库';
+      case 'offer':
+        return actor + '要选一张牌给' + src;
+      case 'reclaim-ready':
+        return actor + '可从弃牌堆拿回一张牌';
+      case 'reclaim':
+        return actor + '从弃牌堆拿回「' + name(m.faces[0]) + '」';
+      case 'steal': {
+        const visible = m.who === viewerSeat || m.target === viewerSeat;
+        const cardName = visible && m.privateType ? '「' + name(m.privateType) + '」' : '一张牌';
+        return actor + '从' + tgt + '拿到' + cardName;
+      }
+      case 'gift': {
+        const visible = m.who === viewerSeat || m.source === viewerSeat;
+        const cardName = visible && m.privateType ? '「' + name(m.privateType) + '」' : '一张牌';
+        return actor + '给了' + src + cardName;
+      }
+      case 'draw': {
+        const fromBottom = m.rawText.includes('底部');
+        if (m.who === viewerSeat && m.privateType) {
+          return '你' + (fromBottom ? '从底部摸到' : '摸到') + '「' + name(m.privateType) + '」';
+        }
+        return actor + (fromBottom ? '从底部摸了一张牌' : '摸了一张牌');
+      }
+      case 'defuse': {
+        const fromBottom = m.rawText.includes('底部');
+        return actor + (fromBottom ? '从底部摸到' : '摸到') + '炸弹，被迫消耗 1 张泻火！';
+      }
+      case 'out': {
+        const fromBottom = m.rawText.includes('底部');
+        return actor + (fromBottom ? '从底部摸到' : '摸到') + '炸弹，出局了！';
+      }
+      case 'insert':
+        return actor + '已将炸弹藏回牌库';
+      default: {
+        // Fallback: replace engine default names with real names cleanly
+        if (m.key === 'skip') return actor + '跳过一个回合';
+        if (m.key === 'triple' && m.wanted) return tgt + '没有「' + name(m.wanted) + '」，落空！';
+        if (m.target != null && m.rawText.includes('已没有手牌')) return tgt + '已没有手牌';
+        return m.rawText;
+      }
+    }
+  }
+
+  // Eligible humans who can still react with a Nope during current reaction window
+  function eligibleReactionHumans() {
+    if (!g || g.s.phase !== 'reaction') return [];
+    const q = g.s.pending;
+    const lastActor = q.chain.length ? q.chain[q.chain.length - 1] : q.source;
+    const out = [];
+    for (let i = 0; i < seats.length; i++) {
+      if (i === lastActor || !g.s.p[i].alive) continue;
+      if (isBotControlled(i)) continue;
+      if (reactionPassed.has(i)) continue;
+      if (g.s.p[i].h.some(c => c.type === 'nope')) out.push(i);
+    }
+    return out;
+  }
+
+  function resolveReactionNow() {
+    if (!g || g.s.phase !== 'reaction') return;
+    stopReactionTimer();
+    const prevSerial = g.s.serial;
+    const beforePending = g.s.pending;
+    // Fast-forward engine cursor to end of order so g.resolve() succeeds
+    g.s.pending.cursor = g.s.pending.order.length;
+    g.resolve();
+    captureEventMeta(prevSerial, beforePending);
+    reactionPassed = new Set();
+    scheduleNext();
+    notify();
+  }
+
+  function applyNopeFromSeat(seatIdx) {
+    if (!g || g.s.phase !== 'reaction') return false;
+    const q = g.s.pending;
+    const lastActor = q.chain.length ? q.chain[q.chain.length - 1] : q.source;
+    if (seatIdx === lastActor || !g.s.p[seatIdx].alive) return false;
+    if (!g.s.p[seatIdx].h.some(c => c.type === 'nope')) return false;
+    const prevSerial = g.s.serial;
+    const beforePending = q;
+    // Position seatIdx as current responder so engine.react validates cleanly
+    q.order = [seatIdx];
+    q.cursor = 0;
+    const ok = g.react(seatIdx, true);
+    if (!ok) return false;
+    captureEventMeta(prevSerial, beforePending);
+    reactionPassed = new Set();
+    openReactionWindow(true);
+    notify();
+    return true;
+  }
+
+  function openReactionWindow(isCounter = false) {
+    stopReactionTimer();
+    if (!g || g.s.phase !== 'reaction') return;
+    const humans = eligibleReactionHumans();
+    const botsWithNope = [];
+    const q = g.s.pending;
+    const lastActor = q.chain.length ? q.chain[q.chain.length - 1] : q.source;
+    for (let i = 0; i < seats.length; i++) {
+      if (i === lastActor || !g.s.p[i].alive || !isBotControlled(i)) continue;
+      if (g.s.p[i].h.some(c => c.type === 'nope')) botsWithNope.push(i);
+    }
+
+    // Bots evaluate whether to nope right away (with a brief natural beat)
+    const botWantsNope = botsWithNope.find(p => {
+      const stop = q.target === p || (q.key === 'shuffle' && g.s.p[p].known[0]?.type !== 'bomb' && g.s.p[p].known.length);
+      const intends = q.negated ? (q.source === p && rng() < .75) : (stop && rng() < .72);
+      return intends;
+    });
+
+    if (humans.length > 0) {
+      const ms = isCounter ? COUNTER_REACTION_MS : REACTION_MS;
+      reactionEndsAt = Date.now() + ms;
+      reactionTimer = scheduleTimer ? scheduleTimer(() => {
+        reactionTimer = null;
+        if (botWantsNope !== undefined && g?.s.phase === 'reaction') {
+          if (applyNopeFromSeat(botWantsNope)) return;
+        }
+        resolveReactionNow();
+      }, ms) : null;
+    } else if (botWantsNope !== undefined) {
+      reactionTimer = scheduleTimer ? scheduleTimer(() => {
+        reactionTimer = null;
+        applyNopeFromSeat(botWantsNope);
+      }, 620) : null;
+    } else {
+      reactionTimer = scheduleTimer ? scheduleTimer(() => {
+        reactionTimer = null;
+        resolveReactionNow();
+      }, 360) : null;
+    }
+  }
+
+  function cardValue(c) {
+    return { defuse: 20, attack: 9, target: 9, skip: 7, nope: 7, alter: 6, bottom: 4, shuffle: 4, future: 4, favor: 3, wild: 3 }[c.type] || 1;
+  }
+
+  function performBotStep() {
+    if (!g || phase !== 'play' || g.s.phase === 'end') return false;
+    const s = g.s;
+    if (s.phase === 'reaction') return false; // handled by reaction window
+    const actingSeat = s.phase === 'favor' ? s.pending.target : s.actor;
+    if (!isBotControlled(actingSeat)) return false;
+
+    const prevSerial = s.serial;
+    const beforePending = s.pending;
+    const h = s.p[actingSeat].h;
+    const pick = xs => xs[Math.floor(rng() * xs.length)];
+    let ok = false;
+
+    if (s.phase === 'defuse') {
+      const depth = s.due === 1 && rng() < .62 ? 0 : s.due > 1 ? s.deck.length : Math.floor(rng() * (s.deck.length + 1));
+      ok = g.insert(depth);
+    } else if (s.phase === 'reclaim') {
+      const best = g.reclaimOptions().sort((a, b) => cardValue(b) - cardValue(a))[0];
+      ok = best ? g.reclaim(best.id) : false;
+    } else if (s.phase === 'favor') {
+      const worst = [...h].sort((a, b) => cardValue(a) - cardValue(b))[0];
+      ok = worst ? g.gift(worst.id) : false;
+    } else if (s.phase === 'alter') {
+      const top = [...s.pending.top].sort((a, b) => (b.type === 'bomb' ? -50 : cardValue(b)) - (a.type === 'bomb' ? -50 : cardValue(a)));
+      if (s.due === 1 && top.length === 3 && top[2].type === 'bomb') [top[1], top[2]] = [top[2], top[1]];
+      ok = g.alter(top.map(c => c.id));
+    } else if (s.phase === 'turn') {
+      const has = type => h.find(c => c.type === type);
+      const known = s.p[actingSeat].known[0]?.type;
+      const risk = (g.alive() - 1) / Math.max(1, s.deck.length);
+      const hazard = known === 'bomb';
+      const exposed = !has('defuse');
+      const danger = hazard || (!known && risk > .29 && exposed) || (s.attacked && s.due > 1);
+      const single = (k, t = null) => { const c = has(k); return c ? g.play([c.id], t) : false; };
+      const aims = g.targets('target');
+
+      if (s.fiveEnabled && exposed && h.length >= 5 && g.reclaimOptions().some(c => c.type === 'defuse')) {
+        const candidates = [...new Map([...h].sort((a, b) => cardValue(b) - cardValue(a)).map(c => [c.type, c])).values()].sort((a, b) => cardValue(a) - cardValue(b)).slice(0, 5);
+        if (candidates.length === 5) ok = g.play(candidates.map(c => c.id));
+      }
+      if (!ok && danger) {
+        ok = (aims.length && single('target', pick(aims))) || single('attack') || single('skip') ||
+          (hazard && s.deck.length > 1 && single('bottom')) || single('alter') || single('shuffle');
+      }
+      if (!ok && !known && (risk > .20 || exposed || rng() < .16)) {
+        ok = single('alter') || single('future');
+      }
+      if (!ok) {
+        const others = g.targets('favor');
+        if (others.length) {
+          const t = pick(others);
+          const cats = keys.slice(12);
+          const sets = cats.map(k => h.filter(c => c.type === k).concat(h.filter(c => c.type === 'wild'))).sort((a, b) => b.length - a.length);
+          const best = sets[0] || [];
+          if (best.length >= 3 && (exposed || rng() < .55)) ok = g.play(best.slice(0, 3).map(c => c.id), t, 'defuse');
+          else if (best.length >= 2 && (h.length > 6 || exposed || rng() < .25)) ok = g.play(best.slice(0, 2).map(c => c.id), t);
+          else if ((exposed || rng() < .18)) ok = single('favor', t);
+        }
+      }
+      if (!ok && !known && rng() < .09 && aims.length) ok = single('target', pick(aims)) || single('attack');
+      if (!ok && !known && rng() < .1) ok = single('bottom');
+      if (!ok) ok = g.draw();
+    }
+
+    if (ok) {
+      captureEventMeta(prevSerial, beforePending);
+      if (g.s.phase === 'reaction') openReactionWindow(false);
+      else scheduleNext();
+      notify();
+    }
+    return ok;
+  }
+
+  function scheduleNext() {
+    stopBotTimer();
+    if (!g || phase !== 'play' || g.s.phase === 'end') return;
+    if (g.s.phase === 'reaction') {
+      if (reactionTimer === null) openReactionWindow(false);
+      return;
+    }
+    const actingSeat = g.s.phase === 'favor' ? g.s.pending.target : g.s.actor;
+    if (isBotControlled(actingSeat) && scheduleTimer) {
+      botTimer = scheduleTimer(() => {
+        botTimer = null;
+        performBotStep();
+      }, BOT_BEAT_MS);
+    }
+  }
+
+  function act(token, payload = {}) {
+    const entry = seatByToken(token);
+    if (!entry || phase !== 'play' || !g || g.s.phase === 'end') {
+      return { ok: false, error: '当前不可操作。' };
+    }
+    const mySeat = entry.seat;
+    const n = seats.length;
+    const s = g.s;
+    const prevSerial = s.serial;
+    const beforePending = s.pending;
+    const toGlobal = localIdx => (localIdx === null || localIdx === undefined ? null : (Number(localIdx) + mySeat) % n);
+
+    let ok = false;
+    switch (payload.action) {
+      case 'play': {
+        if (s.phase !== 'turn' || s.actor !== mySeat) return { ok: false, error: '还没轮到你出牌。' };
+        const ids = Array.isArray(payload.ids) ? payload.ids.map(Number) : [];
+        const target = toGlobal(payload.target);
+        ok = g.play(ids, target, payload.wanted || null);
+        if (ok) {
+          captureEventMeta(prevSerial, beforePending);
+          reactionPassed = new Set();
+          openReactionWindow(false);
+          notify();
+          return { ok: true };
+        }
+        return { ok: false, error: '这张牌或组合此刻不能出。' };
+      }
+      case 'draw': {
+        if (s.phase !== 'turn' || s.actor !== mySeat) return { ok: false, error: '还没轮到你摸牌。' };
+        ok = g.draw();
+        break;
+      }
+      case 'react': {
+        if (s.phase !== 'reaction') return { ok: false, error: '当前不在拦截阶段。' };
+        if (payload.stop) {
+          ok = applyNopeFromSeat(mySeat);
+          return ok ? { ok: true } : { ok: false, error: '当前不能打出否决。' };
+        }
+        reactionPassed.add(mySeat);
+        if (eligibleReactionHumans().length === 0) {
+          resolveReactionNow();
+        } else {
+          notify();
+        }
+        return { ok: true };
+      }
+      case 'give': {
+        if (s.phase !== 'favor' || s.pending.target !== mySeat) return { ok: false, error: '当前不需要你交牌。' };
+        ok = g.gift(Number(payload.cardId));
+        break;
+      }
+      case 'reorder': {
+        if (s.phase !== 'alter' || s.actor !== mySeat) return { ok: false, error: '当前不能重排牌顶。' };
+        ok = g.alter(Array.isArray(payload.order) ? payload.order.map(Number) : []);
+        break;
+      }
+      case 'hide': {
+        if (s.phase !== 'defuse' || s.actor !== mySeat) return { ok: false, error: '当前不能藏炸弹。' };
+        ok = g.insert(Number(payload.at));
+        break;
+      }
+      case 'reclaim': {
+        if (s.phase !== 'reclaim' || s.actor !== mySeat) return { ok: false, error: '当前不能从弃牌堆取牌。' };
+        ok = g.reclaim(Number(payload.discardId));
+        break;
+      }
+      default:
+        return { ok: false, error: '未知操作。' };
+    }
+
+    if (!ok) return { ok: false, error: '操作无效，请刷新后重试。' };
+    captureEventMeta(prevSerial, beforePending);
+    scheduleNext();
+    notify();
+    return { ok: true };
+  }
+
+  // Rotate & filter authoritative state strictly for `viewerToken` (zero info leak!)
+  function snapshotFor(viewerToken) {
+    const entry = seatByToken(viewerToken);
+    const mySeat = entry ? entry.seat : 0;
+    const isHost = !!viewerToken && viewerToken === hostToken;
+    const roster = seats.map(s => ({
+      seat: s.seat,
+      name: s.name,
+      kind: s.kind,
+      connected: s.connected,
+      avatar: s.avatar,
+      takeover: !!s.takeover,
+      isHost: !!s.token && s.token === hostToken,
+      isMe: !!viewerToken && s.token === viewerToken
+    }));
+
+    if (phase !== 'play' || !g) {
+      return {
+        type: 'room',
+        code,
+        phase: 'lobby',
+        maxSeats,
+        fillBots,
+        mySeat: entry ? entry.seat : null,
+        isHost,
+        roster,
+        state: null
+      };
+    }
+
+    const s = g.s;
+    const n = s.n;
+    const toLocal = idx => (idx === null || idx === undefined ? null : (idx - mySeat + n) % n);
+
+    const rotatedPlayers = Array.from({ length: n }, (_, localIdx) => {
+      const globalIdx = (localIdx + mySeat) % n;
+      const p = s.p[globalIdx];
+      const info = seats[globalIdx];
+      const isMe = localIdx === 0;
+      const defusedCount = s.log.reduce((m, e) => m + (e.who === globalIdx && e.mode === 'defuse' ? 1 : 0), 0);
+      return {
+        name: isMe ? '你' : p.name,
+        displayName: p.name,
+        pic: p.pic,
+        avatar: info.avatar,
+        kind: info.kind,
+        connected: info.connected,
+        takeover: !!info.takeover,
+        alive: p.alive,
+        defusedCount,
+        h: isMe ? p.h.map(c => ({ id: c.id, type: c.type })) : p.h.map((_, k) => ({ id: -(globalIdx * 100 + k + 1), type: 'hidden' })),
+        known: isMe ? p.known.map(c => ({ id: c.id, type: c.type })) : [],
+        eliminated: []
+      };
+    });
+
+    const mapEvent = e => {
+      if (!e) return null;
+      return {
+        text: formatEventForViewer(e, mySeat),
+        who: toLocal(e.who),
+        mode: e.mode,
+        faces: e.faces ? e.faces.slice() : [],
+        num: e.num,
+        turn: e.turn
+      };
+    };
+
+    let filteredPending = null;
+    if (s.pending) {
+      if (s.phase === 'reaction') {
+        const canReact = eligibleReactionHumans().includes(mySeat);
+        filteredPending = {
+          source: toLocal(s.pending.source),
+          key: s.pending.key,
+          title: s.pending.title,
+          target: toLocal(s.pending.target),
+          wanted: s.pending.wanted || null,
+          negated: !!s.pending.negated,
+          chain: s.pending.chain.map(toLocal),
+          order: canReact ? [0] : [],
+          cursor: 0,
+          canReact
+        };
+      } else if (s.phase === 'alter') {
+        filteredPending = {
+          source: toLocal(s.pending.source),
+          top: s.actor === mySeat ? s.pending.top.map(c => ({ id: c.id, type: c.type })) : []
+        };
+      } else if (s.phase === 'favor') {
+        filteredPending = {
+          source: toLocal(s.pending.source),
+          target: toLocal(s.pending.target),
+          key: 'favor',
+          title: s.pending.title
+        };
+      } else if (s.phase === 'reclaim') {
+        filteredPending = {
+          source: toLocal(s.pending.source),
+          paid: s.pending.paid.slice()
+        };
+      } else if (s.phase === 'defuse') {
+        filteredPending = { bomb: { id: -999, type: 'bomb' } };
+      }
+    }
+
+    const canReactNow = s.phase === 'reaction' && eligibleReactionHumans().includes(mySeat);
+    const localState = {
+      p: rotatedPlayers,
+      deck: Array.from({ length: s.deck.length }, () => null),
+      phase: s.phase,
+      actor: toLocal(s.actor),
+      due: s.due,
+      attacked: s.attacked,
+      turn: s.turn,
+      discard: s.discard.map(c => ({ id: c.id, type: c.type })),
+      log: s.log.slice(0, 80).map(mapEvent),
+      dead: s.dead.map(toLocal),
+      pending: filteredPending,
+      event: mapEvent(s.event),
+      serial: s.serial,
+      face: mapEvent(s.face),
+      winner: toLocal(s.winner),
+      stamps: [],
+      total: s.total,
+      n,
+      openingHand: s.openingHand,
+      fiveEnabled: s.fiveEnabled,
+      canReact: canReactNow,
+      reactionEndsAt: s.phase === 'reaction' ? reactionEndsAt : 0
+    };
+
+    return {
+      type: 'room',
+      code,
+      phase: 'play',
+      maxSeats,
+      fillBots,
+      mySeat,
+      isHost,
+      roster,
+      state: localState
+    };
+  }
+
+  return {
+    code,
+    join,
+    leave,
+    configure,
+    toggleTakeover,
+    start,
+    backToLobby,
+    act,
+    snapshotFor,
+    stopAllTimers,
+    getMeta: () => ({ code, phase, maxSeats, players: seats.length, fillBots })
+  };
+}
+
+module.exports = { createRoom, randomCode };

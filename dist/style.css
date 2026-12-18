@@ -1269,9 +1269,9 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 }
 .seatBubble[data-mode="attack"]::before{border-color:#ffe1a6}
 .seatBubble[data-mode="defuse"]{
-  background:linear-gradient(180deg,#9cf0c5,#5bc997);color:#0c2d20;border-color:#dfffe9;
+  background:linear-gradient(180deg,#ff944d,#d94826);color:#fff6e6;border-color:#ffd7a8;
 }
-.seatBubble[data-mode="defuse"]::before{border-color:#dfffe9}
+.seatBubble[data-mode="defuse"]::before{border-color:#ffd7a8}
 .seatBubble[data-mode="draw"],.seatBubble[data-mode="insert"]{
   background:#112e34d9;color:#cfe7df;border-color:#7fb8ac4f;
   font-size:10px;font-weight:750;padding:2px 8px;
@@ -1392,9 +1392,11 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 }
 #playedBy[data-mode="attack"] em{color:#ffe3b8}
 #playedBy[data-mode="defuse"]{
-  background:linear-gradient(180deg,#185842f2,#103e2ff2);border-color:#7ef0c2;
+  background:linear-gradient(180deg,#8c341ef2,#571c12f2);border-color:#ff9e66;
 }
-#playedBy[data-mode="defuse"] em{color:#c9ffe6}
+#playedBy[data-mode="defuse"] em{color:#ffe0bd}
+#splash strong{color:#ff8a5c;text-shadow:0 2px 10px #ff3c1a66}
+#splash span{color:#ffe2c2}
 
 /* 3. Dual-Line Live Action Feed */
 #ticker{height:auto;min-height:44px;padding:5px 14px}
@@ -1874,4 +1876,90 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   .playerbar,#hintline{width:min(100%,760px)}
   #commands{width:min(100%,520px)}
   #awning button{height:36px}
+}
+
+/* =========================================================================
+   Multiplayer Friend Room UI & Per-Seat Bomb-Survived Counter (💣1 / 💣2)
+   ========================================================================= */
+.bombMark{
+  position:absolute;top:-6px;right:-7px;z-index:5;
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:22px;height:18px;padding:0 4px;border-radius:999px;
+  background:linear-gradient(180deg,#ff7648,#d42b2b);
+  border:1.5px solid #ffe4a8;color:#fff9ec;
+  font-size:10px;font-weight:950;line-height:1;letter-spacing:-.02em;
+  box-shadow:0 2px 6px #071318cc;
+  pointer-events:none;
+}
+.crowded .bombMark{min-width:19px;height:16px;font-size:9px;top:-5px;right:-5px;padding:0 3px}
+.selfBomb{
+  display:inline-flex;align-items:center;margin-left:5px;
+  padding:1px 6px;border-radius:999px;font-style:normal;
+  background:#6e231ee6;border:1px solid #ff8c5988;color:#ffdca8;
+  font-size:10.5px;font-weight:900;vertical-align:1px;
+}
+.offDot{
+  position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);z-index:5;
+  background:#1c252ee8;border:1px solid #96a8b088;color:#c9d6dc;
+  font-size:9px;font-weight:850;padding:1px 5px;border-radius:999px;white-space:nowrap;
+}
+
+/* Lobby Mode Switch (单机人机 / 好友联机) */
+.modeTabs{
+  display:grid;grid-template-columns:1fr 1fr;gap:4px;
+  width:100%;padding:4px;border-radius:999px;
+  background:#0a2429c7;border:1px solid #8bc2b333;
+}
+.modeTabs button{
+  height:36px;border-radius:999px;font-size:13.5px;font-weight:850;
+  color:#b9d8d0;background:transparent;
+  transition:background .18s,color .18s,box-shadow .18s;
+}
+.modeTabs button[aria-selected="true"]{
+  background:linear-gradient(180deg,#ffe499,#f9c560);
+  color:#261a0c;box-shadow:0 2px 8px #071b2088;
+}
+#soloPanel,#onlinePanel{display:grid;gap:8px;width:100%}
+#onlineEntry,#onlineLounge{display:grid;gap:9px;width:100%}
+.onlineField{display:grid;gap:4px;text-align:left}
+.onlineField label{font-size:12px;color:#bddad2;font-weight:800;padding-left:2px}
+#nickInput,#codeInput{
+  height:44px;padding:0 13px;border-radius:12px;
+  border:1.5px solid #7eb5a852;background:#0b262cd9;color:#fff7e2;
+  font-size:15px;font-weight:780;outline:none;
+}
+#nickInput:focus,#codeInput:focus{border-color:#ffd978;box-shadow:0 0 0 3px #ffd97833}
+.joinRow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+#codeInput{text-transform:uppercase;letter-spacing:.14em;min-width:0}
+.onlineNote{font-size:12px;color:#b8d7ce;text-align:center;line-height:1.4}
+
+.roomBanner{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:10px 13px;border-radius:14px;
+  background:#0b282ee0;border:1.5px solid #ffd97855;
+}
+.roomBanner small{display:block;font-size:11px;color:#b2d4cc;font-weight:750;text-align:left}
+.roomBanner strong{
+  display:block;font-size:24px;font-weight:1000;letter-spacing:.16em;
+  color:#ffe394;line-height:1.15;
+}
+#roomRoster{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.rosterChip.emptyChip{background:#ffffff08;border-style:dashed;border-color:#8bc2b338;color:#9cc0b7}
+.rosterChip.offChip{opacity:.6}
+.roomSeatsRow{display:grid;grid-template-columns:repeat(7,minmax(36px,1fr));gap:5px}
+.roomSeatsRow button{
+  height:36px;border-radius:9px;font-size:12.5px;font-weight:850;
+  background:#1f4f4a;border:1px solid #7fb3a655;color:#e4f5ee;
+}
+.roomSeatsRow button[aria-pressed="true"]{background:#ffd879;color:#261a0c;border-color:#fff2bd}
+.roomSeatsRow button:disabled{opacity:.35}
+.fillToggle{
+  display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#d6ede6;
+  cursor:pointer;justify-self:center;margin-top:4px;
+}
+.fillToggle input{width:16px;height:16px;accent-color:#ffd678}
+.loungeActions{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center}
+@media (min-width:900px) and (min-height:600px){
+  #roomRoster{justify-content:flex-start}
+  .fillToggle{justify-self:start}
 }
