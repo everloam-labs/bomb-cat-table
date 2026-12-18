@@ -124,51 +124,35 @@ let reconnecting=false,onlineMode=false,onlineRoom=null,lastOnlineRoundId=null,l
 const onlineApi=globalThis.MiaoOnline||window.MiaoOnline;
 // One speech balloon, independent of the board HTML rebuilt on every move.
 const aiWaitMs=3800;
-let aiMode=false,aiModel=MiaoAI.models[0],available=null,personas=[],budget=18;
-let requestAI,statusAI,speechTimer,speaker=0,onlineSpeech,aiRound;
-try{
-  aiMode=localStorage.getItem('miao.aiMode')==='ai';
-  const saved=localStorage.getItem('miao.aiModel');
-  if(MiaoAI.models.includes(saved))aiModel=saved;
-}catch{}
-function brainControls(){
-  const options=MiaoAI.models.map(m=>'<option value="'+m+'"'+(m===aiModel?' selected':'')+'>'+m+
-    (m==='gpt-5.4-nano'?' (极速)':'')+'</option>').join('');
-  const warning=available===false?'本地未配置 OpenAI Key，已自动使用规则电脑':
-    available==='error'?'AI 服务暂不可用，已自动使用规则电脑':'';
-  return '<div class="brain"><strong>电脑大脑</strong><select aria-label="电脑大脑" data-brain="mode">'+
-    '<option value="rules">规则电脑</option><option value="ai"'+(aiMode?' selected':'')+'>AI 戏精猫</option></select>'+
-    (aiMode?'<select aria-label="Fast 模型" data-brain="model">'+options+'</select>':'')+
-    (aiMode&&warning?'<small role="status">'+warning+'</small>':'')+'</div>';
+const aiModel=MiaoAI.models[0];
+let aiMode=true,available=false,personas=[],budget=MiaoAI.roundBudget;
+let requestAI,speechTimer,speaker=0,onlineSpeech,aiRound;
+try{aiMode=localStorage.getItem('miao.aiMode')!=='rules'}catch{}
+const aiEnabled=()=>aiMode&&available;
+function aiButton(){
+  const enabled=aiEnabled();
+  return button('toggleAI',icon('paw')+'AI 对话：'+(enabled?'开':'关'),'',
+    'aria-pressed="'+enabled+'"'+(available?'':' disabled'));
 }
-function refreshBrain(){
-  for(const id of ['soloBrain','roomBrain','menuBrain'])if($(id))$(id).innerHTML=brainControls();
+function syncRoomAI(){
+  if(onlineMode&&onlineRoom?.isHost&&onlineRoom.phase==='play'){
+    onlineApi.send({type:'brain',model:aiEnabled()?aiModel:null});
+  }
 }
 async function checkBrain(){
-  statusAI?.abort();statusAI=null;
-  if(!aiMode)return;
-  const ctrl=statusAI=new AbortController(),limit=setTimeout(()=>ctrl.abort(),3000);
-  const aborted=new Promise(resolve=>ctrl.signal.addEventListener('abort',()=>resolve(null),{once:true}));
+  if(typeof fetch!=='function')return;
+  const ctrl=new AbortController(),limit=setTimeout(()=>ctrl.abort(),3000);
   try{
-    const request=fetch('/api/ai-status',{signal:ctrl.signal}).then(res=>res.ok?res.json():null);
-    const status=await Promise.race([request,aborted]);
-    if(ctrl!==statusAI)return;
-    const ready=typeof status?.available==='boolean'?status.available:'error';
-    const newlyReady=ready===true&&available!==true;
-    available=ready;
-    if(newlyReady&&presentation==='play'&&!onlineMode&&g&&!g.humanAction()&&!intro&&!sheet.open&&!paused)schedule();
-  }catch{if(ctrl===statusAI)available='error'}
-  finally{clearTimeout(limit);if(ctrl===statusAI)refreshBrain()}
+    const res=await fetch('/api/ai-status',{signal:ctrl.signal});
+    if(!res.ok||(await res.json()).available!==true||ctrl.signal.aborted)return;
+    available=true;
+    if(modal==='menu')showMenu(true);
+    if(!aiMode||presentation!=='play')return;
+    if(onlineMode)syncRoomAI();
+    else if(g&&!g.humanAction()&&!intro&&!sheet.open&&!paused)schedule();
+  }catch{/* Offline play needs no AI service. */}
+  finally{clearTimeout(limit)}
 }
-document.addEventListener('change',ev=>{
-  const {dataset,value}=ev.target;
-  if(dataset.brain==='mode')aiMode=value==='ai';
-  else if(dataset.brain==='model'&&MiaoAI.models.includes(value))aiModel=value;
-  else return;
-  try{localStorage.setItem('miao.aiMode',aiMode?'ai':'rules');localStorage.setItem('miao.aiModel',aiModel)}catch{}
-  cancelAI();refreshBrain();checkBrain();
-  if(onlineMode&&onlineRoom?.isHost)onlineApi.send({type:'brain',model:aiMode?aiModel:null});
-});
 function placeSpeech(){
   if(!speaker)return;
   const el=$('catSpeech'),seat=rect($('seat'+speaker)),arena=rect($('arena'));
@@ -182,9 +166,10 @@ function placeSpeech(){
 function speak(i,text,thinking=false){
   clearTimeout(speechTimer);
   const el=$('catSpeech');
-  speaker=i;el.hidden=!i;
-  if(!i)return;
-  el.textContent=thinking?'琢磨中…':MiaoAI.clean(text);
+  const line=thinking?'琢磨中…':MiaoAI.clean(text);
+  speaker=line?i:0;el.hidden=!speaker;
+  if(!speaker)return;
+  el.textContent=line;
   el.classList.toggle('waiting',thinking);
   placeSpeech();
   speechTimer=setTimeout(()=>speak(0),thinking?aiWaitMs:2600);
@@ -193,7 +178,7 @@ function cancelAI(){
   requestAI?.abort();requestAI=null;speak(0);
 }
 function ponder(i,emote=''){
-  if(!aiMode||available!==true||!budget||!i||onlineMode)return;
+  if(!aiEnabled()||!budget||!i||onlineMode)return;
   const actions=MiaoAI.choices(g,i,emote?'emote_reply':s.phase);
   if(!actions.length)return;
   // A candidate responder is private until the engine actually plays their veto.
@@ -563,7 +548,7 @@ const pickOne=list=>list[Math.floor(Math.random()*list.length)];
 const floating=new Map();
 const voiceSpeed=()=>onlineMode?1:settings.speed;
 const canEmote=()=>!reconnecting&&!intro&&s?.phase!=='end'&&!!s?.p[0].alive;
-let nextFace=0,nextReply=0,replyTimer;
+let nextFace=0;
 function toggleFaces(show){
   $('faces').hidden=!show;
   $('faceBtn').setAttribute('aria-expanded',String(show));
@@ -578,12 +563,12 @@ function clearFlash(key){
 }
 function clearTransient(){
   cancelAI();onlineSpeech=null;
-  voice?.silence();fx.clear('contact');clearTimeout(replyTimer);toggleFaces(false);
+  voice?.silence();fx.clear('contact');toggleFaces(false);
   for(const key of floating.keys())clearFlash(key);
 }
 function resetParty(){
   clearTransient();
-  nextFace=nextReply=0;
+  nextFace=0;
   seatBubbles.clear();seatAnim.clear();
   $('arena').classList.remove('heartbeat');
   for(const badge of document.querySelectorAll('.debt'))badge.remove();
@@ -608,21 +593,10 @@ function sendFace(id){
   nextFace=now()+1500;
   if(onlineMode){onlineApi.send({type:'emote',emoteId:id});return}
   showFace({seat:0,emoteId:id});
-  if(aiMode&&available===true&&!requestAI&&budget&&s.phase!=='reaction'){
+  if(aiEnabled()&&!requestAI&&budget&&s.phase!=='reaction'){
     const bots=s.p.map((p,i)=>p.alive&&i).filter(Boolean);
-    if(bots.length){ponder(pickOne(bots),faces[id]);return}
+    if(bots.length)ponder(pickOne(bots),faces[id]);
   }
-  if(now()<nextReply||Math.random()>=.35)return;
-  nextReply=now()+5500;
-  const replies={
-    smug:['watch','bomb'],hurry:['cool','sweat'],bomb:['mercy','haha'],haha:['smug','nice'],
-    mercy:['cool','smug'],watch:['sweat','watch'],cool:['bomb','nice'],sweat:['hurry','mercy'],nice:['haha','cool']
-  };
-  replyTimer=setTimeout(()=>{
-    if(sheet.open||s.phase==='end')return;
-    const bots=s.p.map((p,i)=>p.alive&&i).filter(Boolean);
-    if(bots.length)showFace({seat:pickOne(bots),emoteId:pickOne(replies[id])});
-  },800+Math.random()*600);
 }
 function highlight(e,source,loss){
   if(paused||document.hidden||modal==='menu')return;
@@ -771,7 +745,7 @@ function showMenu(keep=false){
         button('toggleTakeover',(p.takeover?'取消托管':'AI 托管')+' · '+escapeText(p.name),'','data-index="'+i+'"'):'').join(''):'';
     open('menu','好友房 · '+escapeText(onlineRoom.code),
       '<div class="menuOptions">'+
-        (onlineRoom.isHost?'<div id="menuBrain">'+brainControls()+'</div>':'')+
+        (onlineRoom.isHost?aiButton():'')+
         takeover+button('copyInvite',icon('plus')+'复制邀请链接')+
         button('rules',icon('cards')+'玩法与图鉴')+
         button('history',icon('history')+'查看牌谱')+
@@ -786,7 +760,7 @@ function showMenu(keep=false){
     '<div class="menuOptions">'+
       button('rules',icon('cards')+'玩法与图鉴')+
       button('history',icon('history')+'查看牌谱')+
-      '<div id="menuBrain">'+brainControls()+'</div>'+
+      aiButton()+
       '<div class="speedOptions" role="group" aria-label="电脑速度"><strong>电脑速度</strong><div>'+choices+'</div><p>0.5× 放慢电脑操作，你照常出牌。</p></div>'+
       audioControls()+
     '</div><details class="installNote"><summary>添加到手机主屏幕</summary><p>iPhone：在 Safari 点「分享」→「添加到主屏幕」。安卓：在 Chrome 菜单找「安装应用」或「添加到主屏幕」。浏览器提供的选项可能不同。</p><p>横屏更适合看手牌，竖屏也能玩。请联网打开；独立窗口可能需要重新登录，旧标签页的牌局不会同步过去。</p></details><p class="captionText muted">单机牌桌 · 你和 '+(s.n-1)+' 位电脑玩家。打开菜单时暂停。</p>'+
@@ -830,7 +804,7 @@ function schedule(changed=settings.speed===.5?lastBotWaitChanged:true){
     const guard=generation;
     decision.then(choice=>{if(guard===generation)play(choice)});
   });
-  if(aiMode&&available===true){
+  if(aiEnabled()){
     decision=ponder(reaction?MiaoAI.responder(g):s.actor);
     if(reaction)decision?.then(choice=>{ready=choice});
   }
@@ -869,7 +843,7 @@ function start(n,restored=null){
   cancelTimer();gesture?.abort(false);removeTarget();closeSheet();
   selected=[];spread=false;fiveMode=false;reclaimId=null;shownOut=false;finishOffered=false;shownChoice=-1;
   fx.clear();mixer.silence();centerKey='';stackKey=null;seatBubbles.clear();seatAnim.clear();hoverHandIdx=-1;$('notice').classList.remove('on');
-  g=restored||MiaoSession.create(n);personas=g.personas;budget=18;s=g.s;
+  g=restored||MiaoSession.create(n);personas=g.personas;budget=MiaoAI.roundBudget;s=g.s;
   protect(restarted?280:0);storage.write('seats',n);
   settings.speed=validPace(settings.preference)?settings.preference:1;lastBotWaitChanged=true;
   stagePresentation('play');controls();saveSession();$('scrollHand').scrollLeft=0;
@@ -2009,7 +1983,7 @@ function act(el){
     else if(a==='copyInvite')copyInviteLink();
     else if(a==='leaveRoom')leaveOnlineRoom();
     else if(a==='roomSeats'&&+d.num>=2&&+d.num<=8)onlineApi?.send({type:'configure',maxSeats:+d.num});
-    else if(a==='startRoom'){unlock();onlineApi?.send(aiMode?{type:'start',aiModel}:{type:'start'})}
+    else if(a==='startRoom'){unlock();onlineApi?.send(aiEnabled()?{type:'start',aiModel}:{type:'start'})}
     return;
   }
   if(intro){if(a==='skipOpening')intro.lane?.finish('skip');return}
@@ -2027,6 +2001,11 @@ function act(el){
     case 'commit':commitTarget();break;
     case 'info':activeInfo();break;
     case 'menu':showMenu();break;
+    case 'toggleAI':
+      if(modal!=='menu'||!available||(onlineMode&&!onlineRoom?.isHost))break;
+      aiMode=!aiMode;
+      try{localStorage.setItem('miao.aiMode',aiMode?'ai':'rules')}catch{}
+      cancelAI();syncRoomAI();showMenu(true);break;
     case 'dismissTip':dismissTurnHint();if(byKeys)putFocus($('seats'));break;
     case 'pass':case 'nope':submit('react',{stop:a==='nope'});break;
     case 'give':submit('give');break;
@@ -2059,7 +2038,7 @@ function act(el){
     case 'home':if(onlineMode)leaveOnlineRoom();else if(s.phase!=='reclaim'){cancelTimer();gesture?.abort(false);removeTarget();closeSheet();fx.clear();mixer.silence();lobby(s?.n||stagedSeats)}break;
     case 'number':showSeats(+d.num,true);break;
     case 'restart':if(modal==='seat')start(stagedSeats);break;
-    case 'again':if(onlineMode){if(s.phase==='end'&&onlineRoom?.isHost)onlineApi?.send(aiMode?{type:'start',aiModel}:{type:'start'});else notice('请等待房主点击再来一局')}else if(s.phase==='end'||!s.p[0].alive)start(s.n);break;
+    case 'again':if(onlineMode){if(s.phase==='end'&&onlineRoom?.isHost)onlineApi?.send(aiEnabled()?{type:'start',aiModel}:{type:'start'});else notice('请等待房主点击再来一局')}else if(s.phase==='end'||!s.p[0].alive)start(s.n);break;
     case 'suggest':hint();break;
     case 'fiveMode':enterFive();break;
     case 'reclaim':openReclaim();break;
@@ -2368,7 +2347,7 @@ window.addEventListener('pageshow',resume);
 const saved=storage.read('seats',4);
 const params=typeof URLSearchParams!=='undefined'?new URLSearchParams(globalThis.location?.search||''):null;
 const roomParam=(params?.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
-refreshBrain();checkBrain();
+checkBrain();
 const restored=roomParam||params?.has('home')?null:readSession();
 if(restored)start(restored.s.n,restored);
 else{

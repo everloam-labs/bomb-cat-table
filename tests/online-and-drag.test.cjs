@@ -6,7 +6,7 @@ const {game}=require('../dist/engine.js');
 
 // Supply the browser APIs missing from the shared table surface. Exercise the
 // real scripts through socket events, rendered controls and pointer gestures.
-function client(t,Audio,{reduced=true,epoch}={}){
+function client(t,Audio,{reduced=true,epoch,available=false}={}){
   const sockets=[],requests=[],urls=[],tokens=new Map();
   class Socket{
     constructor(url){this.url=url;this.sent=[];this.readyState=1;sockets.push(this)}
@@ -21,7 +21,7 @@ function client(t,Audio,{reduced=true,epoch}={}){
     if(epoch)ctx.Date=class extends Date{static now(){return epoch+ctx.performance.now()}};
     Object.assign(ctx,{sessionStorage:{getItem:k=>tokens.get(k),setItem:(k,v)=>tokens.set(k,v),removeItem:k=>tokens.delete(k)},
       location,URLSearchParams,Audio,WebSocket:Socket,setInterval:()=>1,clearInterval(){},
-      fetch:()=>new Promise(resolve=>requests.push(code=>resolve({ok:true,json:async()=>({ok:true,code})})))});
+      fetch:url=>url==='/api/ai-status'?Promise.resolve({ok:true,json:async()=>({available})}):new Promise(resolve=>requests.push(code=>resolve({ok:true,json:async()=>({ok:true,code})})))});
     Object.assign(ctx.window,{innerWidth:360,innerHeight:800,history:{
       replaceState(_,__,url){urls.push(url);location.href=new URL(url,location).href}
     }});
@@ -383,4 +383,20 @@ test('private stolen ghost survives rerenders, expires, resets and leaves real c
     }
     if(round===6){sock.close();assert.ok(!ghost())}
   }
+});
+
+test('available AI starts automatically for room bots and only the host can toggle it',async t=>{
+  const h=client(t,undefined,{available:true});await new Promise(resolve=>setImmediate(resolve));
+  const sock=h.join('BBBB');
+  sock.emit({type:'room',phase:'lobby',code:'BBBB',isHost:true,roster:[],maxSeats:4,fillBots:true});
+  h.clickId('startRoomBtn');
+  assert.deepEqual(sock.sent.at(-1),{type:'start',aiModel:'gpt-4o-mini'});
+  sock.emit(room(state()));h.clickId('menu');
+  const toggle=()=>h.by('paper','toggleAI');
+  assert.equal(toggle().getAttribute('aria-pressed'),'true');
+  h.click(toggle());assert.deepEqual(sock.sent.at(-1),{type:'brain',model:null});
+  assert.equal(h.dom.localStorage.getItem('miao.aiMode'),'rules');
+  h.click(toggle());assert.deepEqual(sock.sent.at(-1),{type:'brain',model:'gpt-4o-mini'});
+  assert.equal(h.dom.localStorage.getItem('miao.aiMode'),'ai');
+  sock.emit(room(state(),false));assert.ok(!toggle());
 });

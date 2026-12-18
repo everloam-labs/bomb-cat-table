@@ -9,6 +9,12 @@ const env={OPENAI_API_KEY:'test-only'};
 const response=data=>({ok:true,json:async()=>data});
 const answer=(actionIndex=1,quip='刚才那笔账还没算呢')=>response({choices:[{message:{content:JSON.stringify({actionIndex,quip})}}]});
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
+test('model and persona names stay out of speech even if echoed by the model',()=>{
+  for(const name of [...AI.models,...AI.personas.map(p=>p.split('，')[0])]){
+    assert.equal(AI.clean('我就是'+name+'呀'),'');
+  }
+  assert.equal(AI.clean('刚才那笔账还没算呢'),'刚才那笔账还没算呢');
+});
 function input(){
   const g=create(2,2);g.draw();
   return {roundId:'test',model:AI.models[0],...AI.payload(g,1,g.personas[1],AI.choices(g,1))};
@@ -51,14 +57,14 @@ test('four Fast model requests use bounded JSON, project only public fields and 
     assert.doesNotMatch(JSON.stringify(body),/PRIVATE|roundId|test-only/);
   }
 });
-test('round 19 and global 36 are stopped before dispatch, sliding window reopens',async()=>{
+test('round 25 and global 36 are stopped before dispatch, sliding window reopens',async()=>{
   let time=0,calls=0;
   const api=createAI({env,now:()=>time,request:async()=>{calls++;return answer()}});
   const data=input();
-  for(let i=0;i<18;i++)assert.equal((await api.decide(data)).actionIndex,1);
+  for(let i=0;i<24;i++)assert.equal((await api.decide(data)).actionIndex,1);
   assert.equal((await api.decide(data)).reason,'round_budget');
   data.roundId='other';
-  for(let i=0;i<17;i++)await api.decide(data,undefined,'second');
+  for(let i=0;i<11;i++)await api.decide(data,undefined,'second');
   assert.equal((await api.decide(data)).reason,'rate_limit');assert.equal(calls,35);
   time=60000;assert.equal((await api.decide(data)).actionIndex,1);
 });
@@ -73,7 +79,7 @@ test('injected timeout, network failure, malformed JSON and invalid indices fall
 });
 test('solo table plays selected targeted attack, displays speech and replays without a model',async t=>{
   const g=create(2,2);let data;
-  const h=desk({snapshot:g.snapshot(),preferences:{'miao.aiMode':'ai'},fetch:async(url,opts)=>{
+  const h=desk({snapshot:g.snapshot(),fetch:async(url,opts)=>{
     if(url.endsWith('status'))return response({available:true});
     data=JSON.parse(opts.body);
     return response({actionIndex:2,quip:'你上次偷我的还没还呢'});
@@ -81,6 +87,7 @@ test('solo table plays selected targeted attack, displays speech and replays wit
   await settle();h.click(h.by('commands','draw'));
   const bubble=h.dom.nodes.get('catSpeech');
   assert.equal(bubble.textContent,'琢磨中…');
+  assert.equal(data.model,AI.models[0]);
   assert.equal(data.legalActions[2].desc,'对你打出指定攻击');
   assert.deepEqual(data.recentEvents,['你摸牌']);
   assert.ok(!JSON.stringify(data).includes('privateType'));
@@ -94,7 +101,7 @@ test('solo table plays selected targeted attack, displays speech and replays wit
 });
 test('restart aborts the old model and ignores a stale reply',async t=>{
   let signal,finish;
-  const h=desk({snapshot:create(2,2).snapshot(),preferences:{'miao.aiMode':'ai'},fetch:async(url,opts)=>{
+  const h=desk({snapshot:create(2,2).snapshot(),fetch:async(url,opts)=>{
     if(url.endsWith('status'))return response({available:true});
     signal=opts.signal;return new Promise(resolve=>{finish=resolve});
   }});t.after(h.stop);
@@ -143,7 +150,7 @@ test('public grudge names both seats without copying a stolen face or human card
   assert.doesNotMatch(JSON.stringify(data),/PRIVATE|555|seed|known|deck/);
 });
 test('silent network hang never blocks the local rule turn, even if fetch ignores abort',async t=>{
-  const h=desk({snapshot:create(2,2).snapshot(),preferences:{'miao.aiMode':'ai'},fetch:async url=>
+  const h=desk({snapshot:create(2,2).snapshot(),fetch:async url=>
     url.endsWith('status')?response({available:true}):new Promise(()=>{})});t.after(h.stop);
   await settle();h.click(h.by('commands','draw'));
   h.clock.tick(3799);await settle();
@@ -151,9 +158,9 @@ test('silent network hang never blocks the local rule turn, even if fetch ignore
   h.clock.tick(1);await settle();
   assert.equal(h.read().actorSeat,1);assert.ok(h.dom.nodes.get('catSpeech').hidden);
 });
-test('emote reply is speech only and disabling the brain restores the rule controls',async t=>{
+test('emote reply is speech only and the menu toggle persists without exposing the model',async t=>{
   let payload;
-  const h=desk({snapshot:create(2,2).snapshot(),preferences:{'miao.aiMode':'ai'},fetch:async(url,opts)=>{
+  const h=desk({snapshot:create(2,2).snapshot(),fetch:async(url,opts)=>{
     if(url.endsWith('status'))return response({available:true});
     payload=JSON.parse(opts.body);
     return response({actionIndex:0,quip:'别急呀轮到你了'});
@@ -163,8 +170,17 @@ test('emote reply is speech only and disabling the brain restores the rule contr
   assert.equal(payload.phase,'emote_reply');assert.ok(Object.values(AI.faces).includes(payload.playerEmote));
   assert.equal(h.dom.nodes.get('catSpeech').textContent,'别急呀轮到你了');
   assert.deepEqual(h.read().hand,before.hand);
-  h.dom.emit('doc/change',{target:{dataset:{brain:'mode'},value:'rules'}});
-  assert.ok(h.dom.nodes.get('catSpeech').hidden);assert.doesNotMatch(h.dom.nodes.get('soloBrain').innerHTML,/Fast 模型/);
+  h.click(h.dom.nodes.get('menu'));
+  const toggle=()=>h.by('paper','toggleAI');
+  assert.equal(toggle().getAttribute('aria-pressed'),'true');
+  assert.doesNotMatch(h.dom.nodes.get('paper').innerHTML,/<select|gpt-|电脑大脑/);
+  h.click(toggle());
+  assert.equal(toggle().getAttribute('aria-pressed'),'false');
+  assert.equal(h.dom.localStorage.getItem('miao.aiMode'),'rules');
+  assert.ok(h.dom.nodes.get('catSpeech').hidden);
+  h.click(toggle());
+  assert.equal(h.dom.localStorage.getItem('miao.aiMode'),'ai');
+  assert.equal(toggle().getAttribute('aria-pressed'),'true');
 });
 
 test('server accepts a 2076ms response and bounds normal and reaction requests independently',async t=>{
@@ -233,7 +249,7 @@ test('solo veto stays private while thinking and passing, speech follows a commi
     const g=create(2,16);
     assert.ok(g.play([g.s.p[0].h.find(c=>c.type==='shuffle').id]));
     let finish,data;
-    const h=desk({snapshot:g.snapshot(),preferences:{'miao.aiMode':'ai'},fetch:async(url,opts)=>{
+    const h=desk({snapshot:g.snapshot(),fetch:async(url,opts)=>{
       if(url.endsWith('status'))return response({available:true});
       data=JSON.parse(opts.body);
       return new Promise(resolve=>{finish=resolve});
@@ -258,7 +274,7 @@ test('no veto, silent pass and late veto resolve on the same public beat at ever
       assert.ok(g.play([g.s.p[0].h.find(c=>c.type==='shuffle').id]));
       assert.equal(AI.responder(g),scenario==='none'?undefined:1);
       let signal,finish;
-      const h=desk({snapshot:g.snapshot(),rate,preferences:{'miao.aiMode':'ai'},fetch:async(url,opts)=>{
+      const h=desk({snapshot:g.snapshot(),rate,fetch:async(url,opts)=>{
         if(url.endsWith('status'))return response({available:true});
         signal=opts.signal;
         if(scenario==='pass')return response({actionIndex:0,quip:'悄悄放你一马'});
@@ -303,22 +319,52 @@ test('room decisions share the global budget but use distinct room buckets',asyn
   assert.equal(calls,35);
 });
 
-test('brain distinguishes missing configuration, HTTP failure, network failure and 3s timeout',async t=>{
-  for(const [kind,fetch] of [
-    ['missing',async()=>response({available:false})],
-    ['http',async()=>({ok:false,status:503})],
-    ['network',async()=>{throw Error()}],
-    ['timeout',()=>new Promise(()=>{})]
+test('no model, persona or native picker in the lobby, room or menu markup',()=>{
+  const fs=require('node:fs');
+  for(const file of ['index.html','table.js']){
+    const source=fs.readFileSync(require.resolve('../dist/'+file),'utf8');
+    assert.doesNotMatch(source,/<select\b|gpt-4|gpt-5\.4|soloBrain|roomBrain|电脑大脑/i);
+    for(const role of AI.personas)assert.ok(!source.includes(role.split('，')[0]));
+  }
+});
+test('missing key, offline, HTTP and timeout failures silently run rules with no speech',async t=>{
+  for(const status of [
+    async()=>response({available:false}),async()=>({ok:false,status:503}),
+    async()=>{throw Error()},()=>new Promise(()=>{})
   ]){
-    const h=desk({snapshot:null,preferences:{'miao.aiMode':'ai','miao.aiModel':'gpt-5.4-nano'},fetch});t.after(h.stop);
-    const panel=h.dom.nodes.get('soloBrain');
-    await settle();
-    if(kind==='timeout'){
-      h.clock.tick(2999);await settle();assert.doesNotMatch(panel.innerHTML,/暂不可用/);
-      h.clock.tick(1);await settle();
-    }
-    assert.match(panel.innerHTML,/<option value="gpt-5\.4-nano" selected>gpt-5\.4-nano \(极速\)<\/option>/);
-    assert.match(panel.innerHTML,kind==='missing'?/本地未配置 OpenAI Key，已自动使用规则电脑/:/AI 服务暂不可用，已自动使用规则电脑/);
-    if(kind!=='missing')assert.doesNotMatch(panel.innerHTML,/未配置/);
+    const urls=[];
+    const h=desk({snapshot:create(2,2).snapshot(),fetch:url=>{urls.push(url);return status()}});
+    t.after(h.stop);h.clock.tick(3000);await settle();
+    h.click(h.dom.nodes.get('menu'));assert.ok(h.by('paper','toggleAI').disabled);
+    assert.doesNotMatch(h.dom.nodes.get('paper').innerHTML,/OpenAI|暂不可用|<select|gpt-/);
+    h.click(h.by('paper','close'));h.click(h.by('commands','draw'));
+    h.clock.tick(1050);await settle();
+    assert.equal(h.read().actorSeat,1);assert.ok(h.dom.nodes.get('catSpeech').hidden);
+    assert.deepEqual(urls,['/api/ai-status']);
+  }
+});
+test('saved rules preference wins, stale model choice is ignored on re-enable',async t=>{
+  const seen=[];
+  const h=desk({snapshot:create(2,2).snapshot(),preferences:{'miao.aiMode':'rules','miao.aiModel':AI.models[2]},
+    fetch:async(url,opts)=>{
+      if(url.endsWith('status'))return response({available:true});
+      seen.push(JSON.parse(opts.body));return response({fallback:true});
+    }});
+  t.after(h.stop);await settle();
+  h.click(h.dom.nodes.get('menu'));
+  const toggle=h.by('paper','toggleAI');
+  assert.equal(toggle.getAttribute('aria-pressed'),'false');
+  h.click(toggle);h.click(h.by('paper','close'));h.click(h.by('commands','draw'));await settle();
+  assert.equal(seen[0].model,AI.models[0]);assert.ok(h.dom.nodes.get('catSpeech').hidden);
+});
+test('server override is restricted to allowed models and never legitimizes an invalid request',async()=>{
+  for(const override of [AI.models[1],'unsupported']){
+    const seen=[];
+    const api=createAI({env:{...env,OPENAI_AI_MODEL:override},request:(_,opts)=>{
+      seen.push(JSON.parse(opts.body).model);return answer();
+    }});
+    await api.decide(input());
+    assert.equal((await api.decide({...input(),model:'invalid'})).reason,'model');
+    assert.deepEqual(seen,[override==='unsupported'?AI.models[0]:override]);
   }
 });

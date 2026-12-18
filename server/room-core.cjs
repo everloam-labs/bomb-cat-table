@@ -32,7 +32,7 @@ function sanitizeName(raw, fallback) {
 const EMOTE_IDS = new Set(['smug','hurry','bomb','haha','mercy','watch','cool','sweat','nice']);
 
 function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clearTimer, now = Date.now, rng = Math.random } = {}) {
-  let model = null, roles = [], budget = 18, roundKey, pendingAI, speech, speechId = 0;
+  let model = null, roles = [], budget = brain.roundBudget, roundKey, pendingAI, speech, speechId = 0;
   function cancelAI() {
     pendingAI?.abort();
     pendingAI = null;
@@ -296,7 +296,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     g = game(seats.length, rng);
     model = ai?.status().available && brain.models.includes(selected) ? selected : null;
     roles = brain.assign(seats.length);
-    budget = 18;
+    budget = brain.roundBudget;
     roundKey = 'room-' + randomToken();
     // Patch real player nicknames into engine state
     g.s.p.forEach((p, i) => {

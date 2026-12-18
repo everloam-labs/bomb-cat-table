@@ -129,7 +129,7 @@ function surface({snapshot,storage,fetch,width,height,preferences={},reduced=tru
   }
   // Non-production test instrumentation observes only the rendered document,
   // the same registry the browser would see, and UI animation callbacks.
-  observe?.({emit,doc,nodes,frames,registry});
+  observe?.({emit,doc,nodes,frames,registry,localStorage});
   return Object.freeze({
     list(){return [...registry.values()].map(t=>clean({name:t.name,description:t.description,inputSchema:t.inputSchema}))},
     call(name,input){

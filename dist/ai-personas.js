@@ -23,7 +23,9 @@ function assign(n,rng=Math.random){
 }
 function clean(value){
   if(typeof value!=='string')return '';
-  return [...value.replace(/<[^>]*>/g,'').replace(/[^\p{Script=Han}a-zA-Z0-9，。！？、…～~!?]/gu,'')].slice(0,16).join('');
+  const line=value.replace(/<[^>]*>/g,'').replace(/[^\p{Script=Han}a-zA-Z0-9，。！？、…～~!?]/gu,'');
+  if(/gpt\d/i.test(line)||personas.some(p=>line.includes(p.split('，')[0])))return '';
+  return [...line].slice(0,16).join('');
 }
 // Only retain public facts. Raw event text can contain the local player's draw or stolen card.
 function remember(s,previous){
@@ -87,6 +89,6 @@ function payload(g,i,persona,actions,playerEmote=''){
     recentEvents:s.publicEvents||[],playerEmote,myHand:s.p[i].h.map(c=>rules.name(c.type)),
     legalActions:actions.map(({desc},index)=>({index,desc}))};
 }
-const api={models,personas,assign,clean,remember,responder,choices,payload,faces};
+const api={roundBudget:24,models,personas,assign,clean,remember,responder,choices,payload,faces};
 if(typeof module!=='undefined')module.exports=api;else root.MiaoAI=api;
 })(globalThis);
