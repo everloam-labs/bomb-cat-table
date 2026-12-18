@@ -176,34 +176,69 @@ test('Opus tuning preserves other formats, adjusts sender, speech capture and in
   rtc.leave();
 });
 
-test('disconnect grace, failed ICE restart, recovery, retry cap and seat cleanup',async t=>{
+test('ICE recovery has bounded backoff, resets on success and cancels on drop',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const tick=async ms=>{t.mock.timers.tick(ms);await flush()};
-  for(const seat of [0,1]){
-    const {rtc,host,pcs,notices,events}=setup(seat);
-    const restarts=[];
-    host.RTCPeerConnection.prototype.createOffer=async opts=>{
-      if(opts)restarts.push(opts);
-      return {type:'offer',sdp:'restart'};
-    };
-    await rtc.join();rtc.sync(both);await flush();
-    const pc=pcs[0];
-    function ice(state){pc.iceConnectionState=state;pc.oniceconnectionstatechange()}
-    ice('disconnected');await tick(2499);assert.equal(restarts.length,0);
-    ice('connected');await tick(3000);assert.equal(restarts.length,0);
-    ice('disconnected');await tick(2500);
-    assert.deepEqual(restarts,seat?[]:[{iceRestart:true}]);
-    ice('completed');restarts.length=0;
-    pc.connectionState='failed';pc.onconnectionstatechange();ice('failed');await tick(0);
-    assert.equal(restarts.length,seat?0:1);
-    await tick(2500);assert.equal(restarts.length,seat?0:2);
-    assert.deepEqual(notices,[]);await tick(5000);
-    assert.deepEqual(notices,['语音连接失败，请退出语音后重试']);
-    ice('failed');await tick(10000);assert.equal(restarts.length,seat?0:2);
-    ice('connected');ice('disconnected');events.pagehide();
-    await tick(10000);assert.equal(restarts.length,seat?0:2);
-    assert.equal(notices.length,1);assert.ok(pc.closed);
+  const {rtc,pcs,notices}=setup();
+  await rtc.join();rtc.sync(both);await flush();
+  const pc=pcs[0],restarts=[];
+  pc.createOffer=async opts=>{restarts.push(opts);return {type:'offer',sdp:'retry'}};
+  function ice(state){pc.iceConnectionState=state;pc.oniceconnectionstatechange()}
+  ice('disconnected');await tick(2999);ice('connected');await tick(5000);
+  assert.equal(restarts.length,0);
+  ice('failed');ice('failed');
+  for(const [i,delay] of [1500,3000,5000,8000].entries()){
+    await tick(delay-1);assert.equal(restarts.length,i);
+    await tick(1);assert.deepEqual(restarts[i],{iceRestart:true});
   }
+  assert.deepEqual(notices,[]);await tick(8000);
+  assert.deepEqual(notices,['语音连接不稳定，请稍候或重进语音']);
+  ice('failed');await tick(10000);assert.equal(restarts.length,4);
+  ice('completed');ice('failed');await tick(1500);assert.equal(restarts.length,5);
+  rtc.sync([both[0]]);await tick(10000);
+  assert.equal(restarts.length,5);assert.ok(pc.closed);rtc.leave();
+});
+
+test('answerer requests immediate ICE repair via smaller seat, throttles and stops on leave',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const tick=async ms=>{t.mock.timers.tick(ms);await flush()};
+  const a=setup(),b=setup(1);
+  for(const x of [a,b]){await x.rtc.join();x.rtc.sync(both)}
+  await flush();
+  const offers=[],pc=b.pcs[0];
+  a.pcs[0].createOffer=async opts=>{offers.push(opts);return {type:'offer',sdp:'retry'}};
+  function ice(state){pc.iceConnectionState=state;pc.oniceconnectionstatechange()}
+  ice('disconnected');await tick(2999);assert.equal(b.sent.length,1);
+  await tick(1);
+  assert.deepEqual(b.sent[1],{type:'rtc_signal',toSeat:0,seatRevision:0,fromEpoch:12,toEpoch:11,signal:{type:'ice_restart'}});
+  for(let i=0;i<3;i++)await a.rtc.signal({...b.sent[1],fromSeat:1});
+  assert.deepEqual(offers,[{iceRestart:true}]);
+  a.rtc.leave();
+  ice('failed');await tick(3000);await tick(5000);await tick(8000);
+  assert.equal(b.sent.length,4);
+  ice('connected');ice('failed');await tick(0);assert.equal(b.sent.length,5);
+  b.rtc.leave();await tick(10000);assert.equal(b.sent.length,6);
+  assert.equal(offers.length,1);
+});
+
+test('reannounce retains muted stream and peers, foreground resumes suspended audio',async()=>{
+  const {rtc,host,events,pcs,track,sent,audio}=setup();
+  let context,plays=0;
+  host.AudioContext=class extends host.AudioContext{
+    constructor(){super();context=this}
+    async resume(){this.state='running'}
+  };
+  rtc.reannounce();assert.equal(sent.length,0);
+  await rtc.join();rtc.sync(both);await flush();
+  rtc.toggleMute();rtc.sync(both);rtc.reannounce();
+  assert.deepEqual(sent.at(-1),{type:'rtc_state',joined:true,muted:true});
+  assert.equal(pcs.length,1);assert.ok(!pcs[0].closed&&!track.stopped&&!track.enabled);
+  pcs[0].ontrack({streams:[{getTracks:()=>[]}]});
+  audio[0].paused=true;audio[0].play=async()=>{plays++};context.state='suspended';
+  host.document.hidden=true;events.visibilitychange();assert.equal(plays,0);
+  host.document.hidden=false;events.visibilitychange();
+  assert.equal(context.state,'running');assert.equal(plays,1);
+  rtc.leave();rtc.reannounce();assert.equal(sent.at(-1).joined,false);
 });
 
 const turn=[{urls:['turn:relay.test:3478?transport=udp'],username:'test',credential:'fixture'}];

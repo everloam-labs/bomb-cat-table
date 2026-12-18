@@ -339,6 +339,11 @@ function handleOnlineRoom(msg){
     lastOnlineRoundId!==msg.state?.roundId||(s?.phase==='end'&&msg.state?.phase!=='end');
   onlineRoom=msg;onlineMode=true;
   rtc?.sync(msg.voicePeers||[],msg.mySeat,msg.seatRevision);
+  if(restoredSocket&&call.joined)rtc?.reannounce();
+  // A local exit during the outage could not reach the server.
+  else if(!call.joined&&!call.joining&&msg.voicePeers?.some(p=>p.seat===msg.mySeat)){
+    onlineApi.send({type:'rtc_state',joined:false});
+  }
   if(new URLSearchParams(location.search).get('room')!==msg.code)updateRoomUrl(msg.code);
   if(msg.phase==='lobby'||!msg.state){
     resetOnlineRound();g=null;s=null;
@@ -410,10 +415,10 @@ function joinOnlineRoom(code){
     onError:err=>{notice(err);setOnlineStatus(err)},
     onStatus:st=>{
       if(st==='reconnecting'){
-        reconnecting=true;rtc?.leave();clearStolenGhost();resetParty();
+        reconnecting=true;clearStolenGhost();resetParty();
         notice('网络波动，正在自动重连房间…');
       }
-      else if(st==='offline')setOnlineStatus('连接已断开，请重新加入');
+      else if(st==='offline'){rtc?.leave();setOnlineStatus('连接已断开，请重新加入')}
     }
   });
 }
@@ -511,7 +516,8 @@ function roomMusic(){
 const bgm=roomMusic();
 let call={peers:[],silenced:new Set()},speakers=new Set();
 const rtc=globalThis.MiaoRtc?.create({
-  send:msg=>onlineApi.send(msg),onNotice:notice,
+  // Capture may finish during a socket outage. The restored snapshot reannounces it.
+  send:msg=>(reconnecting&&msg.type==='rtc_state'&&msg.joined)||onlineApi.send(msg),onNotice:notice,
   onSpeaking:active=>{speakers=active;paintSpeakers()},
   onState:state=>{call=state;bgm?.duck(state.joined);paintVoice()}
 });

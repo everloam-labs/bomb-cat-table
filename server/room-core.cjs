@@ -110,8 +110,10 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
         voicePeers.get(token)?.epoch !== fromEpoch) return;
     const actor = seatByToken(token), target = seats[toSeat];
     if (!actor?.connected || !target?.connected || target === actor || target.kind !== 'human' ||
-        voicePeers.get(target.token)?.epoch !== toEpoch || !['offer', 'answer', 'candidate'].includes(signal?.type)) return;
-    if (signal.type === 'candidate' ? typeof signal.candidate?.candidate !== 'string' :
+        voicePeers.get(target.token)?.epoch !== toEpoch || !['offer', 'answer', 'candidate', 'ice_restart'].includes(signal?.type)) return;
+    if (signal.type === 'ice_restart') {
+      if (revision !== seatRevision || actor.seat <= toSeat || Object.keys(signal).length !== 1) return;
+    } else if (signal.type === 'candidate' ? typeof signal.candidate?.candidate !== 'string' :
         typeof signal.sdp !== 'string') return;
     let encoded;
     try { encoded = JSON.stringify(signal); } catch { return; }
@@ -159,7 +161,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     // 1. Reconnect existing token
     const existing = seatByToken(token);
     if (existing) {
-      const wasJoined = voicePeers.delete(token);
+      const wasJoined = existing.connected && voicePeers.delete(token);
       cancelGrace(token);
       existing.connected = true;
       existing.left = false;
@@ -196,7 +198,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
   function leave(token, connId, { explicitLeave = false } = {}) {
     const entry = seatByToken(token);
     if (!entry?.connected || entry.connId !== connId) return;
-    const wasJoined = voicePeers.delete(token);
+    const wasJoined = (explicitLeave || !scheduleTimer) && voicePeers.delete(token);
     entry.connected = false;
     entry.left = explicitLeave;
     scheduleDeparture(entry, explicitLeave);
@@ -209,6 +211,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     const expire = () => {
       if (entry.connected || entry.connId !== connId || !seats.includes(entry)) return;
       grace.delete(token);
+      voicePeers.delete(token);
       if (hostToken === token) {
         const order = seats.slice(entry.seat + 1).concat(seats.slice(0, entry.seat));
         const online = order.filter(s => s.connected && s.token);
@@ -221,7 +224,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
       }
     };
     if (explicitLeave || !scheduleTimer) return expire();
-    if (phase === 'lobby' || token === hostToken) {
+    if (phase === 'lobby' || token === hostToken || voicePeers.has(token)) {
       grace.set(token, scheduleTimer(() => { expire(); notify(); }, 5000));
     }
   }
@@ -292,6 +295,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
         takeover: false
       });
     }
+    for (const s of seats) if (!s.connected) voicePeers.delete(s.token);
     seats = finalSeats;
     maxSeats = seats.length;
     g = game(seats.length, rng);

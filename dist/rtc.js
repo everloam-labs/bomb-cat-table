@@ -104,7 +104,12 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
     }
     onSpeaking(active);
   }
+  function resumePlayback(){
+    if(context?.state==='suspended')context.resume()?.catch(()=>{});
+    for(const {audio} of links.values())if(audio?.paused)audio.play()?.catch(()=>{});
+  }
   function visibility(){
+    if(stream&&!host.document.hidden)resumePlayback();
     if(timer!=null)host.clearInterval(timer);
     timer=null;
     if(context&&stream&&!host.document.hidden)timer=host.setInterval(sample,120);
@@ -148,39 +153,55 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
       link.audio.play()?.catch(()=>{if(current())onNotice('请点一下页面恢复语音播放')});
       meter(seat,streams[0]);
     };
-    let attempts=0,failed=false,grace=false;
-    function scheduleRetry(ms){
-      clearTimeout(link.retryTimer);
-      link.retryTimer=setTimeout(()=>{
-        link.retryTimer=null;grace=false;
-        if(!current())return;
-        if(attempts===2){
-          failed=true;
-          onNotice('语音连接失败，请退出语音后重试');
-          return;
-        }
-        attempts++;
-        // Only the original offerer restarts ICE. Keep the same seat epochs.
-        if(mySeat<seat)link.enqueue(async()=>{
-          try{
-            const offer=await pc.createOffer?.({iceRestart:true});
-            if(offer&&attempts)await describe(offer);
-          }catch{/* The next retry or final timeout handles this failure. */}
-        });
-        scheduleRetry(2500*attempts);
-      },ms);
+    const offerer=mySeat<seat,delays=[1500,3000,5000,8000],limit=offerer?4:3;
+    let attempts=0,state,grace=false,warned=false;
+    function reset(){
+      clearTimeout(link.retryTimer);link.retryTimer=null;
+      attempts=0;grace=warned=false;
     }
-    function connection(state){
+    function schedule(ms){
+      clearTimeout(link.retryTimer);
+      link.retryTimer=setTimeout(retry,ms);
+    }
+    function retry(){
+      clearTimeout(link.retryTimer);link.retryTimer=null;grace=false;
       if(!current())return;
-      if(['connected','completed'].includes(state)){
-        clearTimeout(link.retryTimer);link.retryTimer=null;
-        attempts=0;failed=grace=false;
-      }else if(!failed&&state==='failed'&&(grace||link.retryTimer==null)){
-        grace=false;scheduleRetry(0);
-      }else if(!failed&&state==='disconnected'&&link.retryTimer==null){
-        grace=true;scheduleRetry(2500);
+      if(attempts>=limit){
+        if(state==='failed'&&!warned){
+          warned=true;
+          onNotice('语音连接不稳定，请稍候或重进语音');
+        }
+        return;
+      }
+      attempts++;
+      if(offerer)link.enqueue(async()=>{
+        if(!attempts)return;
+        try{
+          const offer=await pc.createOffer({iceRestart:true});
+          if(attempts)await describe(offer);
+        }catch{/* Retry on the same connection without closing its audio. */}
+      });
+      else relay({type:'ice_restart'});
+      // Allow the last offer time to connect before warning.
+      schedule(delays[attempts]??8000);
+    }
+    function connection(next){
+      if(!current())return;
+      state=next;
+      if(state==='connected'||state==='completed')reset();
+      else if(state==='failed'&&(grace||link.retryTimer==null)){
+        grace=false;
+        schedule(offerer&&!attempts?delays[0]:0);
+      }else if(state==='disconnected'&&link.retryTimer==null&&attempts<limit){
+        grace=true;schedule(3000);
       }
     }
+    link.restore=()=>{
+      reset();
+      // A peer may have offered while our signaling socket was down.
+      if(state==='failed'||state==='disconnected'||pc.signalingState==='have-local-offer'||
+         (!offerer&&!pc.remoteDescription))retry();
+    };
     pc.onconnectionstatechange=()=>connection(pc.connectionState);
     pc.oniceconnectionstatechange=()=>connection(pc.iceConnectionState);
     for(const track of stream.getAudioTracks())tuneSender(pc.addTrack(track,stream));
@@ -197,15 +218,19 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
     }
     // Serialize async descriptions so trickle ICE cannot race setRemoteDescription.
     link.enqueue=job=>link.queue=link.queue.then(()=>current()&&job()).catch(()=>{
-      if(current())onNotice('语音连接异常，请退出语音后重试');
+      if(current()&&!attempts)onNotice('语音连接异常，请退出语音后重试');
     });
     link.receive=signal=>link.enqueue(async()=>{
+      if(signal.type==='ice_restart'){
+        if(offerer&&!attempts)retry();
+        return;
+      }
       if(signal.type==='candidate'){
         if(pc.remoteDescription)await pc.addIceCandidate(signal.candidate);
         else if(link.pendingCandidates.length<128)link.pendingCandidates.push(signal.candidate);
         return;
       }
-      if(signal.type!==(mySeat<seat?'answer':'offer'))return;
+      if(signal.type!==(offerer?'answer':'offer'))return;
       const tuned=tuneOpus(signal);
       try{await pc.setRemoteDescription(tuned)}
       catch(error){
@@ -215,7 +240,7 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
       for(const candidate of link.pendingCandidates.splice(0))await pc.addIceCandidate(candidate);
       if(current()&&signal.type==='offer')await describe(await pc.createAnswer());
     });
-    if(mySeat<seat)link.enqueue(async()=>describe(await pc.createOffer()));
+    if(offerer)link.enqueue(async()=>describe(await pc.createOffer()));
   }
   function sync(list,seat=mySeat,revision=seatRevision){
     if(mySeat!==seat||seatRevision!==revision){
@@ -273,6 +298,11 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
       onNotice('无法开启麦克风，不影响正常打牌');
     }
   }
+  function reannounce(){
+    if(!stream||stream.active===false)return;
+    announce();
+    for(const link of links.values())link.restore();
+  }
   function toggleMute(){
     if(!stream)return;
     muted=!muted;
@@ -303,15 +333,12 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
   }
   host.document?.addEventListener?.('visibilitychange',visibility);
   host.addEventListener?.('pagehide',leave);
-  host.document?.addEventListener?.('pointerdown',()=>{
-    for(const {audio} of links.values())if(audio?.paused)audio.play()?.catch(()=>{});
-    if(context?.state==='suspended')context.resume()?.catch(()=>{});
-  });
+  host.document?.addEventListener?.('pointerdown',resumePlayback);
   function signal({fromSeat,fromEpoch,toEpoch,signal}){
     const link=links.get(fromSeat);
     if(link&&link.remoteEpoch===fromEpoch&&link.localEpoch===toEpoch)return link.receive(signal);
   }
-  return {join,leave,toggleMute,setPeerMuted,sync,signal};
+  return {join,leave,reannounce,toggleMute,setPeerMuted,sync,signal};
 }
 if(typeof module!=='undefined')module.exports={create,iceConfig};else root.MiaoRtc={create};
 })(globalThis);

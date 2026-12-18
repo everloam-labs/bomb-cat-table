@@ -6,7 +6,7 @@ const {game}=require('../dist/engine.js');
 
 // Supply the browser APIs missing from the shared table surface. Exercise the
 // real scripts through socket events, rendered controls and pointer gestures.
-function client(t,Audio,{reduced=true,epoch,available=false}={}){
+function client(t,Audio,{reduced=true,epoch,available=false,mic}={}){
   const sockets=[],requests=[],urls=[],tokens=new Map();
   class Socket{
     constructor(url){this.url=url;this.sent=[];this.readyState=1;sockets.push(this)}
@@ -22,6 +22,12 @@ function client(t,Audio,{reduced=true,epoch,available=false}={}){
     Object.assign(ctx,{sessionStorage:{getItem:k=>tokens.get(k),setItem:(k,v)=>tokens.set(k,v),removeItem:k=>tokens.delete(k)},
       location,URLSearchParams,Audio,WebSocket:Socket,setInterval:()=>1,clearInterval(){},
       fetch:url=>url==='/api/ai-status'?Promise.resolve({ok:true,json:async()=>({available})}):new Promise(resolve=>requests.push(code=>resolve({ok:true,json:async()=>({ok:true,code})})))});
+    if(mic){
+      ctx.RTCPeerConnection=class {};
+      ctx.navigator={mediaDevices:{getUserMedia:async()=>({getTracks:()=>[mic],getAudioTracks:()=>[mic]})}};
+      const fetch=ctx.fetch;
+      ctx.fetch=url=>url==='/api/rtc-config'?Promise.resolve({ok:false}):fetch(url);
+    }
     Object.assign(ctx.window,{innerWidth:360,innerHeight:800,history:{
       replaceState(_,__,url){urls.push(url);location.href=new URL(url,location).href}
     }});
@@ -59,6 +65,39 @@ test('network loss keeps the token, menu exit sends leave before close and forge
   assert.deepEqual(b.sent.at(-1),{type:'leave'});
   assert.equal(b.readyState,3);
   assert.equal(h.tokens.has(key),false);
+});
+
+test('room socket retries keep the microphone, reannounce once and release on final offline',async t=>{
+  const mic={stop(){this.stopped=true}},h=client(t,null,{mic}),a=h.join('BBBB');
+  const snapshot={type:'room',code:'BBBB',phase:'lobby',mySeat:0,seatRevision:0,roster:[{seat:0,name:'猫'}]};
+  a.emit({type:'joined',code:'BBBB',token:'seat'});
+  a.emit(snapshot);h.clickId('roomMic');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(a.sent.at(-1),{type:'rtc_state',joined:true,muted:false});
+  h.clickId('roomMic');
+  a.close();h.clock.tick(701);assert.ok(!mic.stopped);
+  const b=h.sockets.at(-1);b.open();b.emit(snapshot);b.emit(snapshot);
+  assert.deepEqual(b.sent.filter(m=>m.type==='rtc_state'),[{type:'rtc_state',joined:true,muted:true}]);
+  for(let i=0;i<6;i++){
+    h.sockets.at(-1).close();h.clock.tick(4001);assert.ok(!mic.stopped);
+  }
+  h.sockets.at(-1).close();assert.ok(mic.stopped);
+});
+
+test('capture finishing during reconnect survives, but leaving while disconnected stays off',async t=>{
+  const mic={stop(){this.stopped=true}},h=client(t,null,{mic}),a=h.join('BBBB');
+  const snapshot={type:'room',code:'BBBB',phase:'lobby',mySeat:0,seatRevision:0,roster:[{seat:0,name:'猫'}]};
+  a.emit({type:'joined',code:'BBBB',token:'seat'});
+  a.emit(snapshot);h.clickId('roomMic');a.close();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(!mic.stopped);
+  h.clock.tick(701);
+  const b=h.sockets.at(-1);b.open();b.emit(snapshot);
+  assert.deepEqual(b.sent.at(-1),{type:'rtc_state',joined:true,muted:false});
+  b.close();h.clickId('roomMicExit');assert.ok(mic.stopped);
+  h.clock.tick(701);
+  const c=h.sockets.at(-1);c.open();c.emit({...snapshot,voicePeers:[{seat:0,epoch:1,muted:false}]});
+  assert.deepEqual(c.sent.filter(m=>m.type==='rtc_state'),[{type:'rtc_state',joined:false}]);
 });
 
 test('late socket events cannot replace a newer room, reconnect or interrupt solo play',t=>{
