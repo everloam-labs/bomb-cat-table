@@ -19,7 +19,7 @@ function randomCode() {
 }
 
 function randomToken() {
-  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10) + '-' + Math.random().toString(36).slice(2, 8);
+  return globalThis.crypto.randomUUID();
 }
 
 function sanitizeName(raw, fallback) {
@@ -27,12 +27,20 @@ function sanitizeName(raw, fallback) {
   return s || fallback;
 }
 
-function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTimer, rng = Math.random } = {}) {
+function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTimer, now = Date.now, rng = Math.random } = {}) {
   let maxSeats = 4;
   let fillBots = true;
   let phase = 'lobby'; // 'lobby' | 'play'
   let hostToken = null;
   let g = null;
+  let roundId = 0;
+  let reactionId = 0;
+  let nextConnId = 0;
+  const grace = new Map();
+  const cancelGrace = token => {
+    if (grace.has(token)) clearTimer?.(grace.get(token));
+    grace.delete(token);
+  };
   let seats = []; // [{ seat, kind: 'human'|'bot'|'agent', name, token, connected, avatar, takeover }]
   let reactionPassed = new Set();
   let reactionEndsAt = 0;
@@ -40,7 +48,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
   let botTimer = null;
   let eventMeta = new Map(); // event.num -> structured public/private metadata for personalized log text
 
-  const notify = () => { if (typeof onBroadcast === 'function') onBroadcast(); };
+  const notify = viewer => { if (typeof onBroadcast === 'function') onBroadcast(viewer); };
   const stopReactionTimer = () => {
     if (reactionTimer !== null) { clearTimer?.(reactionTimer); reactionTimer = null; }
     reactionEndsAt = 0;
@@ -48,7 +56,11 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
   const stopBotTimer = () => {
     if (botTimer !== null) { clearTimer?.(botTimer); botTimer = null; }
   };
-  const stopAllTimers = () => { stopReactionTimer(); stopBotTimer(); };
+  const stopAllTimers = () => {
+    stopReactionTimer();
+    stopBotTimer();
+    for (const key of grace.keys()) cancelGrace(key);
+  };
 
   function seatByToken(token) {
     return token ? seats.find(s => s.token === token) || null : null;
@@ -65,10 +77,12 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     // 1. Reconnect existing token
     const existing = seatByToken(token);
     if (existing) {
+      cancelGrace(token);
       existing.connected = true;
+      existing.connId = ++nextConnId;
+      if (!hostToken) hostToken = token;
       if (rawName && phase === 'lobby') existing.name = sanitizeName(rawName, existing.name);
-      notify();
-      return { ok: true, token: existing.token, seat: existing.seat, host: existing.token === hostToken, reconnected: true };
+      return { ok: true, connId: existing.connId, token: existing.token, seat: existing.seat, host: existing.token === hostToken, reconnected: true };
     }
     if (phase !== 'lobby') {
       return { ok: false, error: '牌局已开始，暂不支持中途加入。请等待下一局或用原设备重连。' };
@@ -83,6 +97,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
       seat: idx,
       kind: isAgent ? 'agent' : 'human',
       name: nickname,
+      connId: ++nextConnId,
       token: newToken,
       connected: true,
       avatar: idx % 8,
@@ -91,25 +106,38 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     seats.push(entry);
     if (!hostToken) hostToken = newToken;
     if (seats.length > maxSeats) maxSeats = seats.length;
-    notify();
-    return { ok: true, token: newToken, seat: idx, host: newToken === hostToken, reconnected: false };
+    return { ok: true, connId: entry.connId, token: newToken, seat: idx, host: newToken === hostToken, reconnected: false };
   }
 
-  function leave(token) {
+  function leave(token, connId, { explicitLeave = false } = {}) {
     const entry = seatByToken(token);
-    if (!entry) return;
-    if (phase === 'lobby') {
-      seats = seats.filter(s => s.token !== token);
-      seats.forEach((s, i) => { s.seat = i; s.avatar = i % 8; });
-      if (hostToken === token) hostToken = seats[0]?.token || null;
-    } else {
-      entry.connected = false;
-    }
+    if (!entry?.connected || entry.connId !== connId) return;
+    entry.connected = false;
+    const expire = () => {
+      if (entry.connected || entry.connId !== connId || !seats.includes(entry)) return;
+      grace.delete(token);
+      if (hostToken === token) {
+        const order = seats.slice(entry.seat + 1).concat(seats.slice(0, entry.seat));
+        const online = order.filter(s => s.connected && s.token);
+        hostToken = (online.find(s => s.kind === 'human') || online[0])?.token ?? null;
+      }
+      if (phase === 'lobby') {
+        seats = seats.filter(s => s !== entry);
+        seats.forEach((s, i) => { s.seat = i; s.avatar = i % 8; });
+      }
+      notify();
+    };
+    if (explicitLeave || !scheduleTimer) return expire();
+    if (phase === 'lobby' || token === hostToken) grace.set(token, scheduleTimer(expire, 5000));
     notify();
+  }
+
+  function isHostOnline(token) {
+    return !!token && token === hostToken && seatByToken(token)?.connected;
   }
 
   function configure(token, opts = {}) {
-    if (token !== hostToken || phase !== 'lobby') return { ok: false, error: '仅房主可在大厅修改设置。' };
+    if (!isHostOnline(token) || phase !== 'lobby') return { ok: false, error: '仅房主可在大厅修改设置。' };
     if (Number.isInteger(opts.maxSeats)) {
       maxSeats = Math.max(Math.max(2, seats.length), Math.min(8, opts.maxSeats));
     }
@@ -120,12 +148,12 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
   function toggleTakeover(token, targetLocalSeat) {
     const actor = seatByToken(token);
-    if (!actor || phase !== 'play' || !g) return { ok: false, error: '当前不可切换托管。' };
+    if (!actor?.connected || phase !== 'play' || !g) return { ok: false, error: '当前不可切换托管。' };
     const n = seats.length;
     const globalSeat = (Number(targetLocalSeat) + actor.seat) % n;
     const target = seats[globalSeat];
     if (!target || target.kind === 'bot') return { ok: false, error: '无效席位。' };
-    if (token !== hostToken && token !== target.token) return { ok: false, error: '仅房主或本人可切换托管。' };
+    if (!isHostOnline(token) && token !== target.token) return { ok: false, error: '仅房主或本人可切换托管。' };
     target.takeover = !target.takeover;
     scheduleNext();
     notify();
@@ -142,8 +170,9 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
   }
 
   function start(token) {
-    if (token !== hostToken) return { ok: false, error: '只有房主可以开始游戏。' };
-    const humanSeats = seats.filter(s => s.kind !== 'bot');
+    if (!isHostOnline(token)) return { ok: false, error: '只有房主可以开始游戏。' };
+    if (phase !== 'lobby' && g?.s.phase !== 'end') return { ok: false, error: '牌局进行中，不能重新开始。' };
+    const humanSeats = seats.filter(s => s.kind !== 'bot' && s.connected);
     const targetCount = fillBots ? Math.max(2, Math.min(8, Math.max(maxSeats, humanSeats.length))) : humanSeats.length;
     if (targetCount < 2) return { ok: false, error: '至少需要 2 位玩家（或开启电脑补位）。' };
 
@@ -173,6 +202,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     g = game(seats.length, rng);
     // Patch real player nicknames into engine state
     g.s.p.forEach((p, i) => { p.name = seats[i].name; });
+    roundId++;
     phase = 'play';
     reactionPassed = new Set();
     eventMeta = new Map();
@@ -185,27 +215,35 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
   }
 
   function backToLobby(token) {
-    if (token !== hostToken) return { ok: false, error: '只有房主可以返回房间大厅。' };
+    if (!isHostOnline(token)) return { ok: false, error: '只有房主可以返回房间大厅。' };
     stopAllTimers();
     g = null;
     phase = 'lobby';
-    seats = seats.filter(s => s.kind !== 'bot');
+    seats = seats.filter(s => s.kind !== 'bot' && s.connected);
     seats.forEach((s, i) => { s.seat = i; s.avatar = i % 8; s.takeover = false; });
     notify();
     return { ok: true };
   }
 
   // Record semantic metadata so each seat sees personalized, leak-free Chinese text
-  function captureEventMeta(prevSerial, beforePending) {
+  function handIds() {
+    return new Set(g.s.p[g.s.actor].h.map(c => c.id));
+  }
+
+  function captureEventMeta(prevSerial, beforePending, beforeHand) {
     if (!g || g.s.serial === prevSerial) return;
     const e = g.s.event;
     if (!e) return;
     const q = g.s.pending || beforePending;
+    // The active player receives all three kinds of transfers, including gifts.
+    const recipient = e.mode === 'gift' ? q?.source : e.who;
+    const gained = ['draw', 'gift', 'steal'].includes(e.mode)
+      ? g.s.p[recipient].h.find(c => !beforeHand.has(c.id)) : null;
     eventMeta.set(e.num, {
       mode: e.mode,
       who: e.who,
       faces: e.faces ? e.faces.slice() : [],
-      privateType: e.privateType || null,
+      privateType: gained?.type || e.privateType || null,
       source: q?.source ?? null,
       target: q?.target ?? null,
       key: q?.key ?? null,
@@ -290,7 +328,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
   // Eligible humans who can still react with a Nope during current reaction window
   function eligibleReactionHumans() {
-    if (!g || g.s.phase !== 'reaction') return [];
+    if (!g || g.s.phase !== 'reaction' || now() >= reactionEndsAt) return [];
     const q = g.s.pending;
     const lastActor = q.chain.length ? q.chain[q.chain.length - 1] : q.source;
     const out = [];
@@ -307,11 +345,12 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     if (!g || g.s.phase !== 'reaction') return;
     stopReactionTimer();
     const prevSerial = g.s.serial;
+    const beforeHand = handIds();
     const beforePending = g.s.pending;
     // Fast-forward engine cursor to end of order so g.resolve() succeeds
     g.s.pending.cursor = g.s.pending.order.length;
     g.resolve();
-    captureEventMeta(prevSerial, beforePending);
+    captureEventMeta(prevSerial, beforePending, beforeHand);
     reactionPassed = new Set();
     scheduleNext();
     notify();
@@ -324,13 +363,14 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     if (seatIdx === lastActor || !g.s.p[seatIdx].alive) return false;
     if (!g.s.p[seatIdx].h.some(c => c.type === 'nope')) return false;
     const prevSerial = g.s.serial;
+    const beforeHand = handIds();
     const beforePending = q;
     // Position seatIdx as current responder so engine.react validates cleanly
     q.order = [seatIdx];
     q.cursor = 0;
     const ok = g.react(seatIdx, true);
     if (!ok) return false;
-    captureEventMeta(prevSerial, beforePending);
+    captureEventMeta(prevSerial, beforePending, beforeHand);
     reactionPassed = new Set();
     openReactionWindow(true);
     notify();
@@ -340,7 +380,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
   function openReactionWindow(isCounter = false) {
     stopReactionTimer();
     if (!g || g.s.phase !== 'reaction') return;
-    const humans = eligibleReactionHumans();
+    const windowId = ++reactionId;
     const botsWithNope = [];
     const q = g.s.pending;
     const lastActor = q.chain.length ? q.chain[q.chain.length - 1] : q.source;
@@ -356,27 +396,16 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
       return intends;
     });
 
-    if (humans.length > 0) {
-      const ms = isCounter ? COUNTER_REACTION_MS : REACTION_MS;
-      reactionEndsAt = Date.now() + ms;
-      reactionTimer = scheduleTimer ? scheduleTimer(() => {
-        reactionTimer = null;
-        if (botWantsNope !== undefined && g?.s.phase === 'reaction') {
-          if (applyNopeFromSeat(botWantsNope)) return;
-        }
-        resolveReactionNow();
-      }, ms) : null;
-    } else if (botWantsNope !== undefined) {
-      reactionTimer = scheduleTimer ? scheduleTimer(() => {
-        reactionTimer = null;
-        applyNopeFromSeat(botWantsNope);
-      }, 620) : null;
-    } else {
-      reactionTimer = scheduleTimer ? scheduleTimer(() => {
-        reactionTimer = null;
-        resolveReactionNow();
-      }, 360) : null;
-    }
+    // Public duration depends only on visible participants, never their cards.
+    const multiplayer = seats.some((seat, i) => i !== lastActor && g.s.p[i].alive && !isBotControlled(i));
+    const ms = multiplayer ? (isCounter ? COUNTER_REACTION_MS : REACTION_MS) : 620;
+    reactionEndsAt = now() + ms;
+    reactionTimer = scheduleTimer?.(() => {
+      if (reactionId !== windowId || g?.s.phase !== 'reaction') return;
+      reactionTimer = null;
+      if (botWantsNope !== undefined && isBotControlled(botWantsNope) && applyNopeFromSeat(botWantsNope)) return;
+      resolveReactionNow();
+    }, ms) ?? null;
   }
 
   function cardValue(c) {
@@ -391,6 +420,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     if (!isBotControlled(actingSeat)) return false;
 
     const prevSerial = s.serial;
+    const beforeHand = handIds();
     const beforePending = s.pending;
     const h = s.p[actingSeat].h;
     const pick = xs => xs[Math.floor(rng() * xs.length)];
@@ -448,7 +478,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     }
 
     if (ok) {
-      captureEventMeta(prevSerial, beforePending);
+      captureEventMeta(prevSerial, beforePending, beforeHand);
       if (g.s.phase === 'reaction') openReactionWindow(false);
       else scheduleNext();
       notify();
@@ -460,7 +490,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     stopBotTimer();
     if (!g || phase !== 'play' || g.s.phase === 'end') return;
     if (g.s.phase === 'reaction') {
-      if (reactionTimer === null) openReactionWindow(false);
+      if (!reactionEndsAt) openReactionWindow(false);
       return;
     }
     const actingSeat = g.s.phase === 'favor' ? g.s.pending.target : g.s.actor;
@@ -474,13 +504,14 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
   function act(token, payload = {}) {
     const entry = seatByToken(token);
-    if (!entry || phase !== 'play' || !g || g.s.phase === 'end') {
+    if (!entry?.connected || phase !== 'play' || !g || g.s.phase === 'end') {
       return { ok: false, error: '当前不可操作。' };
     }
     const mySeat = entry.seat;
     const n = seats.length;
     const s = g.s;
     const prevSerial = s.serial;
+    const beforeHand = handIds();
     const beforePending = s.pending;
     const toGlobal = localIdx => (localIdx === null || localIdx === undefined ? null : (Number(localIdx) + mySeat) % n);
 
@@ -492,7 +523,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
         const target = toGlobal(payload.target);
         ok = g.play(ids, target, payload.wanted || null);
         if (ok) {
-          captureEventMeta(prevSerial, beforePending);
+          captureEventMeta(prevSerial, beforePending, beforeHand);
           reactionPassed = new Set();
           openReactionWindow(false);
           notify();
@@ -507,16 +538,17 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
       }
       case 'react': {
         if (s.phase !== 'reaction') return { ok: false, error: '当前不在拦截阶段。' };
+        if ((payload.reactionId !== undefined && payload.reactionId !== reactionId) ||
+            now() >= reactionEndsAt || !eligibleReactionHumans().includes(mySeat)) {
+          return { ok: false, error: '拦截窗口已失效或你不能响应。' };
+        }
         if (payload.stop) {
           ok = applyNopeFromSeat(mySeat);
           return ok ? { ok: true } : { ok: false, error: '当前不能打出否决。' };
         }
         reactionPassed.add(mySeat);
-        if (eligibleReactionHumans().length === 0) {
-          resolveReactionNow();
-        } else {
-          notify();
-        }
+        // Only the passer should see this update. A broadcast would reveal a nope.
+        notify(token);
         return { ok: true };
       }
       case 'give': {
@@ -544,7 +576,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     }
 
     if (!ok) return { ok: false, error: '操作无效，请刷新后重试。' };
-    captureEventMeta(prevSerial, beforePending);
+    captureEventMeta(prevSerial, beforePending, beforeHand);
     scheduleNext();
     notify();
     return { ok: true };
@@ -553,7 +585,8 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
   // Rotate & filter authoritative state strictly for `viewerToken` (zero info leak!)
   function snapshotFor(viewerToken) {
     const entry = seatByToken(viewerToken);
-    const mySeat = entry ? entry.seat : 0;
+    if (!entry?.connected) return null;
+    const mySeat = entry.seat;
     const isHost = !!viewerToken && viewerToken === hostToken;
     const roster = seats.map(s => ({
       seat: s.seat,
@@ -573,7 +606,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
         phase: 'lobby',
         maxSeats,
         fillBots,
-        mySeat: entry ? entry.seat : null,
+        mySeat,
         isHost,
         roster,
         state: null
@@ -658,6 +691,8 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
     const canReactNow = s.phase === 'reaction' && eligibleReactionHumans().includes(mySeat);
     const localState = {
+      roundId,
+      reactionId,
       p: rotatedPlayers,
       deck: Array.from({ length: s.deck.length }, () => null),
       phase: s.phase,
@@ -710,4 +745,57 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
   };
 }
 
-module.exports = { createRoom, randomCode };
+// Both transports use one authenticated channel per token. Replaced sockets
+// cannot receive broadcasts, issue commands or disconnect the current owner.
+function createChannel(room) {
+  const clients = new Map();
+  function broadcast(viewer) {
+    for (const [token, client] of clients) {
+      if (viewer && viewer !== token) continue;
+      const snapshot = room.snapshotFor(token);
+      if (snapshot) client.send(snapshot);
+    }
+  }
+  function connect(send) {
+    const client = { send };
+    let token, connId, closed = false;
+    function close(explicitLeave = false) {
+      if (closed) return;
+      closed = true;
+      if (clients.get(token) !== client) return;
+      clients.delete(token);
+      room.leave(token, connId, { explicitLeave });
+    }
+    function receive(msg) {
+      if (closed || !msg || typeof msg !== 'object') return;
+      if (token && clients.get(token) !== client) return;
+      if (msg.type === 'ping') return send({ type: 'pong', t: Date.now() });
+      if (msg.type === 'join' && !token) {
+        const r = room.join({ name: msg.name, token: msg.token, isAgent: !!msg.isAgent });
+        if (!r.ok) return send({ type: 'error', message: r.error });
+        token = r.token;
+        connId = r.connId;
+        clients.set(token, client);
+        send({ type: 'joined', code: room.code, token, seat: r.seat, host: r.host });
+        broadcast();
+        return;
+      }
+      if (!token) return send({ type: 'error', message: '请先加入房间。' });
+      let r;
+      switch (msg.type) {
+        case 'leave': return close(true);
+        case 'configure': r = room.configure(token, msg); break;
+        case 'start': r = room.start(token); break;
+        case 'backToLobby': r = room.backToLobby(token); break;
+        case 'toggleTakeover': r = room.toggleTakeover(token, msg.seat); break;
+        case 'act': r = room.act(token, msg); break;
+        default: return;
+      }
+      if (!r.ok) send({ type: 'error', message: r.error });
+    }
+    return { receive, close: () => close(false) };
+  }
+  return { connect, broadcast, get size() { return clients.size; } };
+}
+
+module.exports = { createRoom, randomCode, createChannel };

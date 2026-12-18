@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { createRoom, randomCode } = require('./room-core.cjs');
+const { createRoom, randomCode, createChannel } = require('./room-core.cjs');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '../dist');
@@ -50,7 +50,10 @@ function encodeFrame(text, opcode = 0x1) {
   return Buffer.concat([header, payload]);
 }
 
-function attachSocket(socket, { onMessage, onClose }) {
+function attachSocket(socket, head, channel) {
+  const limit = 256 * 1024;
+  let fragments = null;
+  let size = 0;
   let buf = Buffer.alloc(0);
   let closed = false;
 
@@ -61,20 +64,26 @@ function attachSocket(socket, { onMessage, onClose }) {
     } catch {}
   };
 
+  const session = channel.connect(send);
   const close = () => {
     if (closed) return;
     closed = true;
     try { socket.end(encodeFrame('', 0x8)); } catch {}
-    onClose?.();
+    session.close();
   };
 
-  socket.on('data', chunk => {
+  function consume(chunk) {
+    if (closed) return;
     buf = Buffer.concat([buf, chunk]);
     while (buf.length >= 2) {
       const b0 = buf[0], b1 = buf[1];
       const opcode = b0 & 0x0f;
       const masked = (b1 & 0x80) !== 0;
       let payloadLen = b1 & 0x7f;
+      const fin = !!(b0 & 0x80);
+      if (!masked || (b0 & 0x70) || ![0, 1, 8, 9, 10].includes(opcode) ||
+          (opcode >= 8 && (!fin || payloadLen > 125)) ||
+          (opcode === 0 && !fragments) || (opcode === 1 && fragments)) return close();
       let offset = 2;
       if (payloadLen === 126) {
         if (buf.length < 4) return;
@@ -85,40 +94,43 @@ function attachSocket(socket, { onMessage, onClose }) {
         payloadLen = Number(buf.readBigUInt64BE(2));
         offset = 10;
       }
-      if (payloadLen > 1024 * 256) { close(); return; }
-      const totalLen = offset + (masked ? 4 : 0) + payloadLen;
+      if (opcode < 8 && size + payloadLen > limit) return close();
+      const totalLen = offset + 4 + payloadLen;
       if (buf.length < totalLen) return;
-
-      let payload;
-      if (masked) {
-        const mask = buf.subarray(offset, offset + 4);
-        const raw = buf.subarray(offset + 4, totalLen);
-        payload = Buffer.alloc(payloadLen);
-        for (let i = 0; i < payloadLen; i++) payload[i] = raw[i] ^ mask[i & 3];
-      } else {
-        payload = buf.subarray(offset, totalLen);
-      }
+      const payload = Buffer.alloc(payloadLen);
+      for (let i = 0; i < payloadLen; i++) payload[i] = buf[offset + 4 + i] ^ buf[offset + (i & 3)];
       buf = buf.subarray(totalLen);
 
       if (opcode === 0x8) { close(); return; }
       if (opcode === 0x9) {
-        try { socket.write(encodeFrame(payload.toString('utf8'), 0xA)); } catch {}
+        try { socket.write(encodeFrame(payload, 0xA)); } catch {}
         continue;
       }
-      if (opcode === 0x1) {
-        try { onMessage(JSON.parse(payload.toString('utf8'))); } catch {}
+      if (opcode === 10) continue;
+      if (!fin || fragments) {
+        fragments ??= [];
+        if (payload.length) fragments.push(payload);
+        size += payload.length;
+        if (!fin) continue;
       }
+      const message = fragments ? Buffer.concat(fragments, size) : payload;
+      fragments = null;
+      size = 0;
+      let msg;
+      try { msg = JSON.parse(message.toString('utf8')); } catch { continue; }
+      try { session.receive(msg); } catch { return close(); }
     }
-  });
+  }
+  socket.on('data', consume);
+  socket.on('end', close);
+  socket.on('close', () => { if (!closed) { closed = true; session.close(); } });
+  socket.on('error', () => { if (!closed) { closed = true; session.close(); } });
 
-  socket.on('close', () => { if (!closed) { closed = true; onClose?.(); } });
-  socket.on('error', () => { if (!closed) { closed = true; onClose?.(); } });
-
-  return { send, close };
+  if (head.length) consume(head);
 }
 
 // Room Registry
-const rooms = new Map(); // code -> { room, clients: Set<{ ws, token }>, lastActive }
+const rooms = new Map(); // code -> { room, channel, lastActive }
 
 function getOrCreateRoom(requestedCode) {
   let code = String(requestedCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
@@ -127,18 +139,15 @@ function getOrCreateRoom(requestedCode) {
   }
   let entry = rooms.get(code);
   if (!entry) {
-    const clients = new Set();
     const room = createRoom(code, {
       scheduleTimer: (fn, ms) => setTimeout(fn, ms),
       clearTimer: id => clearTimeout(id),
-      onBroadcast: () => {
+      onBroadcast: viewer => {
         entry.lastActive = Date.now();
-        for (const c of clients) {
-          c.ws.send(room.snapshotFor(c.token));
-        }
+        entry.channel.broadcast(viewer);
       }
     });
-    entry = { room, clients, lastActive: Date.now() };
+    entry = { room, channel: createChannel(room), lastActive: Date.now() };
     rooms.set(code, entry);
   }
   entry.lastActive = Date.now();
@@ -149,7 +158,7 @@ function getOrCreateRoom(requestedCode) {
 setInterval(() => {
   const cutoff = Date.now() - 2 * 60 * 60 * 1000;
   for (const [code, entry] of rooms) {
-    if (entry.clients.size === 0 && entry.lastActive < cutoff) {
+    if (entry.channel.size === 0 && entry.lastActive < cutoff) {
       entry.room.stopAllTimers();
       rooms.delete(code);
     }
@@ -165,8 +174,19 @@ function json(res, status, data) {
   res.end(body);
 }
 
+function parseRequest(req) {
+  try {
+    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    const pathname = decodeURIComponent(url.pathname);
+    if (!pathname.includes('\0')) return { url, pathname };
+  } catch {}
+  return null;
+}
+
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  const parsed = parseRequest(req);
+  if (!parsed) return res.writeHead(400).end('Bad Request');
+  const { url, pathname } = parsed;
 
   if (req.method === 'POST' && url.pathname === '/api/rooms') {
     const entry = getOrCreateRoom('');
@@ -185,24 +205,33 @@ const server = http.createServer((req, res) => {
   }
 
   // Static files from dist/
-  let rel = decodeURIComponent(url.pathname);
-  if (rel === '/') rel = '/index.html';
-  const filePath = path.resolve(DIST_DIR, '.' + rel);
-  if (!filePath.startsWith(DIST_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Not Found');
-    return;
+  let filePath;
+  try {
+    filePath = fs.realpathSync(path.resolve(DIST_DIR, '.' + (pathname === '/' ? '/index.html' : pathname)));
+    const rel = path.relative(DIST_DIR, filePath);
+    if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel) || !fs.statSync(filePath).isFile()) {
+      return res.writeHead(404).end('Not Found');
+    }
+  } catch {
+    return res.writeHead(404).end('Not Found');
   }
   const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, {
+  const stream = fs.createReadStream(filePath);
+  stream.on('error', () => {
+    if (res.headersSent) res.destroy();
+    else res.writeHead(404).end('Not Found');
+  });
+  stream.once('open', () => res.writeHead(200, {
     'Content-Type': MIME[ext] || 'application/octet-stream',
     'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' ? 'no-cache' : 'public, max-age=3600'
-  });
-  fs.createReadStream(filePath).pipe(res);
+  }));
+  stream.pipe(res);
 });
 
-server.on('upgrade', (req, socket) => {
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+server.on('upgrade', (req, socket, head) => {
+  const parsed = parseRequest(req);
+  if (!parsed) return socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+  const { url } = parsed;
   if (url.pathname !== '/ws') { socket.destroy(); return; }
   const key = req.headers['sec-websocket-key'];
   if (!key) { socket.destroy(); return; }
@@ -217,59 +246,9 @@ server.on('upgrade', (req, socket) => {
 
   const code = url.searchParams.get('room') || '';
   const entry = getOrCreateRoom(code);
-  const client = { ws: null, token: null };
-  entry.clients.add(client);
-
-  client.ws = attachSocket(socket, {
-    onMessage(msg) {
-      entry.lastActive = Date.now();
-      if (!msg || typeof msg !== 'object') return;
-      switch (msg.type) {
-        case 'join': {
-          const r = entry.room.join({ name: msg.name, token: msg.token, isAgent: !!msg.isAgent });
-          if (!r.ok) { client.ws.send({ type: 'error', message: r.error }); return; }
-          client.token = r.token;
-          client.ws.send({ type: 'joined', code: entry.room.code, token: r.token, seat: r.seat, host: r.host });
-          client.ws.send(entry.room.snapshotFor(r.token));
-          break;
-        }
-        case 'configure': {
-          const r = entry.room.configure(client.token, msg);
-          if (!r.ok) client.ws.send({ type: 'error', message: r.error });
-          break;
-        }
-        case 'start': {
-          const r = entry.room.start(client.token);
-          if (!r.ok) client.ws.send({ type: 'error', message: r.error });
-          break;
-        }
-        case 'backToLobby': {
-          const r = entry.room.backToLobby(client.token);
-          if (!r.ok) client.ws.send({ type: 'error', message: r.error });
-          break;
-        }
-        case 'toggleTakeover': {
-          const r = entry.room.toggleTakeover(client.token, msg.seat);
-          if (!r.ok) client.ws.send({ type: 'error', message: r.error });
-          break;
-        }
-        case 'act': {
-          const r = entry.room.act(client.token, msg);
-          if (!r.ok) client.ws.send({ type: 'error', message: r.error });
-          break;
-        }
-        case 'ping':
-          client.ws.send({ type: 'pong', t: Date.now() });
-          break;
-      }
-    },
-    onClose() {
-      entry.clients.delete(client);
-      if (client.token) entry.room.leave(client.token);
-    }
-  });
+  attachSocket(socket, head, entry.channel);
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`炸弹猫服务器已启动: http://${HOST}:${PORT}/ (支持单机 + 好友联机 WebSocket)`);
+  console.log(`炸弹猫服务器已启动: http://${HOST}:${server.address().port}/ (支持单机 + 好友联机 WebSocket)`);
 });
