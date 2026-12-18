@@ -605,3 +605,70 @@ test('five distinct cards earn combo only once the discard is recovered', () => 
   assert.deepEqual(state(0).stamps, ['combo']);
   assert.deepEqual(state(1).stamps, []);
 });
+
+function voiceRoom() {
+  const { createChannel } = require('../server/room-core.cjs');
+  let channel;
+  const room = createRoom('CHAT', { onBroadcast: () => channel.broadcast() });
+  channel = createChannel(room);
+  function client(join = {}) {
+    const inbox = [];
+    const socket = channel.connect(msg => inbox.push(msg));
+    if (join) socket.receive({ type: 'join', ...join });
+    return { inbox, send: socket.receive, close: socket.close, token: inbox[0]?.token,
+      state: (joined, muted) => socket.receive({ type: 'rtc_state', joined, muted }),
+      last: type => inbox.filter(m => m.type === type).at(-1) };
+  }
+  return { room, client };
+}
+
+test('voice membership broadcasts, survives seat compaction and clears on replacement, leave and close', () => {
+  const { room, client } = voiceRoom();
+  const a = client(), b = client();
+  a.state(true);
+  assert.deepEqual(b.last('rtc_peers').peers, [{ seat: 0, muted: false }]);
+  a.state(true, true);
+  const c = client();
+  assert.deepEqual(c.last('room').voicePeers, [{ seat: 0, muted: true }]);
+  c.state(true);
+  a.state(false);
+  assert.deepEqual(a.last('rtc_peers').peers, [{ seat: 2, muted: false }]);
+  b.state(true);
+  b.send({ type: 'leave' });
+  assert.deepEqual(a.last('rtc_peers').peers, [{ seat: 1, muted: false }]);
+  assert.equal(c.last('room').mySeat, 1);
+  const replacement = client({ token: c.token });
+  assert.deepEqual(a.last('rtc_peers').peers, []);
+  c.state(true);
+  assert.deepEqual(room.snapshotFor(a.token).voicePeers, []);
+  replacement.state(true);
+  c.close();
+  assert.equal(a.last('rtc_peers').peers.length, 1);
+  replacement.close();
+  assert.deepEqual(a.last('rtc_peers').peers, []);
+});
+
+test('voice signals stay private and require two distinct, seated, connected human voice members', () => {
+  const { client } = voiceRoom();
+  const a = client(), b = client(), c = client(), agent = client({ isAgent: true }), guest = client(null);
+  a.send({ type: 'configure', maxSeats: 5, fillBots: true });
+  a.send({ type: 'start' });
+  const offer = { type: 'offer', sdp: 'private' };
+  const signal = (from, toSeat, data = offer) => from.send({ type: 'rtc_signal', toSeat, fromSeat: 7, signal: data });
+  b.state(true);
+  agent.state(true);
+  guest.state(true);
+  for (const from of [guest, agent, a]) signal(from, 1);
+  a.state(true);
+  assert.deepEqual(a.last('room').roster.map(p => p.kind), ['human','human','human','agent','bot']);
+  assert.deepEqual(a.last('rtc_peers').peers.map(p => p.seat), [0, 1]);
+  for (const seat of [0, 2, 3, 4, 5, '1', 1.5]) signal(a, seat);
+  for (const data of [{ type: 'bogus' }, { type: 'offer', sdp: '猫'.repeat(11000) }, { type: 'candidate' }]) signal(a, 1, data);
+  c.state(true);
+  signal(a, 1);
+  assert.deepEqual(b.inbox.filter(m => m.type === 'rtc_signal'), [{ type: 'rtc_signal', fromSeat: 0, signal: offer }]);
+  for (const p of [a, c, agent, guest]) assert.equal(p.last('rtc_signal'), undefined);
+  b.close();
+  signal(a, 1);
+  assert.equal(b.inbox.filter(m => m.type === 'rtc_signal').length, 1);
+});

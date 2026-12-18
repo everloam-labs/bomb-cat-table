@@ -152,6 +152,7 @@ function renderOnlineLounge(room){
     const empties=Math.max(0,(room.fillBots?room.maxSeats:Math.max(2,room.roster.length))-room.roster.length);
     for(let i=0;i<empties;i++)chips.push('<span class="rosterChip emptyChip"><em>'+(room.fillBots?'电脑补位':'等待好友…')+'</em></span>');
     rosterEl.innerHTML=chips.join('');
+    paintLobbyMics();
   }
   const hostBox=$('roomHostOpts');
   if(hostBox){
@@ -231,6 +232,7 @@ function handleOnlineRoom(msg){
   const entering=!onlineMode||onlineRoom?.code!==msg.code||presentation!=='play'||
     lastOnlineRoundId!==msg.state?.roundId||(s?.phase==='end'&&msg.state?.phase!=='end');
   onlineRoom=msg;onlineMode=true;
+  rtc?.sync(msg.voicePeers||[],msg.mySeat,msg.voiceEpoch);
   if(new URLSearchParams(location.search).get('room')!==msg.code)updateRoomUrl(msg.code);
   if(msg.phase==='lobby'||!msg.state){
     resetOnlineRound();g=null;s=null;
@@ -294,10 +296,12 @@ function joinOnlineRoom(code){
   onlineApi.connect({
     code:clean,name:nick,
     onRoom:handleOnlineRoom,onEmote:showFace,
+    onPeers:peers=>rtc?.sync(peers),onSignal:data=>rtc?.signal(data),
+    onReset:()=>{reconnecting=true;rtc?.leave();notice('房间已在其他页面打开')},
     onError:err=>{notice(err);setOnlineStatus(err)},
     onStatus:st=>{
       if(st==='reconnecting'){
-        reconnecting=true;clearStolenGhost();resetParty();
+        reconnecting=true;rtc?.leave();clearStolenGhost();resetParty();
         notice('网络波动，正在自动重连房间…');
       }
       else if(st==='offline')setOnlineStatus('连接已断开，请重新加入');
@@ -319,9 +323,11 @@ function leaveOnlineRoom(){
   if((sheet.open||choosing)&&window.history?.state?.miaoDialog2){
     window.addEventListener('popstate',()=>{if(!onlineMode)updateRoomUrl(null)},{once:true});
   }
+  rtc?.leave();
   onlineApi?.disconnect?.({explicit:true});
   resetOnlineRound();
   onlineMode=false;onlineRoom=null;g=null;s=null;
+  if(rtc)paintVoice();
   if($('onlineEntry'))$('onlineEntry').hidden=false;
   if($('onlineLounge'))$('onlineLounge').hidden=true;
   setOnlineStatus('发链接给朋友免登录直接入座，空位可由电脑补齐。');
@@ -373,7 +379,82 @@ let hoverHandIdx=-1;
 const fx=MiaoMotion.create({host:document,layer:$('motions'),reduced,card,back:img('back')});
 const mixer=MiaoFoley.create({host:window,enabled:()=>settings.sound&&!paused});
 const voice=globalThis.MiaoVoice?.create();
-const bgm=globalThis.MiaoBgm?.create();
+// Keep BGM's saved slider value separate from its temporary playback gain.
+function roomMusic(){
+  if(!globalThis.MiaoBgm)return;
+  let ducked=false,temporary=false;
+  const music=MiaoBgm.create({document,AudioContext:window.AudioContext,webkitAudioContext:window.webkitAudioContext,
+    localStorage:{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>{
+      if(!temporary)localStorage.setItem(key,value);
+    }}});
+  let volume=music.volume;
+  function apply(){
+    temporary=true;
+    try{music.setVolume(volume*(ducked ? .5 : 1))}finally{temporary=false}
+  }
+  return {...music,get volume(){return volume},get enabled(){return music.enabled},
+    duck(value){if(ducked!==value){ducked=value;apply()}},
+    setVolume(value){
+      music.setVolume(value);volume=music.volume;
+      if(ducked)apply();
+    }};
+}
+const bgm=roomMusic();
+let call={peers:[],silenced:new Set()},speakers=new Set();
+const rtc=globalThis.MiaoRtc?.create({
+  send:msg=>onlineApi.send(msg),onNotice:notice,
+  onSpeaking:active=>{speakers=active;paintSpeakers()},
+  onState:state=>{call=state;bgm?.duck(state.joined);paintVoice()}
+});
+function micMenu(show){
+  $('micMenu').hidden=!show;
+  $('micBtn').setAttribute('aria-expanded',String(show));
+}
+function paintSpeakers(){
+  if(!onlineRoom?.roster)return;
+  const me=onlineRoom.mySeat;
+  $('micBtn').classList.toggle('speaking',speakers.has(me)&&!call.muted);
+  $('self').classList.toggle('speaking',speakers.has(me)&&!call.muted);
+  for(let i=1;i<onlineRoom.roster.length;i++){
+    const seat=(me+i)%onlineRoom.roster.length;
+    $('seat'+i)?.classList.toggle('speaking',speakers.has(seat));
+  }
+}
+function paintLobbyMics(){
+  if(onlineRoom?.phase!=='lobby')return;
+  const chips=$('roomRoster').children;
+  for(const {seat} of onlineRoom.roster){
+    const chip=chips?.[seat],peer=call.peers.find(p=>p.seat===seat);
+    if(!chip)continue;
+    if(peer)chip.dataset.mic=peer.muted?'闭麦':'在麦';
+    else delete chip.dataset.mic;
+  }
+}
+let menuContent='';
+function paintVoice(){
+  const mic=$('micBtn'),room=onlineRoom;
+  mic.hidden=!onlineMode||room.phase!=='play';
+  if(mic.hidden||!call.joined)micMenu(false);
+  mic.disabled=$('roomMic').disabled=call.joining||reconnecting;
+  mic.classList.toggle('joined',call.joined);
+  mic.classList.toggle('muted',call.muted);
+  mic.setAttribute('aria-label',call.joined?(call.muted?'已闭麦，语音设置':'已开麦，语音设置'):'加入语音');
+  $('roomMic').textContent=call.joining?'正在连接…':!call.joined?'加入语音':call.muted?'已闭麦 · 开麦':'已开麦 · 闭麦';
+  $('roomMicExit').hidden=!call.joined;
+  if(!room?.roster)return;
+  const rows=call.peers.filter(p=>p.seat!==room.mySeat).map(({seat})=>
+    button('peerMute',escapeText(room.roster[seat]?.name||'好友')+' · '+(call.silenced.has(seat)?'取消静音':'静音'),'','data-seat="'+seat+'"'));
+  const html='<div>'+button('micMute',call.muted?'开麦':'闭麦')+button('micExit','退出语音')+'</div>'+rows.join('');
+  if(menuContent!==html){menuContent=html;$('micMenu').innerHTML=html}
+  paintLobbyMics();
+  for(let i=1;i<room.roster.length;i++){
+    const seat=(room.mySeat+i)%room.roster.length,p=call.peers.find(p=>p.seat===seat);
+    const badge=$('seat'+i)?.querySelector('.voiceBadge');
+    if(badge){badge.hidden=!p;badge.textContent=p?.muted?'静':'麦'}
+  }
+  paintSpeakers();
+}
+
 const faces={
   smug:'就这？',hurry:'快点啊',bomb:'来炸我呀',haha:'笑死我了',mercy:'跪了别打',
   watch:'暗中观察',cool:'稳如老狗',sweat:'慌得一批',nice:'骚操作!'
@@ -817,8 +898,9 @@ function board(){
     const bubbleHtml=liveBub?'<span class="seatBubble" data-mode="'+liveBub.mode+'">'+escapeText(liveBub.text)+'</span>':
       (lit&&!intro?'<span class="seatBubble thinking" aria-hidden="true">'+(onlineMode&&p.kind==='human'?'思考中…':'思考中…')+'</span>':'');
     return '<div class="opponent'+(lit?' lit':'')+(p.alive?'':' dead')+liveAnim+'" id="seat'+i+'" style="--seat-arc:'+arcY+'" aria-label="'+(onlineMode&&p.kind==='human'?'玩家 ':'电脑 ')+escapeText(p.name)+'，'+(p.alive?shown+' 张手牌'+(bombed?'，已炸过 '+bombed+' 次':''):'已出局')+(lit?'，正在行动':'')+'">'+
-      '<span class="portrait">'+avatar(i)+debt(i)+bombedBadge+offTag+(p.alive?'':'<span class="koStamp" aria-hidden="true">已炸飞</span>')+'</span><strong>'+escapeText(p.name)+'</strong><b>'+(p.alive?miniFanHtml(shown):'出局')+'</b>'+bubbleHtml+'</div>';
+      '<span class="portrait">'+avatar(i)+debt(i)+bombedBadge+(onlineMode?'<span class="voiceBadge" hidden></span>':'')+offTag+(p.alive?'':'<span class="koStamp" aria-hidden="true">已炸飞</span>')+'</span><strong>'+escapeText(p.name)+'</strong><b>'+(p.alive?miniFanHtml(shown):'出局')+'</b>'+bubbleHtml+'</div>';
   }).join('');
+  if(onlineMode&&rtc)paintVoice();
   for(let i=1;i<s.n;i++){
     const bubble=floating.get('face'+i)?.el;
     if(bubble)$('seat'+i).appendChild(bubble);
@@ -1759,6 +1841,13 @@ function rules(){
 function act(el){
   const a=el.dataset.act,d=el.dataset;
   if(el.isConnected===false||el.disabled||!a||sheet.open&&!sheet.contains(el))return;
+  if(onlineMode&&rtc){
+    if(a==='mic')return call.joined?micMenu($('micMenu').hidden):rtc.join();
+    if(a==='roomMic')return call.joined?rtc.toggleMute():rtc.join();
+    if(a==='micMute'){rtc.toggleMute();micMenu(false);return}
+    if(a==='micExit')return rtc.leave();
+    if(a==='peerMute')return rtc.setPeerMuted(+d.seat,!call.silenced.has(+d.seat));
+  }
   if(presentation==='setup'){
     if(a==='lobbySeat'&&+d.num>=2&&+d.num<=8)lobby(+d.num,true);
     else if(a==='begin'||a==='modeSolo'){
@@ -2086,6 +2175,7 @@ document.addEventListener('pointerup',ev=>{if(press?.id===ev.pointerId)heldPress
 document.addEventListener('pointercancel',discardPress,true);
 window.addEventListener('blur',discardPress);
 document.addEventListener('click',ev=>{
+  if(rtc&&!$('micMenu').hidden&&!ev.target.closest('#micBtn,#micMenu'))micMenu(false);
   if(!$('faces').hidden&&!ev.target.closest('#faceBtn')&&!ev.target.closest('#faces'))toggleFaces(false);
   if(paused||document.hidden)return;
   if(ev.detail>0&&press){
@@ -2116,6 +2206,7 @@ document.addEventListener('keydown',e=>{
     if(button&&(e.repeat||button.dataset.act==='pick'&&stillTurning(+button.dataset.id))){e.preventDefault();return}
   }
   if(sheet.open||!s)return;
+  if(e.key==='Escape'&&rtc&&!$('micMenu').hidden){micMenu(false);$('micBtn').focus();return}
   if(e.key==='Escape'&&!$('faces').hidden){toggleFaces(false);$('faceBtn').focus();return}
   if(e.key==='Escape'&&!inspector.hidden){closeInspector();return}
   if(e.key==='Escape'&&choosing){cancelTarget();return}

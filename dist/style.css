@@ -2249,3 +2249,29 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
     @keyframes inspectIn{from{opacity:0;transform:translateX(12px)}}
   }
 }
+
+/* Friend-room voice */
+#roomPanel{display:flex;justify-content:center;gap:6px}
+#roomPanel button,#micMenu button{padding:7px 10px;border-radius:9px;font:700 13px/18px system-ui;color:#fff2d4;background:#493529}
+#roomPanel button:first-child,#micMenu button:hover,#micMenu button:focus-visible{background:#245949;color:#c0ffcf}
+#mytable:has(#micBtn:not([hidden])) .playerbar{grid-template-columns:auto minmax(0,1fr) auto}
+#micBtn{display:grid;place-items:center;width:36px;height:36px;flex:none;padding:0;border:none;background:none;box-shadow:none;border-radius:50%;color:#d0dfd6}
+#micBtn.joined{color:#302318}
+#micBtn.joined circle{fill:#91efac}
+#micBtn.muted circle{fill:#ffda82}
+#micBtn:not(.muted) .slash{display:none}
+#micMenu{position:absolute;bottom:calc(100% + 5px);left:15px;z-index:21;display:grid;gap:4px;padding:6px;background:#32251d;border-radius:13px;box-shadow:0 4px 16px #180e0bab;max-height:36dvh;overflow:auto;max-width:min(240px,82vw)}
+#micMenu>div{display:flex;gap:4px;white-space:nowrap}
+#micMenu>button{overflow-wrap:anywhere}
+.voiceBadge{position:absolute;bottom:0;left:-3px;padding:2px;border-radius:50%;background:#173d31;color:#b6ffcb;font:800 10px/1 system-ui}
+.opponent.speaking .portrait,#self.speaking img,#micBtn.speaking{
+  outline:2px solid #7cf9ab;outline-offset:1px;box-shadow:0 0 12px #63ffa1;
+}
+@media(prefers-reduced-motion:no-preference){
+  .opponent.speaking .portrait,#self.speaking img,#micBtn.speaking{animation:micGlow .65s ease-in-out infinite alternate}
+}
+@keyframes micGlow{to{outline-offset:3px;box-shadow:0 0 17px #70ffab}}
+@media(max-height:740px) and (orientation:portrait){
+  .lobbyBody:has(#onlineLounge:not([hidden])) .lobbyQuick{display:none}
+}
+#roomRoster [data-mic]::after{content:attr(data-mic);color:#aff9be;font-size:11px}

@@ -43,6 +43,34 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     if (grace.has(token)) clearTimer?.(grace.get(token));
     grace.delete(token);
   };
+  // Membership follows the authenticated player through lobby seat compaction.
+  const voicePeers = new Map();
+  let voiceEpoch = 0;
+  function peers() {
+    return seats.filter(s => voicePeers.has(s.token))
+      .map(s => ({ seat: s.seat, muted: voicePeers.get(s.token).muted }));
+  }
+  function voiceState(token, msg) {
+    const actor = seatByToken(token);
+    if (!actor?.connected || actor.kind !== 'human' || typeof msg.joined !== 'boolean') return false;
+    if (msg.joined) voicePeers.set(token, { joined: true, muted: !!msg.muted });
+    else return voicePeers.delete(token);
+    return true;
+  }
+  function signalTo(token, { toSeat, signal, voiceEpoch: revision }, deliver) {
+    if (revision !== undefined && revision !== voiceEpoch) return;
+    if (!Number.isInteger(toSeat) || !voicePeers.has(token)) return;
+    const actor = seatByToken(token), target = seats[toSeat];
+    if (!actor?.connected || !target?.connected || target === actor || target.kind !== 'human' ||
+        !voicePeers.has(target.token) || !['offer', 'answer', 'candidate'].includes(signal?.type)) return;
+    if (signal.type === 'candidate' ? typeof signal.candidate?.candidate !== 'string' :
+        typeof signal.sdp !== 'string') return;
+    let encoded;
+    try { encoded = JSON.stringify(signal); } catch { return; }
+    if (encoded.length > 32768 || new TextEncoder().encode(encoded).length > 32768) return;
+    deliver(target.token, { type: 'rtc_signal', fromSeat: actor.seat, signal });
+  }
+
   let seats = []; // [{ seat, kind: 'human'|'bot'|'agent', name, token, connected, avatar, takeover }]
   let roomStamps = [];
   let reactionPassed = new Set();
@@ -80,13 +108,14 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     // 1. Reconnect existing token
     const existing = seatByToken(token);
     if (existing) {
+      const wasJoined = voicePeers.delete(token);
       cancelGrace(token);
       existing.connected = true;
       existing.left = false;
       existing.connId = ++nextConnId;
       if (!hostToken) hostToken = token;
       if (rawName && phase === 'lobby') existing.name = sanitizeName(rawName, existing.name);
-      return { ok: true, connId: existing.connId, token: existing.token, seat: existing.seat, host: existing.token === hostToken, reconnected: true };
+      return { ok: true, connId: existing.connId, token: existing.token, seat: existing.seat, host: existing.token === hostToken, reconnected: true, wasJoined };
     }
     if (phase !== 'lobby') {
       return { ok: false, error: '牌局已开始，暂不支持中途加入。请等待下一局或用原设备重连。' };
@@ -116,10 +145,12 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
   function leave(token, connId, { explicitLeave = false } = {}) {
     const entry = seatByToken(token);
     if (!entry?.connected || entry.connId !== connId) return;
+    const wasJoined = voicePeers.delete(token);
     entry.connected = false;
     entry.left = explicitLeave;
     scheduleDeparture(entry, explicitLeave);
     notify();
+    return wasJoined;
   }
 
   function scheduleDeparture(entry, explicitLeave = false) {
@@ -133,6 +164,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
         hostToken = (online.find(s => s.kind === 'human') || online[0])?.token ?? null;
       }
       if (phase === 'lobby') {
+        if (entry.seat !== seats.length - 1) voiceEpoch++;
         seats = seats.filter(s => s !== entry);
         seats.forEach((s, i) => { s.seat = i; s.avatar = i % 8; });
       }
@@ -189,6 +221,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
     stopAllTimers();
     // Rebuild active seats array: keep humans first, fill remaining with bots
+    if (humanSeats.some((s, i) => s.seat !== i)) voiceEpoch++;
     const finalSeats = humanSeats.map((s, i) => ({ ...s, seat: i, avatar: i % 8, takeover: false }));
     const usedNames = new Set(finalSeats.map(s => s.name));
     let botCursor = 0;
@@ -241,6 +274,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     phase = 'lobby';
     // Preserve a dropped member's seat for the normal lobby reconnect window.
     seats = seats.filter(s => s.kind !== 'bot' && !s.left);
+    if (seats.some((s, i) => s.seat !== i)) voiceEpoch++;
     for (const entry of seats.slice()) if (!entry.connected) scheduleDeparture(entry);
     seats.forEach((s, i) => { s.seat = i; s.avatar = i % 8; s.takeover = false; });
     notify();
@@ -647,7 +681,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
     if (phase !== 'play' || !g) {
       return {
-        type: 'room',
+        type: 'room', voicePeers: peers(), voiceEpoch,
         code,
         phase: 'lobby',
         maxSeats,
@@ -768,7 +802,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     };
 
     return {
-      type: 'room',
+      type: 'room', voicePeers: peers(), voiceEpoch,
       code,
       phase: 'play',
       maxSeats,
@@ -790,7 +824,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     backToLobby,
     act,
     emote,
-    snapshotFor,
+    snapshotFor, peers, voiceState, signalTo,
     stopAllTimers,
     getMeta: () => ({ code, phase, maxSeats, players: seats.length, fillBots })
   };
@@ -800,6 +834,10 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 // cannot receive broadcasts, issue commands or disconnect the current owner.
 function createChannel(room) {
   const clients = new Map();
+  function broadcastVoice() {
+    const msg = { type: 'rtc_peers', peers: room.peers() };
+    for (const client of clients.values()) client.send(msg);
+  }
   function broadcast(viewer) {
     for (const [token, client] of clients) {
       if (viewer && viewer !== token) continue;
@@ -815,7 +853,8 @@ function createChannel(room) {
       closed = true;
       if (clients.get(token) !== client) return;
       clients.delete(token);
-      room.leave(token, connId, { explicitLeave });
+      const wasJoined = room.leave(token, connId, { explicitLeave });
+      if (wasJoined) broadcastVoice();
     }
     function receive(msg) {
       if (closed || !msg || typeof msg !== 'object') return;
@@ -826,14 +865,24 @@ function createChannel(room) {
         if (!r.ok) return send({ type: 'error', message: r.error });
         token = r.token;
         connId = r.connId;
+        const replaced = clients.get(token);
+        replaced?.send({ type: 'rtc_reset' });
         clients.set(token, client);
+
         send({ type: 'joined', code: room.code, token, seat: r.seat, host: r.host });
         broadcast();
+        if (r.wasJoined) broadcastVoice();
         return;
       }
       if (!token) return send({ type: 'error', message: '请先加入房间。' });
       let r;
       switch (msg.type) {
+        case 'rtc_state':
+          if (room.voiceState(token, msg)) broadcastVoice();
+          return;
+        case 'rtc_signal':
+          room.signalTo(token, msg, (viewer, data) => clients.get(viewer)?.send(data));
+          return;
         case 'emote':
           room.emote(token, msg.emoteId, (viewer, data) => clients.get(viewer)?.send(data));
           return;
