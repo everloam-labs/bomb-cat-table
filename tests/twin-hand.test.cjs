@@ -64,7 +64,7 @@ test('375px four-player fan exposes both shuffles through cancel and explicit co
     for(const cancel of [true,false]){
       h.click(first,'touch');
       assert.ok(left(first)<first.offsetLeft&&left(second)>second.offsetLeft);
-      assert.ok(left(cards[cards.indexOf(second)+1])-left(second)>=44);
+      assert.ok(left(cards[cards.indexOf(second)+1])-left(second)>=48);
       assert.ok(left(cards[0])>=8&&left(cards.at(-1))+80<=367);
       h.click(second,'touch');assert.equal(h.read().selected.length,2);
       if(cancel){
@@ -76,4 +76,43 @@ test('375px four-player fan exposes both shuffles through cancel and explicit co
     h.click(h.by('commands','commit'));assert.equal(h.read().hand.length,6);
     assert.equal(rail.classList.contains('dense'),false);
   }finally{h.stop()}
+});
+
+test('375×667 seven-card fan indexes full names within measured left edges',t=>{
+  const g=create(2,3);
+  for(let i=0;i<3;i++){assert.ok(g.draw());assert.ok(g.advanceBots())}
+  const h=desk({snapshot:g.snapshot(),width:375,height:667});t.after(h.stop);
+  const rail=h.dom.nodes.get('scrollHand'),cards=h.dom.nodes.get('hand').children;
+  rail.clientWidth=375;
+  for(const card of cards)card.offsetWidth=81;
+  h.dom.emit('win/resize');
+  assert.equal(cards.length,7);
+  assert.equal(rail.classList.contains('overflowing'),false);
+  for(const [i,card] of cards.entries()){
+    assert.equal(card.classList.contains('tucked'),i<6);
+    if(i===6)break;
+    const width=parseFloat(card.style['--exposed']);
+    assert.equal(width,cards[i+1].offsetLeft-card.offsetLeft);
+    assert.ok(width>=38);
+    assert.ok(h.dom.nodes.get('hand').innerHTML.includes('<span>'+h.read().hand[i].name+'</span>'));
+  }
+  const css=require('node:fs').readFileSync(require.resolve('../dist/style.css'),'utf8');
+  assert.match(css,/\.tucked:not\(\.chosen\) \.strip\{[^}]*var\(--exposed\)[^}]*justify-content:flex-start[^}]*text-align:left/);
+});
+
+test('three labelled lanterns replay six sparks, settle and respect reduced motion',t=>{
+  for(const reduced of [false,true]){
+    const h=desk({snapshot:null,reduced});t.after(h.stop);
+    for(const id of ['lanternLeft','lanternMiddle','lanternRight']){
+      const button=h.dom.nodes.get(id);
+      assert.match(button.getAttribute('aria-label'),/猫灯笼/);
+      h.click(button,'touch');
+      assert.equal(button.classList.contains('glowing'),!reduced);
+      if(reduced)continue;
+      assert.equal(button.innerHTML.match(/<i>/g).length,6);
+      h.clock.tick(400);h.click(button);h.clock.tick(300);
+      assert.ok(button.classList.contains('glowing'));
+      h.clock.tick(350);assert.ok(!button.classList.contains('glowing'));
+    }
+  }
 });

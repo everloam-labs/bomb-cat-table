@@ -693,7 +693,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
    A single soft shadow animates opacity and transform, never blur/filter. */
 .table-throw>.card[data-type]{
   z-index:1;
-  animation:pileSlap .14s ease-out var(--contact-ms);
+  animation:pileSlap .16s ease-out var(--contact-ms);
   box-shadow:inset 0 1px 0 var(--laminate),0 1px 0 var(--cut-edge),0 2px 0 #3b372d39;
 }
 .throw-shadow{
@@ -933,7 +933,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 }
 
 #centerPlay.pile-slap,#discardStack:has(+#centerPlay.pile-slap){
-  animation:pileSlap .14s ease-out;
+  animation:pileSlap .16s ease-out;
 }
 
 /* 6. Fanned Hand, Q-Elastic Hover/Lift & Live Drag Proxy */
@@ -966,7 +966,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   filter:saturate(.5);
 }
 #hand .card.snap-bounce{
-  animation:cardSnapBounce .32s cubic-bezier(.22,1.5,.36,1);
+  animation:cardSnapBounce .16s ease-out;
 }
 #hand .card.reject-shake{
   animation:cardRejectShake .32s ease-in-out;
@@ -978,7 +978,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 }
 .drag-proxy>.card{
   width:100%;height:100%;
-  box-shadow:inset 0 1px 0 var(--laminate),0 3px 0 var(--cut-edge),0 20px 34px #041218cc,0 0 0 2.5px #ffe285d9;
+  box-shadow:inset 0 1px 0 var(--laminate),0 3px 0 var(--cut-edge),0 calc(6px + 16px * var(--lift,0)) calc(12px + 22px * var(--lift,0)) #041218cc,0 0 0 2.5px #ffe285d9;
 }
 .drag-proxy.drag-proxy-invalid>.card{
   box-shadow:inset 0 1px 0 var(--laminate),0 3px 0 var(--cut-edge),0 14px 24px #041218aa,0 0 0 2.5px #ff7b67cc;
@@ -995,7 +995,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   border:2px solid #1b1726;box-shadow:0 3px 8px #04121899;
 }
 .drag-proxy.snap-returning{
-  transition:transform .26s cubic-bezier(.22,1.42,.36,1),opacity .22s ease;
+  transition:transform .15s cubic-bezier(.18,.8,.32,1.06),opacity .15s ease;
 }
 
 /* 7. Clearer Nearby Guidance & Urgent Nope CTA & Better Reorder Badges */
@@ -1081,8 +1081,9 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 @keyframes stockHeartbeat{0%,100%{transform:scale(.98)}18%{transform:scale(1.03)}34%{transform:scale(.99)}52%{transform:scale(1.02)}}
 @keyframes riskPulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.06)}}
 @keyframes pileSlap{
-  0%,100%{translate:0 0}
-  23%{translate:0 2.6px}
+  0%,100%{translate:0 0;scale:1}
+  22%{translate:0 2px;scale:1.012 .958}
+  61%{translate:0 -.6px;scale:.997 1.009}
 }
 @keyframes cardSnapBounce{
   0%{transform:translateY(calc(var(--drop) - 10px)) rotate(var(--tilt)) scale(1.05)}
@@ -1364,12 +1365,12 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 .arc-line{
   fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;
   stroke-dasharray:1;stroke-dashoffset:1;
-  animation:arcShoot .24s ease-out forwards;
+  animation:arcShoot .2s ease-out forwards;
 }
 .arc-hit{
   fill:none;stroke-width:3.5;opacity:0;
   transform-box:fill-box;transform-origin:center;
-  animation:arcHitRing .28s ease-out .12s forwards;
+  animation:arcHitRing .17s ease-out .12s forwards;
 }
 .aim-path{
   fill:none;stroke-width:4;stroke-linecap:round;
@@ -1467,6 +1468,46 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 .lobbyNight{
   position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0;
 }
+/* Match the 1280 × 853 cover image, including its portrait crop. */
+#lobby{--crop-x:50%;background-position:center,var(--crop-x) top}
+.lanternLayer{position:absolute;inset:0;container-type:size;pointer-events:none;z-index:2;overflow:hidden}
+.lanternMap{
+  position:absolute;left:var(--crop-x);translate:calc(-1 * var(--crop-x)) 0;
+  width:max(100cqw,150.06cqh);aspect-ratio:1280/853;
+}
+.lanternHit{
+  position:absolute;translate:-50% -50%;width:max(44px,5%);aspect-ratio:1;
+  pointer-events:auto;border:0;background:none;box-shadow:none;padding:0;border-radius:50%;
+}
+#lanternLeft{left:21%;top:8%}
+#lanternMiddle{left:27.8%;top:11%}
+#lanternRight{left:40.9%;top:6.5%}
+.lanternHit:focus-visible{outline:2px solid #fff2a6}
+.lanternHit.glowing::before{
+  content:"";position:absolute;inset:-40%;transform-origin:50% 0;
+  background:radial-gradient(#fff6b6aa,#ffab3344 42%,transparent 70%);
+  animation:lanternSway .64s ease-out both;
+}
+.lanternHit.glowing i{
+  position:absolute;top:50%;left:50%;width:3px;height:3px;border-radius:50%;
+  background:#fff8b7;box-shadow:0 0 5px #ffad38;animation:ember .55s ease-out both;
+}
+.lanternHit i:nth-child(2){rotate:57deg}
+.lanternHit i:nth-child(3){rotate:112deg}
+.lanternHit i:nth-child(4){rotate:178deg}
+.lanternHit i:nth-child(5){rotate:241deg}
+.lanternHit i:nth-child(6){rotate:305deg}
+.lanternHit i:nth-child(even){animation-delay:65ms}
+@keyframes lanternSway{0%{rotate:-9deg}40%{rotate:7deg}100%{rotate:-2deg;opacity:0}}
+@keyframes ember{from{transform:translateY(-8px)}to{transform:translateY(-46px) scale(.35);opacity:0}}
+@media (prefers-reduced-motion:no-preference){
+  .fuseSpark::before,.fuseSpark::after{
+    content:"";position:absolute;inset:30%;border-radius:50%;background:#fff2a1;
+    box-shadow:0 0 4px #ff9237;animation:fuseEmber .68s ease-out infinite;
+  }
+  .fuseSpark::after{rotate:82deg;animation-delay:-.31s}
+}
+@keyframes fuseEmber{to{transform:translate(-6px,-9px) scale(.4);opacity:0}}
 .lanternSpark{
   position:absolute;bottom:14%;width:6px;height:6px;border-radius:50%;
   background:radial-gradient(circle,#fff5c2 0%,#ffae42 55%,transparent 100%);
@@ -1500,10 +1541,10 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 }
 .fanAttack img{background:#f9e8b5}
 .fuseSpark{
-  position:absolute;top:24%;right:21%;width:14px;height:14px;border-radius:50%;
+  position:absolute;top:31%;left:66%;width:9%;aspect-ratio:1;border-radius:50%;
   background:radial-gradient(circle,#fffef0 0%,#ffd24c 38%,#ff5722 72%,transparent 100%);
   box-shadow:0 0 14px #ff8a33,0 0 24px #ff4522;
-  animation:fuseFlicker .55s ease-in-out infinite alternate;
+  animation:fuseFlicker .45s ease-in-out infinite alternate;
   pointer-events:none;
 }
 @media (hover:hover) and (pointer:fine){
@@ -1600,7 +1641,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   border-radius:50%;
   border:3px solid #ff823e;
   box-shadow:inset 0 0 14px #ffb055aa;
-  animation:vfxWaveHuge .38s ease-out forwards;
+  animation:vfxWaveHuge .24s ease-out forwards;
 }
 .vfx-defuse-wave{
   border-radius:50%;
@@ -1614,8 +1655,8 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   width:100%;height:clamp(6px,1.2vw,10px);border-radius:999px;
   background:#e93443;box-shadow:0 0 0 2px #ffe6c6,0 2px 0 3px #681926;
 }
-.vfx-nope-slash::before{rotate:38deg;animation:vfxSlash .42s cubic-bezier(.16,.84,.44,1) forwards}
-.vfx-nope-slash::after{rotate:-38deg;animation:vfxSlash .37s cubic-bezier(.16,.84,.44,1) .05s both}
+.vfx-nope-slash::before{rotate:38deg;animation:vfxSlash .22s cubic-bezier(.16,.84,.44,1) forwards}
+.vfx-nope-slash::after{rotate:-38deg;animation:vfxSlash .17s cubic-bezier(.16,.84,.44,1) .05s both}
 .vfx-shuffle-swirl{
   border-radius:50%;
   border:3px dashed #ffd978cc;
@@ -1643,8 +1684,9 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   100%{transform:translateY(-190px) translateX(18px) scale(1.1);opacity:0}
 }
 @keyframes fuseFlicker{
-  from{transform:scale(.82);opacity:.85}
-  to{transform:scale(1.25);opacity:1}
+  from{transform:scale(.78);opacity:.74;box-shadow:0 0 6px #ff8028}
+  63%{transform:scale(1.12);opacity:1}
+  to{transform:scale(.98);opacity:.92;box-shadow:0 0 12px #ff8a33,0 0 19px #ff6325}
 }
 @keyframes rosterPop{
   from{opacity:0;transform:scale(.76) translateY(4px)}
@@ -1661,12 +1703,12 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 }
 @keyframes vfxWaveHuge{
   0%{transform:translate(-50%,-50%) scale(.28);opacity:1}
-  65%{opacity:.88}
+  42%{opacity:.55}
   100%{transform:translate(-50%,-50%) scale(1.38);opacity:0}
 }
 @keyframes vfxSlash{
   0%{opacity:0;scale:.1 1}
-  24%,57%{opacity:1;scale:1}
+  24%,36%{opacity:1;scale:1}
   100%{opacity:0;scale:1}
 }
 @keyframes vfxSwirl{
@@ -1899,7 +1941,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
 #prevMsg{color:#f5e7cabf}
 #mytable:before{background:var(--wood);border-color:#57341e}
 @media (orientation:portrait){
-  #lobby{background-position:center,26% center}
+  #lobby{--crop-x:26%}
   #arena{background-size:auto,112% 114%;background-position:center,center 36%;
     box-shadow:inset 0 0 0 3px #6b351e,inset 0 0 0 4px #eaba715c,inset 0 0 24px #210e0bc9}
 }
@@ -2176,15 +2218,25 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   transform:translateX(var(--push)) translateY(var(--drop)) rotate(var(--tilt));
   z-index:auto;
 }
-#hand .card.tucked .strip{
-  width:calc(var(--exposed) - 1px);padding:0;font-size:clamp(10px,11cqw,13px);letter-spacing:0;
+/* Reserve the slanted edge and border inside each measured fan step. */
+#hand .card.tucked:not(.chosen) .strip{
+  width:calc(var(--exposed) - 5px);padding:0 0 0 2px;gap:1px;
+  justify-content:flex-start;text-align:left;letter-spacing:0;
+  font-size:clamp(10px,calc((var(--exposed) - 8px) / 3),14px);
 }
-#hand .card.tucked .strip .icon{display:none}
-#hand .card.tucked:is([data-length="4"],[data-length="5"],[data-length="6"],[data-length="7"]) .strip span{
-  white-space:normal;text-wrap:balance;line-height:1;word-break:break-all;
+#hand .card.tucked:not(.chosen) .strip .icon{width:.85em;height:.85em;flex:none}
+#hand .card.tucked:not(.chosen)[data-length="3"] .strip .icon{display:none}
+/* A glyph and up to five characters fit in two rows of three. */
+#hand .card.tucked:not(.chosen):is([data-length="4"],[data-length="5"]) .strip{
+  display:block;top:10.5%;translate:0 -50%;height:auto;width:3.25em;padding-left:.22em;
+  font-size:min(13.5cqw,calc((var(--exposed) - 5px) / 3));line-height:1;
+  white-space:normal;word-break:break-all;
 }
+#hand .card.tucked:not(.chosen) .strip>.icon{display:inline-block;vertical-align:-.04em;margin-right:.08em}
 @media (hover:hover) and (pointer:fine){
-  #hand:not(:has(.chosen)) .card.tucked:hover .strip{width:96%;font-size:16cqw}
+  #hand:not(:has(.chosen)) .card.tucked:not(.chosen):hover .strip{
+    display:flex;width:96%;font-size:15cqw;justify-content:center;gap:3cqw;white-space:nowrap;
+  }
 }
 #mytable:not(:has(.overflowing,.dense)) .playerbar{grid-template-columns:66px 1fr 66px}
 #current{grid-column:2}

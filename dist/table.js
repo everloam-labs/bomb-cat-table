@@ -973,7 +973,7 @@ function resizeHand(){
   const mid=(n-1)/2,wide=wideView();
   cards.forEach((el,i)=>{
     const step=i<n-1?offsets[i+1]-offsets[i]:cardWidth;
-    el.classList.toggle('tucked',step<cardWidth*.78);
+    el.classList.toggle('tucked',step<cardWidth*.85);
     el.style.setProperty('--exposed',step+'px');
     el.style.setProperty('--x',pad+offsets[i]+'px');
     const off=overflow||!mid?0:(i-mid)/mid;
@@ -1328,7 +1328,7 @@ function effects(e,source,from,freshId,loss){
   fx.atContact(contactMs,()=>{
     if(mode!=='play'&&mode!=='attack')sound(mode);
     const dest=rect(pile);
-    if(e.faces.length)pulseClass(pile,'pile-slap',150);
+    if(e.faces.length)pulseClass(pile,'pile-slap',165);
     launchStageVfx(mode,dest,stock,fromBottom);
     if(mode==='nope')showSeal();
     else if(mode==='attack')launchTargetArc(dest,who,mode);
@@ -1354,11 +1354,11 @@ function launchStageVfx(mode,pileRect,stockRect,fromBottom){
     if(mode==='play'||mode==='reclaim'){
       spawn('vfx-land-ring',px,py+pileRect.height*.27,Math.round(w*1.56),240);
     }else if(mode==='out'){
-      spawn('vfx-bomb-wave',px,py,Math.round(w*1.72),400);
+      spawn('vfx-bomb-wave',px,py,Math.round(w*1.72),250);
     }else if(mode==='defuse'){
       spawn('vfx-defuse-wave',px,py,Math.round(w*1.45),430);
     }else if(mode==='nope'){
-      spawn('vfx-nope-slash',px,py,Math.round(w*1.45),420);
+      spawn('vfx-nope-slash',px,py,Math.round(w*1.45),230);
     }
   }
   if(stockRect?.width){
@@ -1477,14 +1477,18 @@ function launchTargetArc(a,toIdx,mode){
     sound('attack');
     pulseClass(toIdx?$('seat'+toIdx):$('self'),'seat-hit',320);
   });
-  setTimeout(()=>wrap.remove(),420);
+  setTimeout(()=>wrap.remove(),300);
 }
+const pulseTimers=new WeakMap();
 function pulseClass(el,cls,ms){
   if(!el?.classList||reduced.matches)return;
   el.classList.remove(cls);
   void el.offsetWidth;
   el.classList.add(cls);
-  setTimeout(()=>el.classList.remove(cls),ms);
+  const timers=pulseTimers.get(el)||{};
+  pulseTimers.set(el,timers);
+  clearTimeout(timers[cls]);
+  timers[cls]=setTimeout(()=>el.classList.remove(cls),ms);
 }
 // One set of checks for pointer, keyboard and the optional player tools.
 // These functions are deliberately synchronous: a selection cannot change
@@ -1849,7 +1853,14 @@ function act(el){
     if(a==='peerMute')return rtc.setPeerMuted(+d.seat,!call.silenced.has(+d.seat));
   }
   if(presentation==='setup'){
-    if(a==='lobbySeat'&&+d.num>=2&&+d.num<=8)lobby(+d.num,true);
+    if(a==='lantern'){
+      unlock();sound('tap');
+      if(!reduced.matches){
+        el.innerHTML='<i></i>'.repeat(6);
+        pulseClass(el,'glowing',650);
+      }
+    }
+    else if(a==='lobbySeat'&&+d.num>=2&&+d.num<=8)lobby(+d.num,true);
     else if(a==='begin'||a==='modeSolo'){
       leaveOnlineRoom();setLobbyMode('solo');
       if(a==='begin'){unlock();start(stagedSeats)}
@@ -2024,10 +2035,11 @@ const dragController={
   move(cx,cy,dx,dy,vx){
     const d=dragState;if(!d)return;
     const effY=!d.playable&&dy<-72?-72+(dy+72)*.35:dy;
-    const tilt=Math.max(-16,Math.min(16,vx*.72+dx*.03));
+    const tilt=reduced.matches?0:Math.max(-14,Math.min(14,vx*.45));
     const lift=Math.min(1,Math.max(0,-effY/110));
     const scale=1.06+lift*.08;
-    const px=d.originRect.left+dx,py=d.originRect.top+effY-14*lift;
+    const px=d.originRect.left+dx,py=d.originRect.top+effY;
+    d.proxy.style.setProperty('--lift',lift.toFixed(2));
     d.proxy.style.transform='translate3d('+px.toFixed(1)+'px,'+py.toFixed(1)+'px,0) rotate('+tilt.toFixed(2)+'deg) scale('+scale.toFixed(3)+')';
     d.dx=dx;d.dy=effY;d.lastTilt=tilt;
     let locked=null,lockPt=null;
@@ -2096,7 +2108,7 @@ const dragController={
       d.proxy.classList.add('snap-returning');
       d.proxy.style.transform='translate3d('+targetRect.left.toFixed(1)+'px,'+targetRect.top.toFixed(1)+'px,0) rotate(0deg) scale(1)';
       d.proxy.style.opacity='.7';
-      setTimeout(finishReturn,220);
+      setTimeout(finishReturn,160);
     }else finishReturn();
     sound('snap');
     if(d.hot&&!d.playable){

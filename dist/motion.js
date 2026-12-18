@@ -248,7 +248,7 @@ function create({host,layer,reduced,card,back,now=()=>performance.now()}){
   }
   function flourish({mode,speed,beat,title,pile,topOfMessage,bottomOfLabel}){
     if(!ready()||!doodles[mode]||!pile?.width)return;
-    const duration=clamp(Math.round(beat*.84),155,ms(speed,710,442,252));
+    const duration=clamp(Math.round(beat*.84),155,ms(speed,380,310,220));
     const start=Math.min(Math.round(beat*.22),ms(speed,166,85,44));
     const x=cx(pile),y=cy(pile),w=pile.width;
     const svg=(inside,cls='')=>'<svg xmlns="http://www.w3.org/2000/svg" class="'+cls+'" viewBox="0 0 120 100" preserveAspectRatio="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inside+'</svg>';
@@ -270,7 +270,7 @@ function create({host,layer,reduced,card,back,now=()=>performance.now()}){
     animate(symbol,[
       {transform:'scale(.4) rotate(-13deg)',opacity:0},
       {transform:'scale(1.12) rotate(4deg)',opacity:1,offset:.24},
-      {transform:'scale(.94) rotate(-3deg)',opacity:1,offset:.51},
+      {transform:'scale(.94) rotate(-3deg)',opacity:.62,offset:.48},
       {transform:'scale(1.3) rotate(-6deg)',opacity:0}
     ],{duration:Math.round(duration*.72),delay:start},{own:true,tag:'cue'});
     const accents={out:['#ff613b','#ffdb4a'],attack:['#ffa93f','#fff2a4'],defuse:['#6df8c3','#fffacf'],nope:['#ff4265','#fff1cf']};
