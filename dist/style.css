@@ -72,6 +72,10 @@ svg.icon{flex:none;width:1.2em;height:1.2em;stroke:currentColor;stroke-width:2;s
 #historyIcon{display:flex;color:#b7d1c8}
 #ticker.flash #message{animation:bob .2s ease-out}
 #mytable{position:relative;display:grid;grid-template-rows:var(--statusH) calc(var(--action) + 8px) var(--hintH) var(--handH);flex:none;z-index:4;padding:0 0 var(--safe);min-width:0;align-items:center}
+/* Keep raised cards below the controls without disabling hand gestures. */
+#scrollHand{z-index:0}
+#commands{z-index:1}
+.playerbar{z-index:3}
 .playerbar,#commands,#hintline{margin:0 auto;width:min(100%,720px);padding-inline:calc(var(--edge) + 1px);min-width:0}
 .playerbar{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;position:relative}
 .self{display:flex;align-items:center;gap:7px;font-size:13px;white-space:nowrap;padding-left:2px}
@@ -234,7 +238,9 @@ dialog::backdrop{background:#090e20b8;backdrop-filter:blur(4px)}dialog[open]{ani
   :root{
     --edge:8px;--statusH:44px;--action:44px;--hintH:48px;
     --handH:clamp(98px,calc(100dvh - var(--north) - var(--safe) - 190px),215px);
-    --cardw:min(calc((var(--handH) - 28px)*.685),114px)
+    /* Reserve the lift and scale of a selected card above its resting edge. */
+    --hand-top:35px;
+    --cardw:min(calc((var(--handH) - var(--hand-top) - 9px)*.685),114px)
   }
   #venue{
     display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);
@@ -261,7 +267,7 @@ dialog::backdrop{background:#090e20b8;backdrop-filter:blur(4px)}dialog[open]{ani
   #commands .cta{font-size:17px;border-radius:11px}
   #commands .cta.small{font-size:15px}
   #scrollHand{grid-area:hand;margin:0 calc(var(--edge) + 2px) 0 4px}
-  #hand .card{top:19px}
+  #hand .card{top:var(--hand-top)}
   #hand .card.chosen{transform:translateY(calc(var(--drop) - 16px)) rotate(var(--tilt))}
   .opponent,.crowded .opponent{--portrait:clamp(22px,6.65dvh,34px);font-size:12px}
   #opponents{gap:2px;padding:4px;min-height:54px}
