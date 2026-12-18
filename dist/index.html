@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101b26"><meta name="color-scheme" content="dark">
+  <title>喵局 · 炸弹夜市</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./pwa/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="喵局">
+  <link rel="icon" href="art/avatar0.svg" type="image/svg+xml">
+  <link rel="preload" href="art/back.svg" as="image">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="engine.js"></script>
+  <script defer src="session.js"></script>
+  <script defer src="navigation.js"></script>
+  <script defer src="hand.js"></script>
+  <script defer src="motion.js"></script>
+  <script defer src="foley.js"></script>
+  <script defer src="experience.js"></script>
+  <script defer src="opening.js"></script>
+  <script defer src="table.js"></script>
+</head>
+<body>
+  <main id="venue" data-presentation="setup">
+    <header id="awning">
+      <div class="mark"><h1>喵局</h1><span id="venueTitle">炸弹夜市</span><button type="button" id="rotateTip" data-act="dismissTip" aria-label="建议横屏游玩，点击关闭这条提示" hidden>横屏更顺手 <strong aria-hidden="true">×</strong></button></div>
+      <nav id="deskNav" aria-label="牌桌设置">
+        <button type="button" id="seats" data-act="seat" title="切换人数或重新开局"></button>
+        <button type="button" id="pace" data-act="speed" aria-label="电脑速度 1 倍，点击切换到 2 倍" hidden>1×</button>
+        <button type="button" id="menu" data-act="menu" aria-haspopup="dialog">菜单</button>
+      </nav>
+    </header>
+    <section id="lobby" aria-labelledby="lobbyTitle" hidden>
+      <div class="lobbyShell">
+        <div class="lobbyVisual" aria-hidden="true"><img src="art/back.svg" alt=""></div>
+        <div class="lobbyBody">
+          <h2 id="lobbyTitle">开一桌炸弹猫</h2>
+          <ul class="lobbyQuick" aria-label="开局三条规则">
+            <li>先选择是否出牌，<strong>摸牌结束回合</strong>。</li>
+            <li>摸到炸弹：有<strong>泻火</strong>就能救命，没有就出局。</li>
+            <li><strong>同名牌</strong>可配对或凑三张；五种不同牌可换弃牌。</li>
+          </ul>
+          <details class="lobbyRules"><summary>组合怎么出？</summary>
+            <p>两张同名：随机拿对手一张。三张同名：指定牌名，对方没有就落空。百搭猫只代替普通猫。</p>
+            <p>点「凑五种」后选五个不同牌名，从公开弃牌堆拿回一张。不能拿炸弹或本次刚付的牌。</p>
+          </details>
+          <div id="lobbySeats" role="group" aria-label="总人数"><button type="button" disabled aria-pressed="false">2 人</button><button type="button" disabled aria-pressed="false">3 人</button><button type="button" disabled aria-pressed="true">4 人</button><button type="button" disabled aria-pressed="false">5 人</button><button type="button" disabled aria-pressed="false">6 人</button><button type="button" disabled aria-pressed="false">7 人</button><button type="button" disabled aria-pressed="false">8 人</button></div>
+          <p id="lobbyCaption">你 + 3 位电脑 · 每席 4 张</p>
+          <button type="button" class="cta" data-act="begin" id="lobbyStart" disabled>准备中…</button>
+        </div>
+      </div>
+    </section>
+    <script>
+      // Keep the first frame honest while defer scripts load. A saved
+      // table stays hidden here; the full controller validates and resumes it.
+      (() => {
+        let hasSavedTable = false;
+        try { hasSavedTable = sessionStorage.getItem('miaoyu.game.v2:' + location.pathname) !== null; } catch {}
+        if (!hasSavedTable) document.getElementById('lobby').hidden = false;
+      })();
+    </script>
+    <section id="arena" aria-label="牌桌">
+      <div id="opponents" aria-label="电脑对手"></div>
+      <div id="targetRail" hidden>
+        <div id="targetTrack" role="group" aria-label="选择目标"></div>
+        <button id="moreTargets" data-act="more" type="button" aria-label="看后面的对手" hidden>›</button>
+      </div>
+      <div id="stage">
+        <div id="middle">
+          <div class="pile">
+            <div id="risk"></div>
+            <button id="stock" data-act="draw" aria-label="从牌顶摸牌">
+              <img src="art/back.svg" alt="牌库"><b id="remaining"></b>
+            </button>
+            <div id="splash" hidden>
+              <strong>泻火成功</strong>
+              <span>化险为夷，别声张</span>
+            </div>
+          </div>
+          <div class="pile">
+            <div id="playedBy"></div>
+            <div id="centerPlay"></div>
+          </div>
+        </div>
+      </div>
+      <button type="button" id="ticker" data-act="history" aria-label="查看牌局记录">
+        <span id="lastPlay" hidden></span>
+        <span id="message" role="status" aria-live="polite"></span>
+        <span id="historyIcon"></span>
+      </button>
+    </section>
+    <section id="mytable" aria-label="我的操作区">
+      <div class="playerbar">
+        <div class="self" id="self"></div>
+        <div id="current" tabindex="-1" role="status" aria-live="polite" aria-atomic="true"></div>
+        <button class="arrange" data-act="spread" id="spread"></button>
+      </div>
+      <div id="commands" role="group" aria-label="牌桌操作"></div>
+      <div id="hintline"></div>
+      <div id="scrollHand"><div id="hand" role="group" aria-label="我的手牌"></div></div>
+    </section>
+  </main>
+  <div id="motions" aria-hidden="true"></div>
+  <dialog id="sheet" aria-labelledby="sheetTitle"><section id="paper"></section></dialog>
+  <div id="notice" aria-live="polite"></div>
+  <noscript>请启用 JavaScript 来玩喵局。</noscript>
+</body>
+</html>
+

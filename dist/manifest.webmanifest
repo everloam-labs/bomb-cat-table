@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "喵局 · 炸弹夜市",
+  "short_name": "喵局",
+  "description": "2–8 人牌桌，你和电脑玩家对局。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101b26",
+  "theme_color": "#101b26",
+  "icons": [
+    { "src": "pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

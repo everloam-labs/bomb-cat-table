@@ -1,0 +1,77 @@
+/* Local-only replay. Never trust a saved deck, log message, card label, or
+ * HTML: replay bounded, validated decisions through the same rule engine. */
+(function(root){
+'use strict';
+const rules=typeof module!=='undefined'?require('./engine.js'):root.NightMarket;
+const LEGACY_VERSION=2, FOUR_VERSION=3, VERSION=4;
+const uint=n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff;
+function seed(){
+  try{return crypto.getRandomValues(new Uint32Array(1))[0]}
+  catch{return Math.floor(Math.random()*4294967296)}
+}
+function random(seed){
+  // Mulberry32, independent of cosmetic randomness.
+  return ()=>{
+    let a=seed=(seed+0x6D2B79F5)>>>0;
+    a=Math.imul(a^a>>>15,a|1);a^=a+Math.imul(a^a>>>7,a|61);
+    return ((a^a>>>14)>>>0)/4294967296;
+  };
+}
+const ids=(v,max=3)=>Array.isArray(v)&&v.length>0&&v.length<=max&&v.every(x=>uint(x)&&x>0&&x<=118);
+const validators={
+  draw:xs=>!xs.length,
+  play:xs=>xs.length>0&&xs.length<=3&&ids(xs[0],5)&&(xs[1]==null||uint(xs[1])&&xs[1]<8)&&
+    (xs[2]==null||rules.keys.slice(1).includes(xs[2])),
+  react:xs=>xs.length===2&&xs[0]===0&&typeof xs[1]==='boolean',
+  insert:xs=>xs.length===1&&uint(xs[0])&&xs[0]<=118,
+  gift:xs=>xs.length===1&&uint(xs[0])&&xs[0]>0&&xs[0]<=118,
+  alter:xs=>xs.length===1&&ids(xs[0]),
+  reclaim:xs=>xs.length===1&&uint(xs[0])&&xs[0]>0&&xs[0]<=118,
+  advanceBots:xs=>!xs.length
+};
+function createVersion(n,initialSeed,version){
+  if(!uint(initialSeed))throw new TypeError('invalid table seed');
+  const g=rules.game(n,random(initialSeed),null,version===LEGACY_VERSION?8:rules.startingHandSize,version===VERSION),saved={v:version,n,seed:initialSeed,moves:[]};
+  const session={s:g.s,alive:g.alive,next:g.next,targets:g.targets,reclaimOptions:g.reclaimOptions,humanAction:g.humanAction,responder:g.responder,
+    snapshot:()=>JSON.stringify(saved)};
+  for(const key of Object.keys(validators)){
+    session[key]=(...args)=>{
+      if(!validators[key](args)||g.s.phase==='end'||(key==='advanceBots')===g.humanAction())return false;
+      if(!g[key](...args))return false;
+      saved.moves.push([key,...args.map(x=>Array.isArray(x)?x.slice():x)]);
+      return true;
+    };
+  }
+  return session;
+}
+function create(n,initialSeed=seed()){return createVersion(n,initialSeed,VERSION)}
+function resume(json){
+  try{
+    if(typeof json!=='string'||json.length>65536)return null;
+    const data=JSON.parse(json);
+    if((data.v!==VERSION&&data.v!==FOUR_VERSION&&data.v!==LEGACY_VERSION)||!uint(data.seed)||!uint(data.n)||data.n<2||data.n>8||
+       !Array.isArray(data.moves)||data.moves.length>1200)return null;
+    const table=createVersion(data.n,data.seed,data.v);
+    for(const row of data.moves){
+      if(!Array.isArray(row)||row.length>4||typeof row[0]!=='string'||!Object.prototype.hasOwnProperty.call(validators,row[0]))return null;
+      if(!table[row[0]](...row.slice(1)))return null;
+    }
+    return table;
+  }catch{return null}
+}
+function vault(storage,key){
+  return {
+    load(){
+      try{return resume(storage().getItem(key))}catch{return null}
+    },
+    save(table){
+      try{
+        storage().setItem(key,table.snapshot());
+        return true;
+      }catch{return false} // no storage access is required to play
+    }
+  };
+}
+const api={create,resume,vault};
+if(typeof module!=='undefined')module.exports=api;else root.MiaoSession=api;
+})(globalThis);
