@@ -153,6 +153,28 @@ test('join is silent until bound, and empty or unknown identities have no privil
   assert.equal(room.snapshotFor('unknown'), null);
 });
 
+test('reaction requires the current integer window ID, including after returning to lobby', () => {
+  const { room, tokens, state, act, play, clock } = table(2);
+  assert.ok(play(0, 'target', 1));
+  const before = state(1);
+  assert.ok(before.canReact);
+  for (const args of [{}, { reactionId: null }, { reactionId: '1' }, { reactionId: 1.5 }]) {
+    assert.equal(act(1, 'react', { ...args, stop: false }), false);
+  }
+  assert.match(room.backToLobby(tokens[0]).error, /进行中/);
+  assert.deepEqual(state(1), before);
+  clock.flushOne();
+  for (let i = 0; i < 100 && state(0).phase !== 'end'; i++) {
+    const s = state(0);
+    assert.ok(act(s.actor, s.phase === 'defuse' ? 'hide' : 'draw', { at: 0 }));
+  }
+  assert.equal(state(0).phase, 'end');
+  assert.ok(room.backToLobby(tokens[0]).ok);
+  assert.equal(room.snapshotFor(tokens[0]).phase, 'lobby');
+  assert.ok(room.start(tokens[0]).ok);
+  assert.equal(state(0).reactionId, before.reactionId);
+});
+
 test('only one concurrent nope wins, pass is binding, expired and ineligible responses fail', () => {
   const { state, play, act } = table(2);
   assert.ok(play(0, 'target', 1));
@@ -165,7 +187,7 @@ test('only one concurrent nope wins, pass is binding, expired and ineligible res
   assert.deepEqual(state(0).pending.chain, [1]);
   assert.equal(state(0).reactionId, 2);
   assert.equal(state(0).reactionEndsAt, 4500);
-  assert.ok(act(2, 'react', { stop: false }));
+  assert.ok(act(2, 'react', { stop: false, reactionId: state(2).reactionId }));
   assert.ok(!act(2, 'react', { stop: true, reactionId: 2 }));
   const other = table(2);
   other.play(0, 'target', 1);
@@ -183,7 +205,7 @@ test('two-player deadline and timer do not disclose nope, and passing preserves 
   }
   const { state, play, act, clock } = table(164, 2, 3);
   assert.ok(play(0, 'favor', 2));
-  assert.ok(act(1, 'react', { stop: false }));
+  assert.ok(act(1, 'react', { stop: false, reactionId: state(1).reactionId }));
   clock.flushOne();
   assert.deepEqual(state(0).pending.chain, [2]);
 });
@@ -196,9 +218,12 @@ test('late lobby close, grace reconnect, explicit exit, host succession and offl
   lobby.leave(a.token, a.connId);
   assert.equal(lobby.getMeta().players, 2);
   lobby.leave(a.token, fresh.connId);
+  assert.equal(clock.delay(), 5000);
+  assert.equal(lobby.getMeta().players, 2);
   const again = lobby.join(a);
   assert.equal(clock.pending(), 0);
   lobby.leave(a.token, again.connId, { explicitLeave: true });
+  assert.equal(clock.pending(), 0);
   assert.equal(lobby.snapshotFor(b.token).isHost, true);
   assert.equal(lobby.getMeta().players, 1);
 
@@ -214,9 +239,7 @@ test('late lobby close, grace reconnect, explicit exit, host succession and offl
   assert.ok(t.state(1).serial > 1);
   t.room.leave(next.token, next.connId, { explicitLeave: true });
   assert.ok(t.room.snapshotFor(third.token).isHost);
-  assert.ok(t.room.backToLobby(third.token).ok);
-  assert.equal(t.room.getMeta().players, 1);
-  assert.equal(t.room.snapshotFor(third.token).mySeat, 0);
+  assert.match(t.room.backToLobby(third.token).error, /进行中/);
 });
 
 test('only finished rounds can restart directly, including when host is eliminated first', () => {
@@ -361,9 +384,9 @@ test('HTTP and live sockets isolate strangers, reconnect safely, serialize vetoe
   guest.send({ type: 'ping' });
   await guest.next('pong');
   host.send({ type: 'backToLobby' });
-  await host.next('room');
+  assert.match((await host.next('error')).message, /进行中/);
   host.send({ type: 'start' });
-  assert.equal((await host.next('room')).state.roundId, 2);
+  assert.match((await host.next('error')).message, /进行中/);
 });
 
 function frame(opcode, data, fin = true) {

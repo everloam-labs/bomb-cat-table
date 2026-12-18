@@ -295,7 +295,7 @@ function leaveOnlineRoom(){
   if((sheet.open||choosing)&&window.history?.state?.miaoDialog2){
     window.addEventListener('popstate',()=>{if(!onlineMode)updateRoomUrl(null)},{once:true});
   }
-  onlineApi?.disconnect?.();
+  onlineApi?.disconnect?.({explicit:true});
   resetOnlineRound();
   onlineMode=false;onlineRoom=null;g=null;s=null;
   if($('onlineEntry'))$('onlineEntry').hidden=false;

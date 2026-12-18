@@ -100,7 +100,11 @@ function connect({code,name,onRoom,onError,onStatus}){
   openSocket();
 }
 
-function disconnect(){
+function disconnect({explicit=false}={}){
+  if(explicit===true){
+    send({type:'leave'});
+    if(roomCode)writeToken(roomCode,'');
+  }
   connEpoch++;
   stopTimers();
   if(ws){try{ws.close()}catch{} ws=null}

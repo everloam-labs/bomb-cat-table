@@ -7,18 +7,19 @@ const {game}=require('../dist/engine.js');
 // Supply the browser APIs missing from the shared table surface. Exercise the
 // real scripts through socket events, rendered controls and pointer gestures.
 function client(t){
-  const sockets=[],requests=[],urls=[];
+  const sockets=[],requests=[],urls=[],tokens=new Map();
   class Socket{
     constructor(url){this.url=url;this.sent=[];this.readyState=1;sockets.push(this)}
-    addEventListener(type,fn){this[type]=fn}
-    send(data){this.sent.push(JSON.parse(data))}
-    close(){this.readyState=3}
+    addEventListener(type,fn){this[type==='close'?'onclose':type]=fn}
+    send(data){if(this.readyState!==1)throw Error('closed');this.sent.push(JSON.parse(data))}
+    close(){this.readyState=3;this.onclose?.()}
     emit(data){this.message({data:JSON.stringify(data)})}
   }
   const create=vm.createContext;
   const mock=t.mock.method(vm,'createContext',(ctx,opts)=>{
     const location=new URL('https://example.test/play?other=1#table');
-    Object.assign(ctx,{location,URLSearchParams,WebSocket:Socket,setInterval:()=>1,clearInterval(){},
+    Object.assign(ctx,{sessionStorage:{getItem:k=>tokens.get(k),setItem:(k,v)=>tokens.set(k,v),removeItem:k=>tokens.delete(k)},
+      location,URLSearchParams,WebSocket:Socket,setInterval:()=>1,clearInterval(){},
       fetch:()=>new Promise(resolve=>requests.push(code=>resolve({ok:true,json:async()=>({ok:true,code})})))});
     Object.assign(ctx.window,{innerWidth:360,innerHeight:800,history:{
       replaceState(_,__,url){urls.push(url);location.href=new URL(url,location).href}
@@ -34,7 +35,7 @@ function client(t){
     const sock=sockets.at(-1);sock.open();return sock;
   }
   click('tabOnline');
-  return {...h,node,clickId:click,join,sockets,requests,urls};
+  return {...h,node,clickId:click,join,sockets,requests,urls,tokens};
 }
 function state(roundId=1){
   const s=game(8).s;
@@ -43,6 +44,22 @@ function state(roundId=1){
   return s;
 }
 const room=(state,isHost=true)=>({type:'room',phase:'play',code:'BBBB',state,isHost});
+test('network loss keeps the token, menu exit sends leave before close and forgets the room',t=>{
+  const h=client(t),a=h.join('BBBB'),key='bombcat.room.token:BBBB';
+  a.emit({type:'joined',code:'BBBB',token:'seat'});
+  a.close();h.clock.tick(701);
+  assert.equal(a.sent.length,1);
+  assert.equal(h.tokens.get(key),'seat');
+  const b=h.sockets[1];b.open();
+  assert.equal(b.sent[0].token,'seat');
+  b.emit(room(state()));h.clickId('menu');
+  assert.ok(!h.by('paper','backToLounge'));
+  h.click(h.by('paper','leaveRoom'));
+  assert.deepEqual(b.sent.at(-1),{type:'leave'});
+  assert.equal(b.readyState,3);
+  assert.equal(h.tokens.has(key),false);
+});
+
 test('late socket events cannot replace a newer room, reconnect or interrupt solo play',t=>{
   const h=client(t),a=h.join('AAAA'),b=h.join('BBBB');
   a.open();a.error();a.emit(room(state()));a.close();

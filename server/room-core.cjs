@@ -34,7 +34,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
   let hostToken = null;
   let g = null;
   let roundId = 0;
-  let reactionId = 0;
+  let reactionId = 0; // Room-wide sequence, including rematches.
   let nextConnId = 0;
   const grace = new Map();
   const cancelGrace = token => {
@@ -216,6 +216,9 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
   function backToLobby(token) {
     if (!isHostOnline(token)) return { ok: false, error: '只有房主可以返回房间大厅。' };
+    if (phase !== 'lobby' && g?.s.phase !== 'end') {
+      return { ok: false, error: '对局进行中，结束后才能返回房间大厅。' };
+    }
     stopAllTimers();
     g = null;
     phase = 'lobby';
@@ -538,7 +541,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
       }
       case 'react': {
         if (s.phase !== 'reaction') return { ok: false, error: '当前不在拦截阶段。' };
-        if ((payload.reactionId !== undefined && payload.reactionId !== reactionId) ||
+        if (!Number.isInteger(payload.reactionId) || payload.reactionId !== reactionId ||
             now() >= reactionEndsAt || !eligibleReactionHumans().includes(mySeat)) {
           return { ok: false, error: '拦截窗口已失效或你不能响应。' };
         }
