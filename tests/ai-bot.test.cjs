@@ -721,13 +721,13 @@ test('room keeps stickers during pending decisions and drops muted draws from la
 
 test('specific bomb placements never reach the public bubble, chat, or speech cooldown',async()=>{
   const chat=AI.createChat();
-  for(const line of ['埋牌顶了','我埋到牌底','埋在第十二层','埋3张','第2张是雷','第三张，炸弹','雷藏在第二层','第十层有炸弹','雷在第３张','埋在牌<br>顶',
-    '第四张我埋了雷','雷就在第六张','我把雷放在第三张','两层下塞好了','炸弹就在7张之后','第五张藏好了',
-    '放回了牌顶','塞到了牌底','藏在了那张牌顶','雷在牌底']){
+  for(const line of ['埋牌顶了','我埋到牌底','埋在第十二层','埋第3张','第2张是雷','第三张，炸弹','雷藏在第二层','第十层有炸弹','雷在第３张','埋在牌<br>顶',
+    '第四张我埋了雷','雷就在第六张','我把雷放在第三张','第二层下塞好了','炸弹就在第7张之后','第五张藏好了',
+    '放回了牌顶','塞到了牌底','藏在了那张牌顶','我埋好雷了！就在第三张','雷就在第叁张','我放好了！就在牌底']){
     assert.equal(AI.clean(line),'');
     assert.equal(chat.say(1,'团子','defuse',line,0),'');
   }
-  for(const line of ['顶上有雷吧','第四张是啥呀','摸了两张。顶上有雷吧','有雷吗？我摸了两张'])assert.equal(AI.clean(line),line);
+  for(const line of ['顶上有雷吧','我摸了一张，顶上有雷吧','第叁张','第四张是啥呀','摸了两张。顶上有雷吧','有雷吗？我摸了两张'])assert.equal(AI.clean(line),line);
   assert.deepEqual(chat.tableChat,[]);assert.deepEqual(chat.recentQuips,[]);
   assert.equal(chat.say(1,'团子','draw','顶上怕是有雷吧',1),'顶上怕是有雷吧');
   const api=createAI({env,request:()=>answer(0,'我埋在第3张')});

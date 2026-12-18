@@ -40,12 +40,9 @@ function ruleDepth(s,rng){
 function clean(value){
   if(typeof value!=='string')return '';
   const plain=value.replace(/<[^>]*>/g,'');
-  const line=plain.replace(/[^\p{Script=Han}a-zA-Z0-9，。！？、…～~!?]/gu,'');
-  for(const sentence of plain.normalize('NFKC').split(/[。!?]/)){
-    const compact=sentence.replace(/[^\p{Script=Han}\d]/gu,'');
-    if(/第?[零一二两三四五六七八九十百\d]+[张层]/.test(compact)&&/雷|炸弹|[埋藏放塞]/.test(compact))return '';
-    if(/(?:[埋藏放塞].{0,4}|(?:雷|炸弹)在)牌[顶底]/.test(compact))return '';
-  }
+  const line=plain.replace(/[０-９]/g,d=>d.normalize('NFKC')).replace(/[^\p{Script=Han}a-zA-Z0-9，。！？、…～~!?]/gu,'');
+  if((/第[一二三四五六七八九十两百零壹贰叁肆伍陆柒捌玖拾\d]+[张层]/.test(line)&&/雷|炸弹|埋|藏|放|塞/.test(line))||
+     /(?:埋|藏|放|塞)[^]{0,6}牌[顶底]/.test(line))return '';
   if(/openai|gpt|claude/i.test(line)||personas.some(p=>line.includes(p.split('，')[0])))return '';
   return [...line].slice(0,16).join('');
 }
