@@ -3,6 +3,7 @@
  * Reuses dist/engine.js as the single source of truth for all card rules. */
 'use strict';
 
+const brain = require('../dist/ai-personas.js');
 const NightMarket = require('../dist/engine.js');
 const { C, keys, classify, needsTarget, name, game } = NightMarket;
 
@@ -30,7 +31,48 @@ function sanitizeName(raw, fallback) {
 
 const EMOTE_IDS = new Set(['smug','hurry','bomb','haha','mercy','watch','cool','sweat','nice']);
 
-function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTimer, now = Date.now, rng = Math.random } = {}) {
+function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clearTimer, now = Date.now, rng = Math.random } = {}) {
+  let model = null, roles = [], budget = 18, roundKey, pendingAI, speech, speechId = 0;
+  function cancelAI() {
+    pendingAI?.abort();
+    pendingAI = null;
+    if (speech?.thinking) speech = null;
+  }
+  function setBrain(token, selected) {
+    if (!isHostOnline(token)) return { ok: false, error: '仅房主可设置电脑。' };
+    cancelAI();
+    speech = null;
+    model = ai?.status().available && brain.models.includes(selected) ? selected : null;
+    notify();
+    return { ok: true };
+  }
+  function askBot(i, emote = '') {
+    // Never send the hand of a disconnected or delegated human.
+    if (!model || !budget || seats[i]?.kind !== 'bot') return;
+    const actions = brain.choices(g, i, emote ? 'emote_reply' : g.s.phase);
+    if (!actions.length) return;
+    cancelAI();
+    const ctrl = pendingAI = new AbortController();
+    const data = { model, roundId: roundKey, ...brain.payload(g, i, roles[i], actions, emote) };
+    budget--;
+    // In a simultaneous window even the identity of a possible veto holder is private.
+    if (data.phase !== 'reaction') {
+      speech = { seat: i, thinking: true, id: ++speechId, until: now() + 1600 };
+      notify();
+    }
+    return ai.decide(data, ctrl.signal).catch(() => null).then(result => {
+      if (ctrl.signal.aborted) return;
+      pendingAI = null;
+      if (speech?.thinking) speech = null;
+      const action = Number.isInteger(result?.actionIndex) && actions[result.actionIndex];
+      if (data.phase === 'reaction') return action && { ...action, quip: brain.clean(result.quip) };
+      if (action && result.quip) {
+        speech = { seat: i, text: brain.clean(result.quip), id: ++speechId, until: now() + 2600 };
+      }
+      notify();
+      return action;
+    });
+  }
   let maxSeats = 4;
   let fillBots = true;
   let phase = 'lobby'; // 'lobby' | 'play'
@@ -86,6 +128,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
   const notify = viewer => { if (typeof onBroadcast === 'function') onBroadcast(viewer); };
   const stopReactionTimer = () => {
+    cancelAI();
     if (reactionTimer !== null) { clearTimer?.(reactionTimer); reactionTimer = null; }
     reactionEndsAt = 0;
   };
@@ -93,6 +136,8 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     if (botTimer !== null) { clearTimer?.(botTimer); botTimer = null; }
   };
   const stopAllTimers = () => {
+    cancelAI();
+    speech = null;
     stopReactionTimer();
     stopBotTimer();
     for (const key of grace.keys()) cancelGrace(key);
@@ -217,7 +262,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     return seats.map(s => s.name);
   }
 
-  function start(token) {
+  function start(token, selected = null) {
     if (!isHostOnline(token)) return { ok: false, error: '只有房主可以开始游戏。' };
     if (phase !== 'lobby' && g?.s.phase !== 'end') return { ok: false, error: '牌局进行中，不能重新开始。' };
     const humanSeats = seats.filter(s => s.kind !== 'bot' && s.connected);
@@ -249,6 +294,10 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     seats = finalSeats;
     maxSeats = seats.length;
     g = game(seats.length, rng);
+    model = ai?.status().available && brain.models.includes(selected) ? selected : null;
+    roles = brain.assign(seats.length);
+    budget = 18;
+    roundKey = 'room-' + randomToken();
     // Patch real player nicknames into engine state
     g.s.p.forEach((p, i) => {
       p.name = seats[i].name;
@@ -295,6 +344,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     if (!g || g.s.serial === prevSerial) return;
     const e = g.s.event;
     if (!e) return;
+    brain.remember(g.s, beforePending);
     if (e.mode === 'defuse') {
       g.s.p[e.who].defusedCount++;
       roomStamps[e.who].add('save');
@@ -470,10 +520,20 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     const multiplayer = seats.some((seat, i) => i !== lastActor && g.s.p[i].alive && !isBotControlled(i));
     const ms = multiplayer ? (isCounter ? COUNTER_REACTION_MS : REACTION_MS) : 620;
     reactionEndsAt = now() + ms;
+    const candidate = botsWithNope.find(i => seats[i].kind === 'bot');
+    let decision;
+    if (candidate !== undefined) askBot(candidate)?.then(action => { decision = action; });
     reactionTimer = scheduleTimer?.(() => {
       if (reactionId !== windowId || g?.s.phase !== 'reaction') return;
       reactionTimer = null;
-      if (botWantsNope !== undefined && isBotControlled(botWantsNope) && applyNopeFromSeat(botWantsNope)) return;
+      let veto = botWantsNope;
+      if (model && decision) {
+        if (decision.args[1]) {
+          veto = candidate;
+          if (decision.quip) speech = { seat: veto, text: decision.quip, id: ++speechId, until: now() + 2600 };
+        } else if (veto === candidate) veto = undefined;
+      }
+      if (veto !== undefined && isBotControlled(veto) && applyNopeFromSeat(veto)) return;
       resolveReactionNow();
     }, ms) ?? null;
   }
@@ -482,7 +542,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     return { defuse: 20, attack: 9, target: 9, skip: 7, nope: 7, alter: 6, bottom: 4, shuffle: 4, future: 4, favor: 3, wild: 3 }[c.type] || 1;
   }
 
-  function performBotStep() {
+  function performBotStep(action) {
     if (!g || phase !== 'play' || g.s.phase === 'end') return false;
     const s = g.s;
     if (s.phase === 'reaction') return false; // handled by reaction window
@@ -494,8 +554,15 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     const beforePending = s.pending;
     const h = s.p[actingSeat].h;
     const pick = xs => xs[Math.floor(rng() * xs.length)];
+    const finishStep = () => {
+      captureEventMeta(prevSerial, beforePending, beforeHand);
+      if (g.s.phase === 'reaction') openReactionWindow(false);
+      else scheduleNext();
+      notify();
+      return true;
+    };
+    if (action && g[action.method](...action.args)) return finishStep();
     let ok = false;
-
     if (s.phase === 'defuse') {
       const depth = s.due === 1 && rng() < .62 ? 0 : s.due > 1 ? s.deck.length : Math.floor(rng() * (s.deck.length + 1));
       ok = g.insert(depth);
@@ -547,13 +614,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
       if (!ok) ok = g.draw();
     }
 
-    if (ok) {
-      captureEventMeta(prevSerial, beforePending, beforeHand);
-      if (g.s.phase === 'reaction') openReactionWindow(false);
-      else scheduleNext();
-      notify();
-    }
-    return ok;
+    return ok && finishStep();
   }
 
   function scheduleNext() {
@@ -565,9 +626,14 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     }
     const actingSeat = g.s.phase === 'favor' ? g.s.pending.target : g.s.actor;
     if (isBotControlled(actingSeat) && scheduleTimer) {
+      const table = g, serial = g.s.serial;
+      const decision = askBot(actingSeat);
       botTimer = scheduleTimer(() => {
         botTimer = null;
-        performBotStep();
+        if (!decision) return performBotStep();
+        decision.then(action => {
+          if (g === table && g.s.serial === serial && phase === 'play') performBotStep(model ? action : null);
+        });
       }, BOT_BEAT_MS);
     }
   }
@@ -659,6 +725,8 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     const time = now();
     if (time - (sender.lastEmote ?? -Infinity) < 1500) return false;
     sender.lastEmote = time;
+    const bot = seats.findIndex((p, i) => p.kind === 'bot' && g.s.p[i].alive);
+    if (bot >= 0 && !pendingAI && g.s.phase !== 'reaction') askBot(bot, sender.name + '：' + brain.faces[emoteId]);
     for (const viewer of seats) {
       if (!viewer.connected || !viewer.token) continue;
       const seat = (sender.seat - viewer.seat + seats.length) % seats.length;
@@ -779,6 +847,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
     const canReactNow = s.phase === 'reaction' && eligibleReactionHumans().includes(mySeat);
     const localState = {
+      ...(speech && speech.until > now() ? { speech: { ...speech, seat: toLocal(speech.seat) } } : {}),
       roundId,
       reactionId,
       p: rotatedPlayers,
@@ -823,7 +892,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     code,
     join,
     leave,
-    configure,
+    configure, setBrain,
     toggleTakeover,
     start,
     backToLobby,
@@ -893,7 +962,8 @@ function createChannel(room) {
           return;
         case 'leave': return close(true);
         case 'configure': r = room.configure(token, msg); break;
-        case 'start': r = room.start(token); break;
+        case 'brain': r = room.setBrain(token, msg.model); break;
+        case 'start': r = room.start(token, msg.aiModel); break;
         case 'backToLobby': r = room.backToLobby(token); break;
         case 'toggleTakeover': r = room.toggleTakeover(token, msg.seat); break;
         case 'act': r = room.act(token, msg); break;

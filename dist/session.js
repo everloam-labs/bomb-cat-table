@@ -3,6 +3,7 @@
 (function(root){
 'use strict';
 const rules=typeof module!=='undefined'?require('./engine.js'):root.NightMarket;
+const ai=typeof module!=='undefined'?require('./ai-personas.js'):root.MiaoAI;
 const LEGACY_VERSION=2, FOUR_VERSION=3, VERSION=4;
 const uint=n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff;
 function seed(){
@@ -27,18 +28,29 @@ const validators={
   gift:xs=>xs.length===1&&uint(xs[0])&&xs[0]>0&&xs[0]<=118,
   alter:xs=>xs.length===1&&ids(xs[0]),
   reclaim:xs=>xs.length===1&&uint(xs[0])&&xs[0]>0&&xs[0]<=118,
+  aiChoice:xs=>xs.length===1&&uint(xs[0]),
   advanceBots:xs=>!xs.length
 };
 function createVersion(n,initialSeed,version){
   if(!uint(initialSeed))throw new TypeError('invalid table seed');
   const g=rules.game(n,random(initialSeed),null,version===LEGACY_VERSION?8:rules.startingHandSize,version===VERSION),saved={v:version,n,seed:initialSeed,moves:[]};
-  const session={s:g.s,alive:g.alive,next:g.next,targets:g.targets,reclaimOptions:g.reclaimOptions,humanAction:g.humanAction,responder:g.responder,
+  // Replay the validated candidate, never call the model or accept arbitrary engine methods.
+  g.aiChoice=index=>{
+    const i=g.s.phase==='reaction'?ai.responder(g):g.s.actor;
+    if(!i)return false;
+    const action=ai.choices(g,i)[index];
+    if(!action)return false;
+    if(g.s.phase==='reaction')while(g.responder()!==i)g.react(g.responder(),false);
+    return g[action.method](...action.args);
+  };
+  const session={personas:ai.assign(n,random(initialSeed^0x918bc2)),s:g.s,alive:g.alive,next:g.next,targets:g.targets,reclaimOptions:g.reclaimOptions,humanAction:g.humanAction,responder:g.responder,
     snapshot:()=>JSON.stringify(saved)};
   for(const key of Object.keys(validators)){
     session[key]=(...args)=>{
-      if(!validators[key](args)||g.s.phase==='end'||(key==='advanceBots')===g.humanAction())return false;
-      const before=g.s.serial;
+      if(!validators[key](args)||g.s.phase==='end'||(key==='advanceBots'||key==='aiChoice')===g.humanAction())return false;
+      const before=g.s.serial,previous=g.s.pending;
       if(!g[key](...args))return false;
+      if(before!==g.s.serial)ai.remember(g.s,previous);
       // Rebuild lifetime totals during replay, even after the log rolls over.
       const {mode,who}=g.s.event;
       if(before!==g.s.serial&&(mode==='defuse'||mode==='nope')){

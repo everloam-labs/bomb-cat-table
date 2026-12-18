@@ -13,6 +13,7 @@
   <link rel="preload" href="art/back.svg" as="image">
   <link rel="stylesheet" href="style.css">
   <script defer src="engine.js"></script>
+  <script defer src="ai-personas.js"></script>
   <script defer src="session.js"></script>
   <script defer src="navigation.js"></script>
   <script defer src="hand.js"></script>
@@ -85,6 +86,7 @@
             <p>点「凑五种」后选五个不同牌名，从公开弃牌堆拿回一张。不能拿炸弹或本次刚付的牌。</p>
           </details>
           <div id="soloPanel">
+            <div id="soloBrain"></div>
             <div id="lobbySeats" role="group" aria-label="总人数"><button type="button" disabled aria-pressed="false">2 人</button><button type="button" disabled aria-pressed="false">3 人</button><button type="button" disabled aria-pressed="true">4 人</button><button type="button" disabled aria-pressed="false">5 人</button><button type="button" disabled aria-pressed="false">6 人</button><button type="button" disabled aria-pressed="false">7 人</button><button type="button" disabled aria-pressed="false">8 人</button></div>
             <div id="lobbyRoster" aria-hidden="true"></div>
             <p id="lobbyCaption">你 + 3 位电脑 · 每席 4 张</p>
@@ -114,6 +116,7 @@
                 <button id="roomMicExit" data-act="micExit" hidden>退出语音</button>
               </div>
               <div id="roomHostOpts" hidden>
+                <div id="roomBrain"></div>
                 <div class="roomSeatsRow" id="roomSeatsRow"></div>
                 <label class="fillToggle"><input type="checkbox" id="fillBotsChk" checked> 空位由电脑自动补齐</label>
               </div>
@@ -136,6 +139,7 @@
       })();
     </script>
     <section id="arena" aria-label="牌桌">
+      <span class="seatBubble" id="catSpeech" role="status" hidden></span>
       <div id="opponents" aria-label="电脑对手"></div>
       <div id="targetRail" hidden>
         <div id="targetTrack" role="group" aria-label="选择目标"></div>

@@ -8,7 +8,7 @@ const crypto=require('node:crypto');
 const base=path.resolve(__dirname,'../dist');
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const clean=x=>JSON.parse(JSON.stringify(x));
-function surface({snapshot,storage,width,height,preferences={},reduced=true,animate=true,rate,registration='ok',clock,observe}={}){
+function surface({snapshot,storage,fetch,width,height,preferences={},reduced=true,animate=true,rate,registration='ok',clock,observe}={}){
   const handles=new Set(),registry=new Map(),nodes=new Map(),events=new Map(),frames=[];
   const current=clock||{setTimeout,clearTimeout,now:()=>performance.now()};
   const later=(fn,ms=0)=>{const id=current.setTimeout(()=>{handles.delete(id);fn()},ms);handles.add(id);return id};
@@ -121,7 +121,7 @@ function surface({snapshot,storage,width,height,preferences={},reduced=true,anim
   const sessionStorage=storage||mem();if(snapshot)sessionStorage.setItem('miaoyu.game.v2:/',snapshot);
   const localStorage=mem(preferences);if(rate)localStorage.setItem('miaoyu.3.speedChoiceR11',rate);
   const context=vm.createContext({window:host,document:doc,performance:{now:()=>current.now()},crypto:crypto.webcrypto,
-    AbortController,matchMedia:()=>({matches:reduced,addEventListener(){}}),setTimeout:later,clearTimeout:clear,
+    fetch,AbortController,matchMedia:()=>({matches:reduced,addEventListener(){}}),setTimeout:later,clearTimeout:clear,
     sessionStorage,localStorage,location:{pathname:'/'}
   },{codeGeneration:{strings:false,wasm:false}});
   for(const m of page.matchAll(/<script defer src="([\w-]+\.js)"><\/script>/g)){

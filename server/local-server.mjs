@@ -132,6 +132,7 @@ function attachSocket(socket, head, channel) {
 }
 
 // Room Registry
+const ai = require('./ai-decide.cjs').createAI();
 const rooms = new Map(); // code -> { room, channel, lastActive }
 
 function getOrCreateRoom(requestedCode) {
@@ -142,6 +143,7 @@ function getOrCreateRoom(requestedCode) {
   let entry = rooms.get(code);
   if (!entry) {
     const room = createRoom(code, {
+      ai,
       scheduleTimer: (fn, ms) => setTimeout(fn, ms),
       clearTimer: id => clearTimeout(id),
       onBroadcast: viewer => {
@@ -190,6 +192,7 @@ const server = http.createServer((req, res) => {
   if (!parsed) return res.writeHead(400).end('Bad Request');
   const { url, pathname } = parsed;
 
+  if (ai.handle(req, res, json)) return;
   if (req.method === 'POST' && url.pathname === '/api/rooms') {
     const entry = getOrCreateRoom('');
     return json(res, 200, { ok: true, code: entry.room.code });
