@@ -5,12 +5,13 @@ const {game,count,C,keys,classify,match,cats}=require('./dist/engine.js');
 const {fixture,rand,conserve}=require('./tests/helpers.cjs');
 const types=cs=>cs.map(c=>c.type),ids=cs=>cs.map(c=>c.id);
 test('2–8 seats deal the correct pools; no starting danger; every seat gets a defuse',()=>{
-  const counts=[0,0,45,46,70,71,72,73,118];
-  const handCounts=[0,0,37,34,54,51,48,45,86];
+  const counts=[0,0,29,42,53,54,63,66,85];
+  const handCounts=[0,0,21,30,37,34,39,38,53];
 
   for(let n=2;n<=8;n++)for(let i=1;i<=50;i++){
     const g=game(n,rand(i)),{s}=g;
     assert.equal(s.total,counts[n]);assert.equal(s.deck.length,handCounts[n]);
+    assert.equal(s.deck.filter(c=>c.type==='defuse').length,1);
     assert.equal(s.p.length,n);assert.equal(s.p[0].name,'你');
     assert.equal(s.deck.filter(c=>c.type==='bomb').length,n-1);
     for(const p of s.p){
@@ -173,4 +174,72 @@ test('the last exposed hazard cannot waste a pair on redundant peeking',()=>{
   const {suggestion}=require('./dist/engine.js');
   const g=fixture([['future','future'],['defuse']],['bomb']);
   assert.deepEqual(suggestion(g).ids,ids(g.s.p[0].h));assert.match(suggestion(g).message,/危险/);
+});
+
+test('reverse changes live turn order including attacks, skips dead seats and pays one debt',()=>{
+  const g=fixture([['reverse','reverse','attack'],[],[],[]]),s=g.s;
+  s.p[3].alive=false;s.attacked=true;s.due=3;
+  g.use('reverse');assert.deepEqual([s.dir,s.actor,s.due,g.next(0)],[-1,0,2,2]);
+  g.use('reverse');assert.deepEqual([s.dir,s.actor,s.due,g.next(0)],[1,0,1,1]);
+  const h=fixture([['reverse'],[],['attack']]);
+  h.use('reverse');assert.equal(h.s.actor,2);h.use('attack');assert.equal(h.s.actor,1);
+  const duo=fixture([['reverse'],[]]);duo.use('reverse');assert.equal(duo.s.actor,1);
+});
+test('swap ends preserves middle cards and catomic clusters every bomb without drawing',()=>{
+  const g=fixture([['swap_tb','catomic'],[],[]],['fish','bomb','leaf','bomb','skip']),s=g.s;
+  for(const p of s.p)p.known=s.deck.slice(0,3);
+  g.use('swap_tb');assert.deepEqual(types(s.deck),['skip','bomb','leaf','bomb','fish']);
+  assert.ok(s.p.every(p=>!p.known.length));assert.equal(s.actor,0);
+  const before=ids(s.deck).sort();
+  for(const p of s.p)p.known=s.deck.slice(0,3);
+  s.due=2;g.use('catomic');
+  assert.equal(s.actor,0);assert.equal(s.due,1);
+  assert.deepEqual(types(s.deck.slice(0,2)),['bomb','bomb']);
+  assert.deepEqual(ids(s.deck).sort(),before);assert.ok(s.p.every(p=>!p.known.length));
+  for(const deck of [[],['bomb']]){
+    const h=fixture([['swap_tb'],[]],deck);h.use('swap_tb');assert.deepEqual(types(h.s.deck),deck);
+  }
+});
+test('hand swap trades only remaining hands, including empty targets, without naming them',()=>{
+  const g=fixture([['swap_hand','fish'],['skip','leaf'],[],[]]),s=g.s;
+  s.p[3].alive=false;
+  assert.deepEqual(g.targets('swap_hand'),[1,2]);g.use('swap_hand',1);
+  assert.deepEqual(types(s.p[0].h),['skip','leaf']);assert.deepEqual(types(s.p[1].h),['fish']);
+  assert.equal(s.actor,0);assert.equal(s.event.privateType,null);assert.deepEqual(s.event.faces,[]);
+  assert.equal(s.event.text,'你与团子互换了全部手牌！');
+  const h=fixture([['swap_hand','fish'],[]]);h.use('swap_hand',1);
+  assert.deepEqual(types(h.s.p[1].h),['fish']);
+});
+test('all four powers are single plays, vetoable without applying any effects',()=>{
+  for(const key of ['reverse','swap_tb','swap_hand','catomic']){
+    const g=fixture([[key,'fish'],['nope','leaf']],['skip','bomb']),s=g.s;
+    const deck=ids(s.deck);assert.ok(g.play([s.p[0].h[0].id],1));assert.equal(s.pending.key,key);
+    assert.ok(g.react(1,true));assert.ok(g.resolve());assert.equal(s.event.mode,'cancel');
+    assert.deepEqual([s.dir,s.actor,s.due],[1,0,1]);assert.deepEqual(ids(s.deck),deck);
+    assert.deepEqual(s.p.map(p=>types(p.h)),[['fish'],['leaf']]);
+  }
+});
+
+test('published deck table agrees with every card count and each edition ceiling',()=>{
+  const rows=fs.readFileSync(__dirname+'/docs/DECK-BALANCE.md','utf8').split('\n');
+  for(const k of keys){
+    const row=rows.find(line=>line.startsWith('|'+C[k].name+'|'));
+    assert.deepEqual(row.split('|').slice(2,-1).map(Number),C[k].counts);
+  }
+  for(let n=2;n<=8;n++){
+    const total=keys.reduce((sum,k)=>sum+count(k,n),0);
+    assert.ok(total<=(n===2?32:n<=5?56:120));
+    assert.equal(count('defuse',n),n+1);assert.equal(count('bomb',n),n-1);
+  }
+});
+test('rule bot and suggestions use new powers from public or personal evidence',()=>{
+  const {suggestion}=require('./dist/engine.js');
+  for(const key of ['reverse','catomic','swap_tb','swap_hand']){
+    const g=fixture([[key],[key,'leaf'],['fish','fish','skip']],['bomb','fish','bomb']);
+    g.s.p[0].known=g.s.deck.slice(0,1);
+    assert.deepEqual(suggestion(g).ids,[g.s.p[0].h[0].id]);
+    g.s.actor=1;g.s.p[1].known=g.s.deck.slice(0,1);
+    assert.ok(g.bot());assert.equal(g.s.pending.key,key);
+    if(key==='swap_hand')assert.equal(g.s.pending.target,2);
+  }
 });

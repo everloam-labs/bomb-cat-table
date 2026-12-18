@@ -4,7 +4,7 @@ const {desk}=require('./player-helper.cjs');
 const {create}=require('../dist/session.js');
 
 test('paired faces save space but keep separate targets and selections',()=>{
-  const h=desk({snapshot:create(8,92).snapshot(),reduced:true});
+  const h=desk({snapshot:create(8,20).snapshot(),reduced:true});
   try{
     const rail=h.dom.nodes.get('scrollHand'),hand=h.dom.nodes.get('hand');
     rail.clientWidth=370;
@@ -28,7 +28,7 @@ test('paired faces save space but keep separate targets and selections',()=>{
 });
 
 test('eight phone cards fan out before scrolling and later turns omit beginner copy',()=>{
-  const g=create(2,3);
+  const g=create(2,1);
   for(let i=0;i<4;i++){assert.ok(g.draw());assert.ok(g.advanceBots())}
   const h=desk({snapshot:g.snapshot(),reduced:true});
   try{
@@ -79,7 +79,7 @@ test('375px four-player fan exposes both shuffles through cancel and explicit co
 });
 
 test('375×667 seven-card fan indexes full names within measured left edges',t=>{
-  const g=create(2,3);
+  const g=create(2,1);
   for(let i=0;i<3;i++){assert.ok(g.draw());assert.ok(g.advanceBots())}
   const h=desk({snapshot:g.snapshot(),width:375,height:667});t.after(h.stop);
   const rail=h.dom.nodes.get('scrollHand'),cards=h.dom.nodes.get('hand').children;

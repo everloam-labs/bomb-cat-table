@@ -139,7 +139,7 @@ test('two/three combinations, request labels, and disabled target switch use the
   assert.equal(cards.length,3);
   const pair=h.ok('select',{cards:cards.slice(0,2)});assert.equal(pair.selection.name,'对子');
   const triple=h.ok('select',{cards});
-  assert.equal(triple.selection.name,'三张');assert.equal(triple.requestNames.length,16);
+  assert.equal(triple.selection.name,'三张');assert.equal(triple.requestNames.length,20);
   assert.ok(!triple.requestNames.includes(C.bomb.name));
   for(const req of [{targetSeat:8},{targetSeat:8,requestName:C.bomb.name},{targetSeat:8,requestName:'X'}])
     sameAfter(h,'play',req,'invalid');

@@ -2452,3 +2452,10 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   .aiSwitch small{font-size:clamp(11px,.85vw,14px)}
   #lobbyStart{font-size:clamp(20px,1.55vw,25px)}
 }
+
+/* Round-end notes share the scrollable result sheet on short screens. */
+.aiTimeline{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:12px;overflow-wrap:anywhere}
+.aiTimeline li{padding:12px 14px;background:#203a48;border:2px solid #0c1721;border-radius:14px;box-shadow:0 3px #0c1721}
+.aiTimeline strong{color:var(--gold);font-size:clamp(14px,1.1vw,17px)}
+.aiTimeline small{display:block;color:#b6ddd6;margin:2px 0 8px}
+.aiTimeline li p+p{margin-top:4px}

@@ -60,7 +60,8 @@ function warmCardArt(){
   if(warmArtScheduled||typeof Image!=='function')return;
   warmArtScheduled=true;
   function queue(){
-    for(let id=0;id<=16;id++){
+    for(let id=0;id<=23;id++){
+      if(id>=17&&id<=19)continue;
       const eager=new Image();
       if('fetchPriority' in eager)eager.fetchPriority='low';
       eager.decoding='async';
@@ -78,13 +79,13 @@ function markFaceArt(el){
 const avatar=i=>img('avatar'+(s?.p?.[i]?.avatar??i));
 const button=(act,text,cls='',extra='')=>'<button type="button" class="'+cls+'" data-act="'+act+'" '+extra+'>'+text+'</button>';
 const cta=(act,text,cls='',disabled=false,id='')=>button(act,text,'cta '+cls,(disabled?'disabled ':'')+(id?'id="'+id+'"':''));
-const roleIcon=t=>({bomb:'fuse',defuse:'shears',nope:'stop',skip:'skip',attack:'attack',target:'target',favor:'hand',shuffle:'mix',future:'eye',alter:'order',bottom:'draw',wild:'magic'})[t]||(cats.includes(t)?'cat_'+t:'paw');
+const roleIcon=t=>({bomb:'fuse',defuse:'shears',nope:'stop',skip:'skip',attack:'attack',target:'target',favor:'hand',shuffle:'mix',future:'eye',alter:'order',bottom:'draw',wild:'magic',reverse:'mix',swap_tb:'order',swap_hand:'cards',catomic:'fuse'})[t]||(cats.includes(t)?'cat_'+t:'paw');
 // Error events do not bubble. Capture just game art and keep the image
 // box, control name and author art on every working network path.
 function artFailure(el){
   if(el?.tagName!=='IMG'||!el.isConnected)return;
   const src=el.getAttribute('src'),art=el.dataset.art||(src==='art/back.svg'?'back':'');
-  if(!/^(?:back|avatar[0-7]|[0-9]|1[0-9])$/.test(art)||src!=='art/'+art+'.svg')return;
+  if(!/^(?:back|avatar[0-7]|[0-9]|1[0-9]|2[0-3])$/.test(art)||src!=='art/'+art+'.svg')return;
   let backup=missingArt.get(art);
   if(!backup){
     const type=keys.find(k=>String(C[k].art)===art);
@@ -126,7 +127,7 @@ const onlineApi=globalThis.MiaoOnline||window.MiaoOnline;
 const aiWaitMs=3800;
 const aiModel=MiaoAI.models[0];
 let aiMode=true,available=false,personas=[],chat=MiaoAI.createChat(),budget=MiaoAI.roundBudget;
-let requestAI,speechTimer,speaker=0,onlineSpeech,aiRound;
+let requestAI,speechTimer,speaker=0,onlineSpeech,aiRound,hasAITrace=false;
 try{aiMode=localStorage.getItem('miao.aiMode')!=='rules'}catch{}
 const aiEnabled=()=>aiMode&&available;
 function paintAISwitches(){
@@ -222,6 +223,10 @@ function ponder(i,emote=''){
       if(!reaction)clearThinking();
       return null;
     }
+    if(!hasAITrace){
+      hasAITrace=true;
+      try{sessionStorage.setItem(memoryKey+'.trace',aiRound)}catch{}
+    }
     if(!reaction)speak(i,chat.say(i,s.p[i].name,actions[index].key,result.quip,now()));
     const vetoQuip=reaction&&actions[index].args[1]===true?result.quip:null;
     return {index,seat:i,vetoQuip};
@@ -283,7 +288,7 @@ function makeOnlineProxy(state){
   return {
     s:state,
     alive:()=>state.p.reduce((m,p)=>m+Number(p.alive),0),
-    targets:key=>state.p.map((p,i)=>p.alive&&i!==state.actor&&(key==='target'||p.h.length)?i:-1).filter(i=>i>=0),
+    targets:key=>state.p.map((p,i)=>p.alive&&i!==state.actor&&(key==='target'||key==='swap_hand'||p.h.length)?i:-1).filter(i=>i>=0),
     reclaimOptions:()=>{
       if(!state.fiveEnabled||!['turn','reclaim'].includes(state.phase))return [];
       const paid=state.phase==='reclaim'?(state.pending?.paid||[]):[];
@@ -717,6 +722,7 @@ const htmlLabel=i=>escapeText(label(i));
 function actionEffect(state,q){
   if(q.target!=null){
     const from=label(q.source),to=label(q.target);
+    if(q.key==='swap_hand')return from+'与'+to+'互换全部手牌';
     if(q.key==='favor')return to+'选一张牌给'+from;
     if(q.key==='attack'||q.key==='target')return to+'接下来要打 '+(state.attacked?state.due+2:2)+' 个回合，'+from+'不用摸牌';
   }
@@ -887,6 +893,8 @@ function start(n,restored=null){
     if(restored)aiRound=sessionStorage.getItem(memoryKey+'.aiRound')||aiRound;
     sessionStorage.setItem(memoryKey+'.aiRound',aiRound);
   }catch{}
+  hasAITrace=false;
+  try{hasAITrace=!!restored&&sessionStorage.getItem(memoryKey+'.trace')===aiRound}catch{}
   if(!restored&&!reduced.matches&&!paused&&!document.hidden){
     deal();return;
   }
@@ -974,7 +982,7 @@ function status(){
     s.phase==='alter'?htmlLabel(who)+'重排中':
     s.phase==='reclaim'?(!who?'从弃牌堆选一张':htmlLabel(who)+'正在选弃牌'):
     s.phase==='defuse'?(s.actor?htmlLabel(who)+'正在藏牌':'炸弹放在哪？'):
-    (!who?(s.turn===1&&s.serial===1?'你先手':'你的回合'):htmlLabel(who)+'的回合')+debt;
+    (s.dir===-1?'↺ ':'')+(!who?(s.turn===1&&s.serial===1?'你先手':'你的回合'):htmlLabel(who)+'的回合')+debt;
   if($('current').innerHTML!==message)$('current').innerHTML=message;
 }
 function drawBombChance(bombs,deckLen,draws=1){
@@ -1460,7 +1468,11 @@ function effects(e,source,from,freshId,loss){
       }else send(!donor&&from.length?from[0]:seat(donor),seat(recipient));
     }
   }else if(mode==='reclaim'&&!who)pickup(rect(pile));
-  else if(mode==='shuffle')fx.mix($('stock'),stock,speed);
+  else if(mode==='swap_hand'&&source?.target!=null){
+    send(seat(who),seat(source.target));send(seat(source.target),seat(who));
+  }else if(mode==='reverse'&&!reduced.matches){
+    $('current').animate?.([{opacity:.35,transform:'translateX(8px)'},{opacity:1,transform:'none'}],{duration:240});
+  }else if(['shuffle','catomic','swap_tb'].includes(mode))fx.mix($('stock'),stock,speed);
   else if(mode==='insert')send(seat(who),stock);
   if(fromBottom&&(mode==='out'||mode==='defuse'))fx.bottomCue(stock,speed);
   if(mode==='defuse')fx.flourish({...params,pile:rect(pile)});
@@ -1533,6 +1545,10 @@ function seatBubbleText(e,hitSeat,loss){
     case 'steal':return loss?'偷走你的「'+name(loss.type)+'」':tgt?'抢走 '+tgt+' 一张牌':'抢到一张！';
     case 'reclaim':return '弃牌堆捡漏！';
     case 'peek':return '偷看牌顶…';
+    case 'reverse':return s.dir===1?'改为顺时针！':'改为逆时针！';
+    case 'swap_tb':return s.deck.length<2?'牌序不变':'顶底对调！';
+    case 'swap_hand':return '整手交换！';
+    case 'catomic':return '炸弹全在顶上！';
     case 'shuffle':return '全部重洗！';
     case 'play':{
       const n=e.faces.length,t=e.faces.at(-1);
@@ -1960,12 +1976,33 @@ function history(){
 function rematchButton(){
   return onlineMode&&!onlineRoom?.isHost?cta('wait','等待房主','ghost',true):cta('again','再来一局');
 }
+async function showAITrace(){
+  if(s?.phase!=='end'||modal!=='finish')return;
+  const table=s,view=viewChange;
+  let steps=s.aiTrace;
+  if(!onlineMode&&hasAITrace&&!steps){
+    try{
+      const res=await fetch('/api/ai-trace?roundId='+encodeURIComponent(aiRound),{
+        headers:{'X-Final-Seats':[...s.dead,s.winner].join('')},cache:'no-store'});
+      if(res.ok)steps=table.aiTrace=(await res.json()).aiTrace;
+    }catch{/* Local proxy unavailable or expired. */}
+  }
+  if(s!==table||view!==viewChange||modal!=='finish')return;
+  if(!steps?.length){notice('这局复盘已过期或暂时不可用');return}
+  const phases={turn:'出牌',defuse:'藏雷',reaction:'拦截',emote_reply:'接话'};
+  const lines=steps.map(({seatName,personaTitle,phase,thought,decision,quip,ms},i)=>
+    '<li><strong>'+ (i+1)+' · '+escapeText(seatName)+' · '+escapeText(personaTitle)+'</strong>'+
+    '<small>'+escapeText(phases[phase]||'行动')+' · 耗时 '+escapeText(ms)+' ms</small>'+
+    '<p>🧠 内心盘算 · '+escapeText(thought||'没留下盘算')+'</p><p>🃏 决策 · '+escapeText(decision)+
+    '</p><p>💬 气泡 · '+escapeText(quip||'没吭声')+'</p></li>').join('');
+  open('aiTrace','偷看 AI 心路复盘','<ol class="aiTimeline">'+lines+'</ol><div class="actions">'+cta('finish','返回结算','cool')+'</div>');
+}
 function finish(){
   if(s.phase!=='end')return;
   finishOffered=true;const win=s.winner===0;
-  if(win){sound('win');voice?.play('win',voiceSpeed())}
+  if(win&&modal!=='aiTrace'){sound('win');voice?.play('win',voiceSpeed())}
   open('finish',win?'今晚你守住了夜市！':'本局结束','<div class="results">'+img(win?18:19)+'<div><strong>'+htmlLabel(s.winner)+'获胜</strong>'+s.n+' 人局 · '+s.turn+' 回合<br>你排第 '+(win?1:s.n-s.dead.indexOf(0))+' 名</div></div>'+
-    awards()+stamps()+'<div class="actions">'+(onlineMode?(onlineRoom.isHost?cta('backToLounge','返回房间','ghost'):cta('close','返回牌桌','ghost')):cta('seat','换人数','ghost'))+rematchButton()+'</div><p class="captionText">'+button('history','查看本局牌谱')+'</p>');
+    awards()+stamps()+((onlineMode?s.aiTrace?.length:hasAITrace)?'<div class="actions">'+cta('aiTrace','偷看 AI 心路复盘','cool')+'</div>':'')+'<div class="actions">'+(onlineMode?(onlineRoom.isHost?cta('backToLounge','返回房间','ghost'):cta('close','返回牌桌','ghost')):cta('seat','换人数','ghost'))+rematchButton()+'</div><p class="captionText">'+button('history','查看本局牌谱')+'</p>');
 }
 function eliminated(){
   if(s.phase==='end'||s.p[0].alive)return;shownOut=true;
@@ -1982,10 +2019,10 @@ function rules(){
     (s.fiveEnabled?'<h3>五种牌</h3><p>选五张不同牌名，可以混合技能牌和普通猫。百搭猫按自己的牌名算，不能顶替其他名字。确认出牌并通过否决后，从公开弃牌堆取回一张。泻火可取，炸弹和本次付出的五张不可取；没有可取牌就不能打。</p>':'')+
     '<h3>'+name('nope')+'与叠加攻击</h3><p>行动牌或组合生效前都能拦截。为方便单机操作，从出牌者的下家起依次询问持有'+name('nope')+'的人。再打一张'+name('nope')+'可抵消上一张'+name('nope')+'。单机回应没有倒计时，联机抢拍有倒计时。正常摸牌、炸弹和泻火不能拦。</p>'+
     '<p>被攻击后还欠 2 回合，打出「'+name('attack')+'」就把 4 回合转给下家；若已经完成 1 回合，转给下家的是 3 回合。跳过或泻火只结清一次。</p>'+
-    '<h3>本桌 '+n+' 人 · 你和 '+(n-1)+' 位电脑玩家</h3><p>每人先拿 1 张泻火，再领 '+(each-1)+' 张。剩下的牌和 '+(n-1)+' 张炸弹洗成牌库。你先手，对手按座位轮换。</p>'+
-    '<p class="muted">本作支持 2 至 8 人。根据人数分组，2–3 人使用 44 张常规牌，4–7 人 67 张，8 人 111 张，另加入比人数少一张的危险牌。单机模式不含真人联机。浏览器允许时，本标签页刷新可续局或重看结算。确认开新桌才会覆盖旧局。</p>'+
+    '<h3>本桌 '+n+' 人</h3><p>每人先拿 1 张泻火，再领 '+(each-1)+' 张。剩下的牌和 '+(n-1)+' 张炸弹洗成牌库。按座位轮换，反转会改变方向。</p>'+
+    '<p class="muted">本作支持 2 至 8 人。本局共 '+s.total+' 张牌，含 '+(n-1)+' 张炸弹。浏览器允许时，本标签页刷新可续局或重看结算。确认开新桌才会覆盖旧局。</p>'+
     stamps()+'<p class="muted">泻火、成功反制、用组合拿牌或赢到最后，都能点亮对应印章。集章不影响胜负。</p>'+
-    '<h3>牌面图鉴 · 本局用量</h3>'+keys.map(k=>'<div class="ruleitem"><div>'+card(k)+'</div><div><h3>'+name(k)+' <small>×'+(k==='bomb'?n-1:count(k,n))+'</small></h3><p>'+C[k].note+'</p></div></div>').join('')+
+    '<h3>牌面图鉴 · 本局用量</h3>'+keys.map(k=>'<div class="ruleitem"><div>'+card(k)+'</div><div><h3>'+name(k)+' <small>×'+count(k,n,s.legacyDeck)+'</small></h3><p>'+C[k].note+'</p></div></div>').join('')+
     '<footer>炸弹猫｜原创角色与手绘插画。抽牌避险机制参考 <a href="'+ruleRef+'" target="_blank" rel="noopener noreferrer">Party Pack 规则说明</a>。非官方作品。</footer><div class="actions">'+cta('close','回到牌桌','cool')+'</div>');
 }
 function act(el){
@@ -2081,6 +2118,7 @@ function act(el){
     case 'clear':clearSelection();break;
     case 'rules':rules();break;
     case 'history':history();break;
+    case 'aiTrace':showAITrace();break;
     case 'finish':finish();break;
     case 'speed':setPace(nextPace(settings.speed));break;
     case 'speedChoose':if(modal==='menu')setPace(Number(d.speed));break;

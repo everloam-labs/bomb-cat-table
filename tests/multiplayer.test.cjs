@@ -156,7 +156,7 @@ test('join is silent until bound, and empty or unknown identities have no privil
 });
 
 test('reaction requires the current integer window ID, including after returning to lobby', () => {
-  const { room, tokens, state, act, play, clock } = table(2);
+  const { room, tokens, state, act, play, clock } = table(23);
   assert.ok(play(0, 'target', 1));
   const before = state(1);
   assert.ok(before.canReact);
@@ -178,7 +178,7 @@ test('reaction requires the current integer window ID, including after returning
 });
 
 test('only one concurrent nope wins, pass is binding, expired and ineligible responses fail', () => {
-  const { state, play, act } = table(2);
+  const { state, play, act } = table(23);
   assert.ok(play(0, 'target', 1));
   const { reactionId } = state(0);
   assert.equal(reactionId, 1);
@@ -191,21 +191,21 @@ test('only one concurrent nope wins, pass is binding, expired and ineligible res
   assert.equal(state(0).reactionEndsAt, 4500);
   assert.ok(act(2, 'react', { stop: false, reactionId: state(2).reactionId }));
   assert.ok(!act(2, 'react', { stop: true, reactionId: 2 }));
-  const other = table(2);
+  const other = table(23);
   other.play(0, 'target', 1);
   other.advance(4500);
   assert.ok(!other.act(1, 'react', stop));
 });
 
 test('two-player deadline and timer do not disclose nope, and passing preserves bot intent', () => {
-  for (const seed of [2, 6]) {
+  for (const seed of [86, 7]) {
     const { state, play, clock } = table(seed, 2);
     assert.ok(play(0, 'target', 1));
-    assert.equal(state(1).canReact, seed === 2);
+    assert.equal(state(1).canReact, seed === 86);
     assert.equal(state(0).reactionEndsAt, 5500);
     assert.equal(clock.delay(), 4500);
   }
-  const { state, play, act, clock } = table(164, 2, 3);
+  const { state, play, act, clock } = table(202, 2, 3);
   assert.ok(play(0, 'favor', 2));
   assert.ok(act(1, 'react', { stop: false, reactionId: state(1).reactionId }));
   clock.flushOne();
@@ -263,7 +263,7 @@ test('only finished rounds can restart directly, including when host is eliminat
 test('nonzero draw, steal and gift show exact card only to participants, including bot gifts', () => {
   const { name } = require('../dist/engine.js');
   for (const kind of ['draw', 'steal', 'gift', 'bot']) {
-    const { act, play, state, clock, hand, players, room } = table(kind === 'draw' || kind === 'steal' ? 1 : 8);
+    const { act, play, state, clock, hand, players, room } = table(kind === 'draw' || kind === 'steal' ? 13 : 18);
     assert.ok(act(0, 'draw'));
     const before = hand(1);
     if (kind === 'draw') assert.ok(act(1, 'draw'));
@@ -310,7 +310,7 @@ const { once } = require('node:events');
 const { spawn } = require('node:child_process');
 const net = require('node:net');
 
-async function localServer(t, seed = 2) {
+async function localServer(t, seed = 23) {
   const child = spawn(process.execPath, ['--input-type=module', '-e',
     `Math.random = (${seeded})(${seed}); await import('./server/local-server.mjs');`], {
     cwd: require('node:path').resolve(__dirname, '..'),
@@ -458,7 +458,7 @@ test('upgrade head, fragmented text, interleaved binary ping and protocol reject
 });
 
 test('live nonzero transfers preserve privacy and a pass cannot be reversed', { timeout: 15000 }, async t => {
-  const port = await localServer(t, 1);
+  const port = await localServer(t, 13);
   const peers = [];
   for (let i = 0; i < 3; i++) {
     const p = await peer(t, port);
@@ -563,7 +563,7 @@ test('eliminated seats and even the surviving winner cannot broadcast emotes aft
 });
 
 test('only the final counter earns a stamp after resolution', () => {
-  const { state, play, act, clock } = table(2);
+  const { state, play, act, clock } = table(23);
   assert.equal(state(0).serverNow, 1000);
   assert.ok(play(0, 'target', 1));
   for (const i of [1, 2]) {
@@ -602,7 +602,7 @@ test('winner keeps last until host reopens the same room, invites a friend and f
 });
 
 test('five distinct cards earn combo only once the discard is recovered', () => {
-  const { act, hand, clock, state } = table(2, 2);
+  const { act, hand, clock, state } = table(11, 2);
   assert.ok(act(0, 'draw'));
   const skip = hand(1).find(c => c.type === 'skip');
   assert.ok(act(1, 'play', { ids: [skip.id] }));
@@ -738,4 +738,25 @@ test('worker rejects oversized UTF-8 and binary messages before JSON parsing', a
   }
   listeners.message({data:ping});
   assert.equal(replies.at(-1).type, 'pong');
+});
+
+test('new powers resolve in rotated room snapshots and hand swaps never disclose cards to spectators',()=>{
+  for(const key of ['reverse','swap_hand','swap_tb','catomic']){
+    let t;
+    for(let seed=1;seed<=500;seed++){
+      t=table(seed);if(t.hand(0).some(c=>c.type===key))break;
+    }
+    const before=[t.hand(0),t.hand(1)],card=before[0].find(c=>c.type===key);
+    assert.ok(t.act(0,'play',{ids:[card.id],target:1}));t.clock.flushOne();
+    for(let i=0;i<3;i++){
+      const s=t.state(i);
+      assert.equal(s.dir,key==='reverse'?-1:1);
+      assert.equal(s.event.mode,key);
+      assert.ok(s.p.slice(1).every(p=>p.h.every(c=>c.type==='hidden')));
+      if(key==='swap_hand')assert.doesNotMatch(s.event.text,/「|」/);
+    }
+    if(key==='swap_hand'){
+      assert.deepEqual(t.hand(0),before[1]);assert.deepEqual(t.hand(1),before[0].filter(c=>c.id!==card.id));
+    }
+  }
 });

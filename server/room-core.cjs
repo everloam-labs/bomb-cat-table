@@ -5,7 +5,7 @@
 
 const brain = require('../dist/ai-personas.js');
 const NightMarket = require('../dist/engine.js');
-const { C, keys, classify, needsTarget, name, game } = NightMarket;
+const { C, keys, cats, classify, needsTarget, name, game } = NightMarket;
 
 const BOT_NAMES = ['团子', '乌龙', '麻薯', '泡芙', '阿橘', '墨墨', '青豆', '奶糖'];
 const REACTION_MS = 4500;
@@ -377,6 +377,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
       title: q?.title ?? null,
       wanted: q?.wanted ?? null,
       negated: !!q?.negated,
+      dir: g.s.dir, remaining: g.s.deck.length,
       due: g.s.due,
       topLen: q?.top?.length ?? (g.s.p[e.who]?.known?.length || 3),
       rawText: e.text
@@ -408,6 +409,10 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
         return actor + '正在重排顶部的牌';
       case 'arranged':
         return actor + '已重新排好顶部 ' + m.topLen + ' 张';
+      case 'reverse': return actor + '打出「反转」，方向改为' + (m.dir === 1 ? '顺' : '逆') + '时针！';
+      case 'swap_tb': return actor + '施展「乾坤颠倒」，' + (m.remaining < 2 ? '牌序不变' : '牌顶与牌底已对调！');
+      case 'swap_hand': return actor + '与' + tgt + '互换了全部手牌！';
+      case 'catomic': return actor + '发动「聚雷术」，所有炸弹已齐聚牌顶！';
       case 'shuffle':
         return actor + '洗乱了牌库';
       case 'offer':
@@ -552,7 +557,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
   }
 
   function cardValue(c) {
-    return { defuse: 20, attack: 9, target: 9, skip: 7, nope: 7, alter: 6, bottom: 4, shuffle: 4, future: 4, favor: 3, wild: 3 }[c.type] || 1;
+    return { defuse: 20, reverse: 7, catomic: 8, swap_hand: 6, swap_tb: 4, attack: 9, target: 9, skip: 7, nope: 7, alter: 6, bottom: 4, shuffle: 4, future: 4, favor: 3, wild: 3 }[c.type] || 1;
   }
 
   function performBotStep(action) {
@@ -606,8 +611,12 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
         if (candidates.length === 5) ok = g.play(candidates.map(c => c.id));
       }
       if (!ok && danger) {
-        ok = (aims.length && single('target', pick(aims))) || single('attack') || single('skip') ||
-          (hazard && s.deck.length > 1 && single('bottom')) || single('alter') || single('shuffle');
+        ok = (aims.length && single('target', pick(aims))) || single('attack') || single('skip') || single('reverse') || single('catomic') ||
+          (hazard && s.deck.length > 1 && (single('swap_tb') || single('bottom'))) || single('alter') || single('shuffle');
+      }
+      if (!ok && exposed && has('swap_hand')) {
+        const rich = aims.sort((a,b) => s.p[b].h.length - s.p[a].h.length)[0];
+        if (s.p[rich].h.length >= h.length) ok = single('swap_hand', rich);
       }
       if (!ok && !known && (risk > .20 || exposed || rng() < .16)) {
         ok = single('alter') || single('future');
@@ -616,7 +625,6 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
         const others = g.targets('favor');
         if (others.length) {
           const t = pick(others);
-          const cats = keys.slice(12);
           const sets = cats.map(k => h.filter(c => c.type === k).concat(h.filter(c => c.type === 'wild'))).sort((a, b) => b.length - a.length);
           const best = sets[0] || [];
           if (best.length >= 3 && (exposed || rng() < .55)) ok = g.play(best.slice(0, 3).map(c => c.id), t, 'defuse');
@@ -863,6 +871,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
 
     const canReactNow = s.phase === 'reaction' && eligibleReactionHumans().includes(mySeat);
     const localState = {
+      ...(s.phase === 'end' && ai?.roomTrace ? { aiTrace: ai.roomTrace(roundKey) } : {}),
       ...(speech && speech.until > now() ? { speech: { ...speech, seat: toLocal(speech.seat) } } : {}),
       roundId,
       reactionId,
@@ -871,6 +880,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
       phase: s.phase,
       actor: toLocal(s.actor),
       due: s.due,
+      dir: s.dir,
       attacked: s.attacked,
       turn: s.turn,
       discard: s.discard.map(c => ({ id: c.id, type: c.type })),

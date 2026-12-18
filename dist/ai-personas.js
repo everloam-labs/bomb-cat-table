@@ -46,8 +46,8 @@ function clean(value){
   if(/openai|gpt|claude/i.test(line)||personas.some(p=>line.includes(p.split('，')[0])))return '';
   return [...line].slice(0,16).join('');
 }
-const discardKeys=['nope','defuse','attack','skip','future','alter','shuffle'];
-const verbs={steal:'抢牌',attack:'攻击',gift:'送牌',draw:'摸牌',defuse:'拆弹',nope:'否决',out:'出局',insert:'藏雷',
+const discardKeys=['nope','defuse','attack','skip','future','alter','shuffle','reverse','swap_tb','swap_hand','catomic'];
+const verbs={reverse:'反转方向',swap_hand:'互换手牌',swap_tb:'对调顶底',catomic:'聚雷术',steal:'抢牌',attack:'攻击',gift:'送牌',draw:'摸牌',defuse:'拆弹',nope:'否决',out:'出局',insert:'藏雷',
   peek:'看顶牌',arrange:'准备改写',arranged:'改写顶牌',shuffle:'洗牌',cancel:'出牌被拦',offer:'被索要',reclaim:'拿回弃牌','reclaim-ready':'挑选弃牌'};
 // Public history uses structured events only. Never copy e.text, privateType or pending.top.
 function remember(s,previous,depth){
@@ -66,16 +66,26 @@ function remember(s,previous,depth){
     const play=s.pending;
     text=seat(who)+(play.target==null?'':'对'+seat(play.target))+'打出'+play.title;
     if(play.key==='triple')text+='要'+rules.name(play.wanted);
-    if(m.peek===who&&['skip','attack','target','shuffle','bottom'].includes(play.key)){
+    if(m.peek===who&&['skip','attack','target','shuffle','bottom','reverse'].includes(play.key)){
       add({text:seat(who)+'刚看顶牌就'+(play.key==='shuffle'?'洗牌':'躲')+'，顶上疑似有雷'});
     }
     delete m.peek;
   }
   if(mode==='peek'||mode==='arranged')m.peek=who;
   if(mode==='arranged')m.plants=[];
-  if(mode==='shuffle'){
+  if(['arranged','insert','draw','defuse','out'].includes(mode))m.clues=m.clues.filter(c=>!c.deck);
+  if(mode==='swap_hand'){
+    charge(q.target,q.source,'steals');
+    [m.empty[q.source],m.empty[q.target]]=[m.empty[q.target],m.empty[q.source]];
+    m.clues=m.clues.filter(c=>c.miss!==q.source&&c.miss!==q.target);
+    text=seat(who)+'与'+seat(q.target)+'互换了全部手牌';
+    add({text});
+  }
+  if(['shuffle','catomic','swap_tb'].includes(mode)){
     m.plants=[];
-    m.clues=m.clues.filter(c=>c.draws===undefined);
+    m.clues=m.clues.filter(c=>c.draws===undefined&&!c.deck);
+    if(mode==='catomic')add({deck:true,text:seat(who)+'刚发动聚雷术，牌顶全是炸弹！'});
+    if(mode==='swap_tb'&&s.deck.length>=2)add({deck:true,text:seat(who)+'刚对调了牌顶和牌底'});
   }
   if(mode==='insert'){
     // A different hidden insertion makes earlier exact positions uncertain.
@@ -158,7 +168,14 @@ function choices(g,i,phase=g.s.phase){
       const ids=cards.map(c=>c.id);
       if(rules.needsTarget(key)){
         for(const t of g.targets(key))add(key,'对'+s.p[t].name+'打出'+rules.name(key)+(key==='triple'?'要泻火':''),'play',ids,t,key==='triple'?'defuse':null);
-      }else add(key,'打出'+rules.name(key)+(key==='attack'?'给'+s.p[g.next(i)].name:''),'play',ids);
+      }else{
+        let effect='';
+        if(key==='attack')effect='给'+s.p[g.next(i)].name;
+        if(key==='reverse')effect=s.dir===1?'改为逆时针':'改为顺时针';
+        if(key==='catomic')effect='炸弹聚顶并免摸一次';
+        if(key==='swap_tb')effect='交换顶底后继续';
+        add(key,'打出'+rules.name(key)+effect,'play',ids);
+      }
     }
     unique.forEach(c=>play([c]));
     // One representative pair/triple, with all eligible victims, bounds prompt size.
@@ -175,7 +192,7 @@ function appendChat(tableChat,text){
   tableChat.push(text.replace(/[\r\n\t<>]/g,'').slice(0,64));
   if(tableChat.length>3)tableChat.shift();
 }
-const dramatic=new Set(['emote_reply','nope','defuse','attack','target','favor','pair','triple','five']);
+const dramatic=new Set(['emote_reply','nope','defuse','attack','target','favor','pair','triple','five','catomic','swap_hand']);
 function createChat(){
   const recentQuips=[],tableChat=[],lastSeatSpeakAt=[];
   let lastTableSpeakAt=-Infinity;

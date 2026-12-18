@@ -16,7 +16,7 @@ test('model and persona names stay out of speech even if echoed by the model',()
   assert.equal(AI.clean('刚才那笔账还没算呢'),'刚才那笔账还没算呢');
 });
 function input(){
-  const g=create(2,2);g.draw();
+  const g=create(2,126);g.draw();
   return {roundId:'test',model:AI.models[0],...AI.payload(g,1,g.personas[1],AI.choices(g,1))};
 }
 async function endpoint(t,ai){
@@ -81,7 +81,7 @@ test('injected timeout, network failure, malformed JSON and invalid indices fall
   }
 });
 test('solo table plays selected targeted attack, displays speech and replays without a model',async t=>{
-  const g=create(2,2);let data;
+  const g=create(2,126);let data;
   const h=desk({snapshot:g.snapshot(),fetch:async(url,opts)=>{
     if(url.endsWith('status'))return response({available:true});
     data=JSON.parse(opts.body);
@@ -255,7 +255,7 @@ test('local WS upgrades reject foreign, malformed and non-HTTP origins before jo
 
 test('solo veto stays private while thinking and passing, speech follows a committed veto only',async t=>{
   for(const actionIndex of [0,1]){
-    const g=create(2,16);
+    const g=create(2,101);
     assert.ok(g.play([g.s.p[0].h.find(c=>c.type==='shuffle').id]));
     let finish,data;
     const h=desk({snapshot:g.snapshot(),fetch:async(url,opts)=>{
@@ -279,7 +279,7 @@ test('solo veto stays private while thinking and passing, speech follows a commi
 test('no veto, silent pass and late veto resolve on the same public beat at every speed',async t=>{
   for(const [rate,beat] of [[.5,2100],[1,1050],[2,275],[4,145]]){
     for(const scenario of ['none','pass','late']){
-      const g=create(2,scenario==='none'?2:16);
+      const g=create(2,scenario==='none'?126:101);
       assert.ok(g.play([g.s.p[0].h.find(c=>c.type==='shuffle').id]));
       assert.equal(AI.responder(g),scenario==='none'?undefined:1);
       let signal,finish;
@@ -467,7 +467,7 @@ test('AI starts immediately, plays at 320ms or on later response and remembers s
   for(const ms of [100,1300]){
     let finish;
     const seen=[];
-    const h=desk({snapshot:create(2,2).snapshot(),reduced:true,fetch:async(url,opts)=>{
+    const h=desk({snapshot:create(2,126).snapshot(),reduced:true,fetch:async(url,opts)=>{
       if(url.endsWith('status'))return response({available:true});
       seen.push(JSON.parse(opts.body));
       if(seen.length===1)return response({actionIndex:0,quip:'别急呀轮到你了'});
@@ -575,7 +575,7 @@ test('grudges persist beyond the event window, count counter-vetoes against the 
   assert.deepEqual(data.grudge,[{name:'乌龙',steals:1,attacks:1,nopes:1}]);
   assert.deepEqual(view(2).grudge,[{name:'麻薯',steals:0,attacks:0,nopes:1}]);
   assert.deepEqual(view(3).grudge,[]);
-  assert.deepEqual(data.discardCounts,{nope:2,defuse:1,attack:1,skip:0,future:0,alter:0,shuffle:0});
+  assert.deepEqual(data.discardCounts,{nope:2,defuse:1,attack:1,skip:0,future:0,alter:0,shuffle:0,reverse:0,swap_tb:0,swap_hand:0,catomic:0});
   assert.doesNotMatch(JSON.stringify(data),/PRIVATE|aiMemory|plants|debts/);
 });
 test('balanced draws cover all personas and give real bot seats all three groups',()=>{
@@ -754,7 +754,7 @@ test('specific bomb placements never reach the public bubble, chat, or speech co
 test('late solo speech survives the next ponder and silent answers until its original expiry',async t=>{
   for(const next of [null,{actionIndex:0,quip:''},{actionIndex:0,quip:'我也来摸一张'},{actionIndex:2,quip:'这下轮到你了'}]){
     const seen=[],replies=[];
-    const h=desk({snapshot:create(4,9).snapshot(),reduced:true,fetch:async(url,opts)=>{
+    const h=desk({snapshot:create(4,1).snapshot(),reduced:true,fetch:async(url,opts)=>{
       if(url.endsWith('status'))return response({available:true});
       seen.push(JSON.parse(opts.body));
       return new Promise(resolve=>replies.push(data=>resolve(response(data))));
@@ -782,4 +782,93 @@ test('late solo speech survives the next ponder and silent answers until its ori
     h.clock.tick(2279);await settle();visible('我先摸一张试试');
     h.clock.tick(1);assert.ok(bubble.hidden);
   }
+});
+
+test('new powers enumerate live seats, update grudges and invalidate old bomb positions',()=>{
+  const {fixture}=require('./helpers.cjs');
+  const cards=['reverse','swap_tb','swap_hand','catomic'];
+  const g=fixture([cards,[],['fish'],[]]);g.s.p[3].alive=false;
+  const actions=AI.choices(g,0);
+  for(const k of cards)assert.ok(actions.some(a=>a.key===k));
+  assert.deepEqual(actions.filter(a=>a.key==='swap_hand').map(a=>a.args[1]),[1,2]);
+  const {s,event,view}=memoryTable();
+  event('peek',1);event('play',1,{key:'reverse',title:'反转'});
+  assert.match(view(2).publicClues[0],/疑似有雷/);
+  for(const mode of ['catomic','swap_tb']){
+    event('insert',2,null,2);event(mode,1);
+    assert.equal(view(2).myPlantedBomb,undefined);
+    assert.match(view(2).publicClues[0],mode==='catomic'?/聚雷术，牌顶全是炸弹/ : /对调了牌顶和牌底/);
+  }
+  event('swap_hand',1,{source:1,target:2});
+  assert.equal(view(2).grudge[0].steals,1);assert.match(view(2).publicClues[0],/团子与乌龙互换/);
+  s.discard=cards.map(type=>({type}));
+  for(const k of cards)assert.equal(view(2).discardCounts[k],1);
+});
+
+const strategy=()=>response({choices:[{message:{content:JSON.stringify({thought:'先避开危险，再找机会反击',actionIndex:0,quip:'你先来试试手气'})}}]});
+test('solo trace projects only bounded decision summaries, rejects cross-site, malformed and room IDs',async t=>{
+  let time=0;
+  const ai=createAI({env,now:()=>time,request:async()=>{time+=17;return strategy()}});
+  const call=await endpoint(t,ai),data=input();
+  data.publicPlayers[0].h=['PRIVATE'];data.deck=['SECRET'];
+  const res=await call(data),url=new URL('/api/ai-trace',res.url);
+  assert.deepEqual(await res.json(),{actionIndex:0,quip:'你先来试试手气'});
+  const get=(id,headers={'X-Final-Seats':'10'})=>fetch(url+'?roundId='+encodeURIComponent(id),{headers});
+  assert.equal((await get('test',{})).status,404);
+  assert.equal((await get('test',{'Sec-Fetch-Site':'cross-site','X-Final-Seats':'10'})).status,403);
+  assert.equal((await get('room-test')).status,403);
+  for(const bad of ['','a/b','x'.repeat(97)])assert.equal((await get(bad)).status,400);
+  const result=await (await get('test')).json();
+  assert.deepEqual(result.aiTrace,[{seatName:data.seatName,personaTitle:data.persona.split('，')[0],phase:'turn',
+    thought:'先避开危险，再找机会反击',decision:data.legalActions[0].desc,quip:'你先来试试手气',ms:17}]);
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|SECRET|knownTop|myHand|test-only/);
+  for(let i=0;i<100;i++){
+    time+=61000;await ai.decide({...data,roundId:'test'+i});
+  }
+  assert.equal((await get('test')).status,404);
+  assert.equal((await get('test99')).status,200);
+});
+
+test('online trace is server-only until settlement, clears on rematch and opens in the result sheet',async t=>{
+  const jobs=[],ai=createAI({env,request:async()=>strategy()});
+  const room=createRoom('SHOW',{ai,rng:()=>.4,scheduleTimer:fn=>jobs.push(fn)});
+  const {token}=room.join({name:'玩家'});
+  room.configure(token,{maxSeats:2});room.start(token,AI.models[0]);
+  const view=()=>room.snapshotFor(token).state;
+  room.emote(token,'nice',()=>{});await settle();
+  for(let i=0;i<150&&view().phase!=='end';i++){
+    const s=view();
+    assert.ok(!('aiTrace' in s));assert.doesNotMatch(JSON.stringify(s),/先避开危险|personaTitle/);
+    if(jobs.length)jobs.shift()();
+    else assert.ok(room.act(token,{action:s.phase==='defuse'?'hide':'draw',at:0}).ok);
+    await settle();
+  }
+  const end=view();assert.equal(end.phase,'end');assert.ok(end.aiTrace.length>0);
+  assert.equal(end.aiTrace[0].thought,'先避开危险，再找机会反击');
+  assert.ok(end.aiTrace.every(step=>step.seatName!== '玩家'));
+  assert.ok(room.start(token,AI.models[0]).ok);assert.ok(!('aiTrace' in view()));
+  room.stopAllTimers();
+});
+
+test('solo results fetch the trace on demand without transmitting replay or private hands',async t=>{
+  const g=create(2,126),calls=[];
+  for(let i=0;i<150&&g.s.phase!=='end';i++){
+    if(!g.humanAction())assert.ok(g.aiChoice(0)||g.advanceBots());
+    else if(g.s.phase==='defuse')assert.ok(g.insert(0));
+    else if(g.s.phase==='reaction')assert.ok(g.react(0,false));
+    else assert.ok(g.draw());
+  }
+  assert.equal(g.s.phase,'end');
+  const prefix='miaoyu.game.v2:/',store=new Map([[prefix+'.aiRound','demo'],[prefix+'.trace','demo']]);
+  const h=desk({snapshot:g.snapshot(),storage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},fetch:async(url,opts)=>{
+    if(url.endsWith('status'))return response({available:true});
+    calls.push({url,opts});
+    return response({aiTrace:[{seatName:'团子',personaTitle:'记仇怪',thought:'牌顶可疑',phase:'turn',decision:'打出反转',quip:'你先来',ms:40}]});
+  }});
+  t.after(h.stop);await settle();assert.deepEqual(calls,[]);
+  h.click(h.by('paper','aiTrace'));await settle();
+  assert.equal(calls.length,1);assert.equal(calls[0].url,'/api/ai-trace?roundId=demo');
+  assert.equal(calls[0].opts.body,undefined);
+  assert.equal(calls[0].opts.headers['X-Final-Seats'],[...g.s.dead,g.s.winner].join(''));
+  assert.match(h.dom.nodes.get('paper').innerHTML,/记仇怪.*牌顶可疑.*打出反转/);
 });

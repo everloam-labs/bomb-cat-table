@@ -466,3 +466,16 @@ test('rejected room rejoin releases capture even when the socket stays open',asy
   assert.ok(mic.stopped);
   assert.equal(b.readyState,1);
 });
+
+test('only settled online games offer the escaped AI timeline and return to results',t=>{
+  const h=client(t),socket=h.join('BBBB'),s=state();
+  socket.emit(room(s));
+  assert.ok(!h.by('paper','aiTrace'));
+  Object.assign(s,{phase:'end',winner:0,dead:[1,2,3,4,5,6,7],serial:s.serial+1,
+    aiTrace:[{seatName:'团子',personaTitle:'戏精',phase:'turn',thought:'<先看牌>',decision:'打出反转',quip:'到你啦',ms:83}]});
+  socket.emit(room(s));h.clock.tick(800);
+  const button=h.by('paper','aiTrace');assert.match(h.node('paper').innerHTML,/偷看 AI 心路复盘/);
+  h.click(button);
+  assert.match(h.node('paper').innerHTML,/团子 · 戏精.*83 ms.*&lt;先看牌&gt;.*打出反转.*到你啦/);
+  h.click(h.by('paper','finish'));assert.ok(h.by('paper','again'));
+});

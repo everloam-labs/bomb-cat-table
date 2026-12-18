@@ -4,7 +4,7 @@ const {desk}=require('./player-helper.cjs');
 const {create}=require('../dist/session.js');
 const {C}=require('../dist/engine.js');
 
-for(const [seed,type,count] of [[3,'favor',1],[14,'target',1],[99,'fish',2],[1878,'fish',3]]){
+for(const [seed,type,count] of [[1,'favor',1],[14,'target',1],[99,'fish',2],[1988,'fish',3]]){
   test('last opponent is preselected but cancel and explicit confirmation remain: '+type+' ×'+count,t=>{
     const h=desk({snapshot:create(2,seed).snapshot()});t.after(h.stop);
     const start=h.read(),cards=start.hand.filter(c=>c.name===C[type].name).map(c=>c.slot);
@@ -36,7 +36,7 @@ for(const [seed,type,count] of [[3,'favor',1],[14,'target',1],[99,'fish',2],[187
 }
 
 test('actual solo pair identifies the lost card and closes the gap without blocking the hand',t=>{
-  const h=desk({snapshot:create(2,69).snapshot(),reduced:false});t.after(h.stop);
+  const h=desk({snapshot:create(2,3241).snapshot(),reduced:false});t.after(h.stop);
   h.ok('draw');
   h.until(v=>v.message.includes('从你拿到'));
   const strip=h.dom.nodes.get('arena').querySelector('.theftStrip');
@@ -50,7 +50,7 @@ test('actual solo pair identifies the lost card and closes the gap without block
 
 test('slap and ring start at hand contact across speeds and cancel on backgrounding',t=>{
   for(const rate of [.5,1,2,4]){
-    const h=desk({snapshot:create(2,0).snapshot(),rate,reduced:false});t.after(h.stop);
+    const h=desk({snapshot:create(2,4).snapshot(),rate,reduced:false});t.after(h.stop);
     const pile=h.dom.nodes.get('centerPlay'),layer=h.dom.nodes.get('motions');
     h.click(h.by('hand','pick'),'touch');h.click(h.by('commands','play'),'touch');
     const flight=h.dom.frames.find(f=>f.element.includes('table-throw'));
@@ -63,7 +63,7 @@ test('slap and ring start at hand contact across speeds and cancel on background
     assert.equal(layer.querySelector('.vfx-sparks'),null);
   }
   for(const reduced of [true,false]){
-    const h=desk({snapshot:create(2,0).snapshot(),reduced});t.after(h.stop);
+    const h=desk({snapshot:create(2,4).snapshot(),reduced});t.after(h.stop);
     h.click(h.by('hand','pick'),'touch');h.click(h.by('commands','play'),'touch');
     if(!reduced)h.dom.emit('win/pagehide');
     h.clock.tick(245);

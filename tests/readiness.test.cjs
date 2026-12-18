@@ -11,11 +11,11 @@ function rig({idle=true,withImage=true}={}){
  const scope={window:idle?{requestIdleCallback(f,options){jobs.push({f,options})}}:{},Image:withImage?Image:undefined,setTimeout(f,delay){jobs.push({f,delay})}};
  vm.createContext(scope);vm.runInContext(ready+';warmCardArt();warmCardArt();',scope);return{scope,images,jobs};
 }
-test('public warm list fixed 0–16, no active session, one idle task and no prewarm wait',()=>{
+test('public warm list fixed 0–16 and 20–23, no active session, one idle task and no prewarm wait',()=>{
  for(const idle of [true,false]){
   const {jobs,images}=rig({idle});a.equal(jobs.length,1);a.equal(images.length,0);
   a.equal(idle?jobs[0].options.timeout:jobs[0].delay,idle?450:0);
-  jobs[0].f();a.deepEqual(images.map(x=>x.url),Array.from({length:17},(_,i)=>'art/'+i+'.svg'));
+  jobs[0].f();a.deepEqual(images.map(x=>x.url),Array.from({length:21},(_,i)=>'art/'+(i<17?i:i+3)+'.svg'));
   a.ok(images.every(x=>x.fetchPriority==='low'&&x.decoding==='async'));
  }
  a.equal(rig({withImage:false}).jobs.length,0);

@@ -89,3 +89,21 @@ test('locked or full session storage never prevents play',()=>{
   const store=vault(()=>{throw Error('denied')},'table'),t=create(2,4);
   assert.equal(store.save(t),false);assert.equal(store.load(),null);assert.equal(t.draw(),true);
 });
+
+test('v2–4 retain the old 45-card shuffle while v5 replays the new powers',()=>{
+  for(const v of [2,3,4]){
+    const old=resume(JSON.stringify({v,n:2,seed:2,moves:[]}));
+    assert.equal(old.s.total,45);assert.equal(old.s.openingHand,v===2?8:4);
+    assert.equal(old.s.fiveEnabled,v===4);
+    if(v===4)assert.ok(old.s.p[1].h.some(c=>c.type==='target'));
+  }
+  for(const key of ['reverse','swap_tb','swap_hand','catomic']){
+    let g,c;
+    for(let seed=0;seed<500&&!c;seed++){
+      g=create(2,seed);c=g.s.p[0].h.find(x=>x.type===key);
+    }
+    assert.ok(g.play([c.id],key==='swap_hand'?1:null));
+    while(g.s.phase==='reaction')assert.ok(g.humanAction()?g.react(0,false):g.advanceBots());
+    assert.deepEqual(resume(g.snapshot()).s,g.s);
+  }
+});

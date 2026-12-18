@@ -4,7 +4,7 @@
 'use strict';
 const rules=typeof module!=='undefined'?require('./engine.js'):root.NightMarket;
 const ai=typeof module!=='undefined'?require('./ai-personas.js'):root.MiaoAI;
-const LEGACY_VERSION=2, FOUR_VERSION=3, VERSION=4;
+const LEGACY_VERSION=2, FOUR_VERSION=3, FIVE_COMBO_VERSION=4, VERSION=5;
 const uint=n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff;
 function seed(){
   try{return crypto.getRandomValues(new Uint32Array(1))[0]}
@@ -33,7 +33,7 @@ const validators={
 };
 function createVersion(n,initialSeed,version){
   if(!uint(initialSeed))throw new TypeError('invalid table seed');
-  const rng=random(initialSeed),g=rules.game(n,rng,null,version===LEGACY_VERSION?8:rules.startingHandSize,version===VERSION),saved={v:version,n,seed:initialSeed,moves:[]};
+  const rng=random(initialSeed),g=rules.game(n,rng,null,version===LEGACY_VERSION?8:rules.startingHandSize,version>=FIVE_COMBO_VERSION,version<=FIVE_COMBO_VERSION),saved={v:version,n,seed:initialSeed,moves:[]};
   // Replay the validated candidate, never call the model or accept arbitrary engine methods.
   let depth;
   g.aiChoice=index=>{
@@ -74,7 +74,7 @@ function resume(json){
   try{
     if(typeof json!=='string'||json.length>65536)return null;
     const data=JSON.parse(json);
-    if((data.v!==VERSION&&data.v!==FOUR_VERSION&&data.v!==LEGACY_VERSION)||!uint(data.seed)||!uint(data.n)||data.n<2||data.n>8||
+    if((data.v!==VERSION&&data.v!==FIVE_COMBO_VERSION&&data.v!==FOUR_VERSION&&data.v!==LEGACY_VERSION)||!uint(data.seed)||!uint(data.n)||data.n<2||data.n>8||
        !Array.isArray(data.moves)||data.moves.length>1200)return null;
     const table=createVersion(data.n,data.seed,data.v);
     for(const row of data.moves){

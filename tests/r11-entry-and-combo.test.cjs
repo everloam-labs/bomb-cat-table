@@ -12,21 +12,21 @@ test('a new page waits for Start and deals in exact physical rounds before any a
   h.clock.tick(10000);a.deepEqual(h.read(),lobby);a.equal(h.dom.frames.length,0);
   h.click(h.by('lobbySeats','lobbySeat'));a.equal(h.read().players,2);
   h.click(node(h,'lobbyStart'));const zero=h.read();a.equal(zero.phase,'dealing');a.deepEqual(zero.actions,[]);
-  a.equal(zero.hand.length,0);a.equal(zero.opponents[0].count,0);a.equal(zero.remaining,45);
-  a.equal(JSON.parse([...store.values()][0]).v,4);
+  a.equal(zero.hand.length,0);a.equal(zero.opponents[0].count,0);a.equal(zero.remaining,29);
+  a.equal(JSON.parse([...store.values()][0]).v,5);
   a.equal(h.act('draw').error.code,'busy');
   const skip=h.by('commands','skipOpening');a.ok(skip&&!skip.disabled);
-  h.clock.tick(90);a.equal(h.read().remaining,44);a.equal(h.read().hand.length,0);
-  a.equal(node(h,'remaining').textContent,'44 张');
+  h.clock.tick(90);a.equal(h.read().remaining,28);a.equal(h.read().hand.length,0);
+  a.equal(node(h,'remaining').textContent,'28 张');
   a.equal(node(h,'stock').getAttribute('aria-label'),'牌库，正在发牌');
   h.clock.tick(215);a.equal(h.read().hand.length,1);a.equal(h.read().opponents[0].count,0);
   h.clock.tick(150);a.equal(h.read().opponents[0].count,1);
   h.clock.tick(955);const ready=h.read();
   a.equal(ready.phase,'turn');a.equal(ready.actorSeat,1);a.equal(ready.hand.length,4);
-  a.equal(ready.opponents[0].count,4);a.equal(ready.remaining,37);
+  a.equal(ready.opponents[0].count,4);a.equal(ready.remaining,21);
   a.equal(node(h,'current').textContent,'你先手');a.equal(h.dom.frames.length,8);
   a.ok(ready.actions.includes('miao_draw'));a.notEqual(ready.revision,zero.revision);
-  a.throws(()=>h.click(skip));a.equal(h.read().remaining,37);
+  a.throws(()=>h.click(skip));a.equal(h.read().remaining,21);
  }finally{h.stop()}
 });
 test('skip, reduced motion and old saved states make a single ready board without further dealing',()=>{
