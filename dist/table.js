@@ -125,7 +125,7 @@ const onlineApi=globalThis.MiaoOnline||window.MiaoOnline;
 // One speech balloon, independent of the board HTML rebuilt on every move.
 const aiWaitMs=3800;
 const aiModel=MiaoAI.models[0];
-let aiMode=true,available=false,personas=[],recentQuips=[],tableChat=[],budget=MiaoAI.roundBudget;
+let aiMode=true,available=false,personas=[],chat=MiaoAI.createChat(),budget=MiaoAI.roundBudget;
 let requestAI,speechTimer,speaker=0,onlineSpeech,aiRound;
 try{aiMode=localStorage.getItem('miao.aiMode')!=='rules'}catch{}
 const aiEnabled=()=>aiMode&&available;
@@ -204,7 +204,7 @@ function ponder(i,emote=''){
   budget--;
   const ctrl=requestAI=new AbortController(),limit=setTimeout(()=>ctrl.abort(),reaction?1400:aiWaitMs);
   const aborted=new Promise(resolve=>ctrl.signal.addEventListener('abort',()=>resolve(null),{once:true}));
-  const data={roundId:aiRound,model:aiModel,...MiaoAI.payload(g,i,personas[i],actions,emote,recentQuips[i],tableChat)};
+  const data={roundId:aiRound,model:aiModel,...MiaoAI.payload(g,i,personas[i],actions,emote,chat.recentQuips[i],chat.tableChat)};
   const request=fetch('/api/ai-decide',{method:'POST',signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
     .then(res=>res.ok?res.json():null).catch(()=>null);
   return Promise.race([request,aborted]).then(result=>{
@@ -217,7 +217,7 @@ function ponder(i,emote=''){
       if(!reaction)speak(0);
       return null;
     }
-    if(!reaction)speak(i,MiaoAI.recordQuip(recentQuips,i,result.quip,tableChat,s.p[i].name));
+    if(!reaction)speak(i,chat.say(i,s.p[i].name,actions[index].key,result.quip,now()));
     const vetoQuip=reaction&&actions[index].args[1]===true?result.quip:null;
     return {index,seat:i,vetoQuip};
   });
@@ -609,6 +609,7 @@ function sendFace(id){
   if(!canEmote()||now()<nextFace||!Object.hasOwn(faces,id))return;
   nextFace=now()+1500;
   if(onlineMode){onlineApi.send({type:'emote',emoteId:id});return}
+  chat.emote(s.p[0].name,id);
   showFace({seat:0,emoteId:id});
   if(aiEnabled()&&!requestAI&&budget&&s.phase!=='reaction'){
     const bots=s.p.map((p,i)=>p.alive&&i).filter(Boolean);
@@ -808,7 +809,7 @@ function schedule(changed=settings.speed===.5?lastBotWaitChanged:true){
     if(!choice||!g.aiChoice(choice.index))return g.advanceBots();
     // Like advanceBots, absorb private passes until a public event or human prompt.
     if(reaction&&s.serial===serial&&!g.humanAction())return g.advanceBots();
-    if(choice.vetoQuip)speak(choice.seat,MiaoAI.recordQuip(recentQuips,choice.seat,choice.vetoQuip,tableChat,s.p[choice.seat].name));
+    if(choice.vetoQuip)speak(choice.seat,chat.say(choice.seat,s.p[choice.seat].name,'nope',choice.vetoQuip,now()));
     return true;
   },true);
   const pace=botPace(s,settings.speed,changed);
@@ -862,7 +863,7 @@ function start(n,restored=null){
   cancelTimer();gesture?.abort(false);removeTarget();closeSheet();
   selected=[];spread=false;fiveMode=false;reclaimId=null;shownOut=false;finishOffered=false;shownChoice=-1;
   fx.clear();mixer.silence();centerKey='';stackKey=null;seatBubbles.clear();seatAnim.clear();hoverHandIdx=-1;$('notice').classList.remove('on');
-  g=restored||MiaoSession.create(n);personas=g.personas;recentQuips=[];tableChat=[];budget=MiaoAI.roundBudget;s=g.s;
+  g=restored||MiaoSession.create(n);personas=g.personas;chat=MiaoAI.createChat();budget=MiaoAI.roundBudget;s=g.s;
   protect(restarted?280:0);storage.write('seats',n);
   settings.speed=validPace(settings.preference)?settings.preference:1;lastBotWaitChanged=true;
   stagePresentation('play');controls();saveSession();$('scrollHand').scrollLeft=0;

@@ -139,28 +139,28 @@ function responder(g){
 }
 function choices(g,i,phase=g.s.phase){
   const s=g.s,h=s.p[i].h,actions=[];
-  const add=(desc,method,...args)=>actions.push({desc,method,args});
-  if(phase==='emote_reply')add('回一句');
+  const add=(key,desc,method,...args)=>actions.push({key,desc,method,args});
+  if(phase==='emote_reply')add('emote_reply','回一句');
   if(phase==='reaction'&&h.some(c=>c.type==='nope')){
     const q=s.pending,what=s.p[q.source].name+'的'+q.title;
-    add('放过'+what,'react',i,false);
-    add((q.negated?'恢复':'否决')+what,'react',i,true);
+    add('pass','放过'+what,'react',i,false);
+    add('nope',(q.negated?'恢复':'否决')+what,'react',i,true);
   }
   if(phase==='defuse'){
     for(const depth of new Set([0,1,Math.floor(s.deck.length/2),s.deck.length])){
-      if(depth<=s.deck.length)add(depth===0?'埋牌顶':depth===s.deck.length?'埋牌底':'埋在第'+(depth+1)+'张','insert',depth);
+      if(depth<=s.deck.length)add('defuse',depth===0?'埋牌顶':depth===s.deck.length?'埋牌底':'埋在第'+(depth+1)+'张','insert',depth);
     }
   }
   if(phase==='turn'){
-    add('摸牌结束回合','draw');
+    add('draw','摸牌结束回合','draw');
     const unique=[...new Map(h.map(c=>[c.type,c])).values()];
     function play(cards){
       const key=rules.classify(cards);
       if(!key)return;
       const ids=cards.map(c=>c.id);
       if(rules.needsTarget(key)){
-        for(const t of g.targets(key))add('对'+s.p[t].name+'打出'+rules.name(key)+(key==='triple'?'要泻火':''),'play',ids,t,key==='triple'?'defuse':null);
-      }else add('打出'+rules.name(key)+(key==='attack'?'给'+s.p[g.next(i)].name:''),'play',ids);
+        for(const t of g.targets(key))add(key,'对'+s.p[t].name+'打出'+rules.name(key)+(key==='triple'?'要泻火':''),'play',ids,t,key==='triple'?'defuse':null);
+      }else add(key,'打出'+rules.name(key)+(key==='attack'?'给'+s.p[g.next(i)].name:''),'play',ids);
     }
     unique.forEach(c=>play([c]));
     // One representative pair/triple, with all eligible victims, bounds prompt size.
@@ -173,14 +173,31 @@ function choices(g,i,phase=g.s.phase){
   }
   return actions;
 }
+function appendChat(tableChat,text){
+  tableChat.push(text.replace(/[\r\n\t<>]/g,'').slice(0,64));
+  if(tableChat.length>3)tableChat.shift();
+}
+const dramatic=new Set(['emote_reply','nope','defuse','attack','target','favor','pair','triple','five']);
+function createChat(){
+  const recentQuips=[],tableChat=[],lastSeatSpeakAt=[];
+  let lastTableSpeakAt=-Infinity;
+  function emote(name,id){
+    if(Object.hasOwn(faces,id))appendChat(tableChat,name+'(表情): '+faces[id]);
+  }
+  function say(i,name,key,value,time){
+    if(key==='pass')return '';
+    if(!dramatic.has(key)&&(time-lastTableSpeakAt<6000||time-(lastSeatSpeakAt[i]??-Infinity)<12000))return '';
+    const line=recordQuip(recentQuips,i,value,tableChat,name);
+    if(line)lastSeatSpeakAt[i]=lastTableSpeakAt=time;
+    return line;
+  }
+  return {tableChat,recentQuips,emote,say};
+}
 function recordQuip(history,i,value,tableChat,speaker){
   const line=clean(value),recent=history[i]||[];
   if(!line||recent.includes(line))return '';
   history[i]=[...recent.slice(-2),line];
-  if(tableChat){
-    tableChat.push(speaker+': '+line);
-    if(tableChat.length>3)tableChat.shift();
-  }
+  if(tableChat)appendChat(tableChat,speaker+': '+line);
   return line;
 }
 function payload(g,i,persona,actions,playerEmote='',recentQuips=[],tableChat=[]){
@@ -193,6 +210,6 @@ function payload(g,i,persona,actions,playerEmote='',recentQuips=[],tableChat=[])
     recentEvents:s.publicEvents||[],playerEmote,myHand:s.p[i].h.map(c=>rules.name(c.type)),
     legalActions:actions.map(({desc},index)=>({index,desc}))};
 }
-const api={roundBudget:24,models,personas,assign,ruleDepth,discardKeys,clean,recordQuip,remember,responder,choices,payload,faces};
+const api={roundBudget:24,models,personas,assign,ruleDepth,discardKeys,clean,createChat,recordQuip,remember,responder,choices,payload,faces};
 if(typeof module!=='undefined')module.exports=api;else root.MiaoAI=api;
 })(globalThis);

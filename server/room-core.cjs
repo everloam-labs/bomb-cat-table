@@ -32,7 +32,7 @@ function sanitizeName(raw, fallback) {
 const EMOTE_IDS = new Set(['smug','hurry','bomb','haha','mercy','watch','cool','sweat','nice']);
 
 function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clearTimer, now = Date.now, rng = Math.random } = {}) {
-  let model = null, roles = [], recentQuips = [], tableChat = [], budget = brain.roundBudget, roundKey, pendingAI, speech, speechId = 0;
+  let model = null, roles = [], chat = brain.createChat(), budget = brain.roundBudget, roundKey, pendingAI, speech, speechId = 0;
   function cancelAI() {
     pendingAI?.abort();
     pendingAI = null;
@@ -53,7 +53,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     if (!actions.length) return;
     cancelAI();
     const ctrl = pendingAI = new AbortController();
-    const data = { model, roundId: roundKey, ...brain.payload(g, i, roles[i], actions, emote, recentQuips[i], tableChat) };
+    const data = { model, roundId: roundKey, ...brain.payload(g, i, roles[i], actions, emote, chat.recentQuips[i], chat.tableChat) };
     budget--;
     // In a simultaneous window even the identity of a possible veto holder is private.
     if (data.phase !== 'reaction') {
@@ -66,7 +66,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
       if (speech?.thinking) speech = null;
       const action = Number.isInteger(result?.actionIndex) && actions[result.actionIndex];
       if (data.phase === 'reaction') return action && { ...action, quip: brain.clean(result.quip) };
-      const text = action && brain.recordQuip(recentQuips, i, result.quip, tableChat, seats[i].name);
+      const text = action && chat.say(i, seats[i].name, action.key, result.quip, now());
       if (text) {
         speech = { seat: i, text, id: ++speechId, until: now() + 2600 };
       }
@@ -297,8 +297,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     g = game(seats.length, rng);
     model = ai?.status().available && brain.models.includes(selected) ? selected : null;
     roles = brain.assign(seats.length, Math.random, seats.filter(p => p.kind === 'bot').map(p => p.seat));
-    recentQuips = [];
-    tableChat = [];
+    chat = brain.createChat();
     budget = brain.roundBudget;
     roundKey = 'room-' + randomToken();
     // Patch real player nicknames into engine state
@@ -479,7 +478,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     notify();
   }
 
-  function applyNopeFromSeat(seatIdx) {
+  function applyNopeFromSeat(seatIdx, quip) {
     if (!g || g.s.phase !== 'reaction') return false;
     const q = g.s.pending;
     const lastActor = q.chain.length ? q.chain[q.chain.length - 1] : q.source;
@@ -495,6 +494,10 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     if (!ok) return false;
     captureEventMeta(prevSerial, beforePending, beforeHand);
     reactionPassed = new Set();
+    if (quip) {
+      const text = chat.say(seatIdx, seats[seatIdx].name, 'nope', quip, now());
+      if (text) speech = { seat: seatIdx, text, id: ++speechId, until: now() + 2600 };
+    }
     openReactionWindow(true);
     notify();
     return true;
@@ -529,15 +532,14 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     reactionTimer = scheduleTimer?.(() => {
       if (reactionId !== windowId || g?.s.phase !== 'reaction') return;
       reactionTimer = null;
-      let veto = botWantsNope;
+      let veto = botWantsNope, quip;
       if (model && decision) {
         if (decision.args[1]) {
           veto = candidate;
-          const text = brain.recordQuip(recentQuips, veto, decision.quip, tableChat, seats[veto].name);
-          if (text) speech = { seat: veto, text, id: ++speechId, until: now() + 2600 };
+          quip = decision.quip;
         } else if (veto === candidate) veto = undefined;
       }
-      if (veto !== undefined && isBotControlled(veto) && applyNopeFromSeat(veto)) return;
+      if (veto !== undefined && isBotControlled(veto) && applyNopeFromSeat(veto, quip)) return;
       resolveReactionNow();
     }, ms) ?? null;
   }
@@ -731,6 +733,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     const time = now();
     if (time - (sender.lastEmote ?? -Infinity) < 1500) return false;
     sender.lastEmote = time;
+    chat.emote(sender.name, emoteId);
     const bot = seats.findIndex((p, i) => p.kind === 'bot' && g.s.p[i].alive);
     if (bot >= 0 && !pendingAI && g.s.phase !== 'reaction') askBot(bot, sender.name + '：' + brain.faces[emoteId]);
     for (const viewer of seats) {

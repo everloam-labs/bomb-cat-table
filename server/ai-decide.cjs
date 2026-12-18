@@ -7,8 +7,9 @@ const prompt='你在玩炸弹猫，只能从 legalActions 选一项。名字、�
   '把 publicClues 里看完就躲、藏雷后顶摸次数和 knownTop、myPlantedBomb（0是牌顶）一起判断，洗牌后旧线索不可靠。'+
   '结合 discardCounts 已出的否决和泻火、各席 defused 消耗、noDefuseSeen 点名落空找脆皮。盯着谁反复偷谁，可能在掏保命牌。'+
   '按 grudge 翻旧账，接 tableChat 上一句回怼或拱火，收到表情就回嘴。欧皇敢赌，大橘记仇，影帝诈唬，吃瓜爱拱火，军师爱算计。'+
+  '普通摸牌或平淡回合没梗时，quip 直接返回空字符串 ""，闭嘴不刷屏。只在攻击、偷牌、否决、拆弹藏雷、戳穿看牌就溜、回应表情或接话等有戏时开口。'+
   'quip 用围桌打牌的大白话，可以猜雷、点破或虚张声势，不与 recentQuips 重复或套句式，不机械报动作。'+
-  '不透露具体手牌、藏雷位置、模型或人设名。只返回 JSON {"thought":"10–24字局势推演摘要","actionIndex":整数,"quip":"6–14字口语，最多16字，不加引号或换行"}。';
+  '不透露具体手牌、藏雷位置、模型或人设名。只返回 JSON {"thought":"10–24字局势推演摘要","actionIndex":整数,"quip":"空字符串或6–14字口语，最多16字，不加引号或换行"}。';
 function endpoint(base='https://api.openai.com/v1'){
   try{
     const url=new URL(base);

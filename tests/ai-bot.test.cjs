@@ -140,7 +140,8 @@ test('authoritative fill bot uses its own hand and can reply to a human sticker'
   assert.equal(room.snapshotFor(token).state.speech.seat,1);
   room.act(token,{action:'draw'});await settle();
   assert.deepEqual(seen[1].recentQuips,['你倒是先摸一张啊']);
-  assert.deepEqual(seen[1].tableChat,[seen[0].seatName+': 你倒是先摸一张啊']);
+  assert.deepEqual(seen[0].tableChat,['玩家(表情): 快点啊']);
+  assert.deepEqual(seen[1].tableChat,['玩家(表情): 快点啊',seen[0].seatName+': 你倒是先摸一张啊']);
   assert.ok(!('aiMemory' in room.snapshotFor(token).state));
   assert.equal(delays.at(-1),320);
   assert.equal(seen[1].phase,'turn');assert.deepEqual(seen[1].recentEvents,['玩家摸牌']);
@@ -458,9 +459,12 @@ test('AI starts immediately, plays at 320ms or on later response and remembers s
     h.click(h.dom.nodes.get('faceBtn'));h.click(h.by('faces','emote'));await settle();
     h.click(h.by('commands','draw'));
     assert.deepEqual(seen[1].recentQuips,['别急呀轮到你了']);
-    assert.deepEqual(seen[1].tableChat,[seen[0].seatName+': 别急呀轮到你了']);
+    assert.deepEqual(seen[0].tableChat,['你(表情): 就这？']);
+    assert.deepEqual(seen[1].tableChat,['你(表情): 就这？',seen[0].seatName+': 别急呀轮到你了']);
     h.clock.tick(ms);await settle();assert.equal(h.read().actorSeat,2);
     finish();await settle();
+    assert.equal(h.dom.nodes.get('catSpeech').textContent,'我可记着呢');
+    assert.ok(!h.dom.nodes.get('catSpeech').hidden);
     if(ms<320){h.clock.tick(319-ms);await settle();assert.equal(h.read().actorSeat,2);h.clock.tick(1);await settle()}
     assert.deepEqual(h.read().lastPlay.cards,['指定攻击']);
   }
@@ -600,7 +604,7 @@ test('solo restart forgets the last table conversation',async t=>{
   t.after(h.stop);await settle();
   for(let i=0;i<2;i++){
     h.click(h.dom.nodes.get('faceBtn'));h.click(h.by('faces','emote'));await settle();
-    assert.deepEqual(seen[i].tableChat,[]);assert.deepEqual(seen[i].recentQuips,[]);
+    assert.deepEqual(seen[i].tableChat,['你(表情): 就这？']);assert.deepEqual(seen[i].recentQuips,[]);
     if(!i){h.ok('restart',{players:2,confirm:true});h.clock.tick(5000);await settle()}
   }
 });
@@ -631,4 +635,81 @@ test('decision endpoint bounds deduction inputs, strips unrelated keys and accep
   for(const p of old.publicPlayers)delete p.noDefuseSeen;
   assert.equal((await (await call(old)).json()).actionIndex,0);
   assert.equal((await (await call({...old,myPlantedBomb:null})).json()).actionIndex,0);
+});
+
+test('only spoken lines advance the six-second table and twelve-second seat clocks',()=>{
+  const chat=AI.createChat();
+  const say=(i,time,text,key='draw')=>chat.say(i,'猫'+i,key,text,time);
+  assert.equal(say(1,0,'第一句'),'第一句');
+  for(const key of ['draw','skip','future','alter','shuffle','bottom']){
+    assert.equal(say(2,5999,'不该说',key),'');
+  }
+  assert.equal(say(2,6000,''),'');
+  assert.equal(say(2,6000,'路过','pass'),'');
+  assert.equal(say(2,6000,'第二句'),'第二句');
+  assert.equal(say(1,11999,'太早了'),'');
+  assert.equal(say(1,12000,'第一句'),'');
+  assert.equal(say(1,12000,'第三句'),'第三句');
+  assert.equal(say(1,18000,'还得再等等'),'');
+  assert.equal(say(1,23999,'还差一点'),'');
+  assert.deepEqual(chat.recentQuips[1],['第一句','第三句']);
+  assert.deepEqual(chat.recentQuips[2],['第二句']);
+  assert.deepEqual(chat.tableChat,['猫1: 第一句','猫2: 第二句','猫1: 第三句']);
+  assert.equal(say(1,24000,'第四句'),'第四句');
+  const replies={attack:'轮到你了',target:'就点你了',favor:'借我一张',pair:'拿来吧你',triple:'交出泻火',
+    five:'这张归我',nope:'想得倒美',defuse:'吓我一跳',emote_reply:'还敢挑衅我'};
+  for(const [key,line] of Object.entries(replies))assert.equal(say(1,24001,line,key),line);
+  assert.equal(say(2,30000,'被上句挡住'),'');
+  assert.equal(AI.createChat().say(1,'猫1','draw','重新开局',0),'重新开局');
+});
+
+test('all accepted stickers share a three-line public window without consuming speech time',()=>{
+  const chat=AI.createChat();
+  for(const [id,label] of Object.entries(AI.faces)){
+    chat.emote('玩家',id);
+    assert.equal(chat.tableChat.at(-1),'玩家(表情): '+label);
+  }
+  chat.emote('无效','unknown');
+  assert.equal(chat.tableChat.length,3);
+  assert.ok(chat.tableChat.every(line=>line.startsWith('玩家(表情): ')));
+  assert.deepEqual(chat.recentQuips,[]);
+  assert.equal(chat.say(1,'团子','draw','你可真能闹啊',0),'你可真能闹啊');
+});
+
+test('empty model quip keeps the solo bubble hidden while the bot still draws',async t=>{
+  const api=createAI({env,request:()=>answer(0,'')});
+  assert.deepEqual(await api.decide(input()),{actionIndex:0,quip:''});
+  const h=desk({snapshot:create(2,2).snapshot(),reduced:true,fetch:async(url,opts)=>
+    response(url.endsWith('status')?{available:true}:await api.decide(JSON.parse(opts.body)))});
+  t.after(h.stop);await settle();
+  h.click(h.by('commands','draw'));await settle();
+  assert.ok(h.dom.nodes.get('catSpeech').hidden);
+  h.clock.tick(320);await settle();
+  assert.equal(h.read().actorSeat,1);
+  assert.ok(h.dom.nodes.get('catSpeech').hidden);
+});
+
+test('room keeps stickers during pending decisions and drops muted draws from later requests',async()=>{
+  const jobs=[],seen=[];
+  let time=0,resolveFirst;
+  const ai={status:()=>({available:true}),decide:async data=>{
+    seen.push(data);
+    if(seen.length===1)return new Promise(resolve=>{resolveFirst=resolve});
+    return {actionIndex:0,quip:'第'+seen.length+'句没说出口'};
+  }};
+  const room=createRoom('PACE',{ai,now:()=>time,rng:()=>.4,scheduleTimer:fn=>jobs.push(fn)});
+  const {token}=room.join({name:'玩家'});
+  room.configure(token,{maxSeats:4});room.start(token,AI.models[0]);
+  room.act(token,{action:'draw'});
+  assert.ok(room.emote(token,'mercy',()=>{}));
+  assert.equal(room.emote(token,'smug',()=>{}),false);
+  assert.equal(seen.length,1);
+  resolveFirst({actionIndex:0,quip:'这张我先摸了'});await settle();
+  const chat=['玩家(表情): 跪了别打',seen[0].seatName+': 这张我先摸了'];
+  for(const n of [1,2]){
+    time+=320;jobs.shift()();await settle();
+    assert.equal(seen[n].phase,'turn');
+    assert.deepEqual(seen[n].tableChat,chat);
+    assert.equal(room.snapshotFor(token).state.speech,undefined);
+  }
 });
