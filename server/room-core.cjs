@@ -32,7 +32,7 @@ function sanitizeName(raw, fallback) {
 const EMOTE_IDS = new Set(['smug','hurry','bomb','haha','mercy','watch','cool','sweat','nice']);
 
 function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clearTimer, now = Date.now, rng = Math.random } = {}) {
-  let model = null, roles = [], recentQuips = [], budget = brain.roundBudget, roundKey, pendingAI, speech, speechId = 0;
+  let model = null, roles = [], recentQuips = [], tableChat = [], budget = brain.roundBudget, roundKey, pendingAI, speech, speechId = 0;
   function cancelAI() {
     pendingAI?.abort();
     pendingAI = null;
@@ -53,7 +53,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     if (!actions.length) return;
     cancelAI();
     const ctrl = pendingAI = new AbortController();
-    const data = { model, roundId: roundKey, ...brain.payload(g, i, roles[i], actions, emote, recentQuips[i]) };
+    const data = { model, roundId: roundKey, ...brain.payload(g, i, roles[i], actions, emote, recentQuips[i], tableChat) };
     budget--;
     // In a simultaneous window even the identity of a possible veto holder is private.
     if (data.phase !== 'reaction') {
@@ -66,7 +66,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
       if (speech?.thinking) speech = null;
       const action = Number.isInteger(result?.actionIndex) && actions[result.actionIndex];
       if (data.phase === 'reaction') return action && { ...action, quip: brain.clean(result.quip) };
-      const text = action && brain.recordQuip(recentQuips, i, result.quip);
+      const text = action && brain.recordQuip(recentQuips, i, result.quip, tableChat, seats[i].name);
       if (text) {
         speech = { seat: i, text, id: ++speechId, until: now() + 2600 };
       }
@@ -296,8 +296,9 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     maxSeats = seats.length;
     g = game(seats.length, rng);
     model = ai?.status().available && brain.models.includes(selected) ? selected : null;
-    roles = brain.assign(seats.length);
+    roles = brain.assign(seats.length, Math.random, seats.filter(p => p.kind === 'bot').map(p => p.seat));
     recentQuips = [];
+    tableChat = [];
     budget = brain.roundBudget;
     roundKey = 'room-' + randomToken();
     // Patch real player nicknames into engine state
@@ -342,11 +343,11 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     return new Set(g.s.p[g.s.actor].h.map(c => c.id));
   }
 
-  function captureEventMeta(prevSerial, beforePending, beforeHand) {
+  function captureEventMeta(prevSerial, beforePending, beforeHand, depth) {
     if (!g || g.s.serial === prevSerial) return;
     const e = g.s.event;
     if (!e) return;
-    brain.remember(g.s, beforePending);
+    brain.remember(g.s, beforePending, depth);
     if (e.mode === 'defuse') {
       g.s.p[e.who].defusedCount++;
       roomStamps[e.who].add('save');
@@ -532,7 +533,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
       if (model && decision) {
         if (decision.args[1]) {
           veto = candidate;
-          const text = brain.recordQuip(recentQuips, veto, decision.quip);
+          const text = brain.recordQuip(recentQuips, veto, decision.quip, tableChat, seats[veto].name);
           if (text) speech = { seat: veto, text, id: ++speechId, until: now() + 2600 };
         } else if (veto === candidate) veto = undefined;
       }
@@ -557,17 +558,19 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     const beforePending = s.pending;
     const h = s.p[actingSeat].h;
     const pick = xs => xs[Math.floor(rng() * xs.length)];
+    let depth;
     const finishStep = () => {
-      captureEventMeta(prevSerial, beforePending, beforeHand);
+      captureEventMeta(prevSerial, beforePending, beforeHand, seats[actingSeat].kind === 'bot' ? depth : undefined);
       if (g.s.phase === 'reaction') openReactionWindow(false);
       else scheduleNext();
       notify();
       return true;
     };
+    if (action?.method === 'insert') depth = action.args[0];
     if (action && g[action.method](...action.args)) return finishStep();
     let ok = false;
     if (s.phase === 'defuse') {
-      const depth = s.due === 1 && rng() < .62 ? 0 : s.due > 1 ? s.deck.length : Math.floor(rng() * (s.deck.length + 1));
+      depth = brain.ruleDepth(s, rng);
       ok = g.insert(depth);
     } else if (s.phase === 'reclaim') {
       const best = g.reclaimOptions().sort((a, b) => cardValue(b) - cardValue(a))[0];

@@ -52,7 +52,7 @@ test('five model requests use bounded JSON, project only public fields and clean
     assert.equal(out.actionIndex,0);assert.equal([...out.quip].length,16);
     assert.doesNotMatch(out.quip,/[<>「」\n]/);
     const body=seen.at(-1);
-    assert.equal(body.model,model);assert.equal(body.max_completion_tokens,model===AI.models[0]?150:140);
+    assert.equal(body.model,model);assert.equal(body.max_completion_tokens,model===AI.models[0]?160:140);
     assert.equal(AI.models[0],'gpt-6.2-sol');
     assert.equal(body.service_tier,model===AI.models[0]?'priority':undefined);
     assert.equal(body.reasoning_effort,model===AI.models[0]?'low':model.startsWith('gpt-5.4-')?'none':undefined);
@@ -140,6 +140,8 @@ test('authoritative fill bot uses its own hand and can reply to a human sticker'
   assert.equal(room.snapshotFor(token).state.speech.seat,1);
   room.act(token,{action:'draw'});await settle();
   assert.deepEqual(seen[1].recentQuips,['你倒是先摸一张啊']);
+  assert.deepEqual(seen[1].tableChat,[seen[0].seatName+': 你倒是先摸一张啊']);
+  assert.ok(!('aiMemory' in room.snapshotFor(token).state));
   assert.equal(delays.at(-1),320);
   assert.equal(seen[1].phase,'turn');assert.deepEqual(seen[1].recentEvents,['玩家摸牌']);
   jobs.shift()();await settle();assert.equal(room.snapshotFor(token).state.event.who,1);
@@ -456,9 +458,177 @@ test('AI starts immediately, plays at 320ms or on later response and remembers s
     h.click(h.dom.nodes.get('faceBtn'));h.click(h.by('faces','emote'));await settle();
     h.click(h.by('commands','draw'));
     assert.deepEqual(seen[1].recentQuips,['别急呀轮到你了']);
+    assert.deepEqual(seen[1].tableChat,[seen[0].seatName+': 别急呀轮到你了']);
     h.clock.tick(ms);await settle();assert.equal(h.read().actorSeat,2);
     finish();await settle();
     if(ms<320){h.clock.tick(319-ms);await settle();assert.equal(h.read().actorSeat,2);h.clock.tick(1);await settle()}
     assert.deepEqual(h.read().lastPlay.cards,['指定攻击']);
   }
+});
+
+function memoryTable(n=4){
+  const g=create(n,34),s=g.s;
+  const view=i=>AI.payload(g,i,g.personas[i],[]);
+  function event(mode,who,previous=null,depth){
+    s.event={mode,who,text:'PRIVATE',privateType:'PRIVATE'};
+    s.pending=mode==='play'?previous:null;
+    AI.remember(s,previous,depth);
+  }
+  return {s,view,event};
+}
+test('peek clues come from public resolutions and the very next action only',()=>{
+  for(const key of ['skip','attack','target','bottom','shuffle']){
+    const {event,view}=memoryTable();
+    event(key==='shuffle'?'arranged':'peek',1);
+    event('play',1,{key,title:key});
+    assert.match(view(2).publicClues[0],/团子刚看顶牌就.*疑似有雷/);
+  }
+  const {event,view}=memoryTable();
+  event('peek',2);event('draw',2);
+  assert.deepEqual(view(1).publicClues,['乌龙看完顶牌直接摸了']);
+  event('play',2,{key:'attack',title:'攻击'});
+  assert.equal(view(1).publicClues.length,1);
+  for(let i=0;i<6;i++){event('peek',1);event('draw',1)}
+  assert.equal(view(2).publicClues.length,4);assert.equal(view(2).recentEvents.length,6);
+});
+test('private plant countdown and public elapsed draws distinguish bottom, defuse, exit and shuffle',()=>{
+  const {view,event}=memoryTable();
+  event('insert',1,null,2);
+  assert.equal(view(1).myPlantedBomb,2);
+  for(const i of [0,2,3])assert.ok(!('myPlantedBomb' in view(i)));
+  event('draw',0,{key:'bottom'});
+  assert.equal(view(1).myPlantedBomb,2);assert.match(view(2).publicClues[0],/已过 0 次顶摸/);
+  event('draw',2);event('out',3);
+  assert.equal(view(1).myPlantedBomb,0);assert.match(view(0).publicClues[0],/已过 2 次顶摸/);
+  event('defuse',0);assert.ok(!('myPlantedBomb' in view(1)));
+  event('insert',2,null,4);event('arranged',1);
+  assert.ok(!('myPlantedBomb' in view(2)));
+  event('insert',1,null,3);event('shuffle',0);
+  assert.ok(!('myPlantedBomb' in view(1)));assert.deepEqual(view(2).publicClues,[]);
+});
+test('real bot insert choices survive replay without sharing depth or recording raw memory',()=>{
+  for(let seed=0;seed<500;seed++){
+    const g=create(2,seed);g.draw();
+    if(g.s.actor!==1||!g.aiChoice(0)||g.s.phase!=='defuse')continue;
+    const before=g.snapshot();
+    for(const choice of [1,'rules']){
+      const d=resume(before);
+      assert.ok(choice==='rules'?d.advanceBots():d.aiChoice(choice));
+      const depth=AI.payload(d,1,'',[]).myPlantedBomb;
+      if(choice===1)assert.equal(depth,1);
+      assert.equal(d.s.deck[depth].type,'bomb');
+      assert.ok(!('myPlantedBomb' in AI.payload(d,0,'',[])));
+      assert.doesNotMatch(d.snapshot(),/aiMemory|plants|planted/i);
+      assert.deepEqual(resume(d.snapshot()).s,d.s);
+    }
+    return;
+  }
+  assert.fail('no bot bomb among seeds');
+});
+test('failed public triple flags vulnerability until fresh cards, not a veto or a private transfer',()=>{
+  const {event,view,s}=memoryTable();
+  const triple={key:'triple',source:1,target:2,wanted:'defuse'};
+  event('cancel',1,triple);event('note',1,{...triple,wanted:'nope'});
+  assert.equal(view(1).publicPlayers[2].noDefuseSeen,false);
+  event('note',1,triple);
+  assert.match(view(3).recentEvents[0],/团子向乌龙要泻火落空/);
+  assert.match(view(3).publicClues[0],/乌龙.*大概率无泻火/);
+  assert.equal(view(1).publicPlayers[2].noDefuseSeen,true);
+  s.p[2].defusedCount=2;event('draw',2);
+  assert.equal(view(1).publicPlayers[2].defused,2);
+  assert.equal(view(1).publicPlayers[2].noDefuseSeen,false);
+  assert.deepEqual(view(1).publicClues,[]);
+});
+test('grudges persist beyond the event window, count counter-vetoes against the last speaker and project only public discard',()=>{
+  const {s,event,view}=memoryTable();
+  event('steal',2,{source:2,target:1});event('attack',1,{source:2,target:1});
+  event('nope',2,{source:1,chain:[2]});event('nope',3,{source:1,chain:[2,3]});
+  for(let i=0;i<9;i++)event('draw',0);
+  s.discard=['attack','nope','nope','wild','defuse'].map(type=>({type}));
+  s.p[0].h=[{type:'PRIVATE'}];s.p[0].known=[{type:'PRIVATE'}];
+  s.deck=new Proxy(s.deck,{get(target,key){assert.equal(key,'length');return target.length}});
+  const data=view(1);
+  assert.deepEqual(data.grudge,[{name:'乌龙',steals:1,attacks:1,nopes:1}]);
+  assert.deepEqual(view(2).grudge,[{name:'麻薯',steals:0,attacks:0,nopes:1}]);
+  assert.deepEqual(view(3).grudge,[]);
+  assert.deepEqual(data.discardCounts,{nope:2,defuse:1,attack:1,skip:0,future:0,alter:0,shuffle:0});
+  assert.doesNotMatch(JSON.stringify(data),/PRIVATE|aiMemory|plants|debts/);
+});
+test('balanced draws cover all personas and give real bot seats all three groups',()=>{
+  const kinds=[[0,7,6],[2,1,5],[4,3,8,9]];
+  const seen=new Set();
+  const mixed=roles=>{
+    assert.equal(new Set(roles).size,roles.length);
+    for(const group of kinds)assert.ok(group.some(i=>roles.includes(AI.personas[i])));
+  };
+  for(let seed=0;seed<60;seed++){
+    const roles=create(4,seed).personas.slice(1);mixed(roles);
+    for(const role of roles)seen.add(role);
+    mixed(AI.assign(3,()=>seed/60));
+    mixed(AI.assign(6,()=>seed/60,[3,4,5]).slice(3));
+  }
+  assert.equal(seen.size,10);
+});
+test('public chat is chronological and capped independently of per-seat lines',()=>{
+  const g=create(4,1),history=[],chat=[];
+  for(const [i,text] of [[1,'甲'],[2,'乙'],[3,'丙'],[2,'丁'],[2,'丁']]){
+    AI.recordQuip(history,i,text,chat,g.s.p[i].name);
+  }
+  const data=AI.payload(g,1,'',[],'',history[1],chat);
+  assert.deepEqual(data.tableChat,['乌龙: 乙','麻薯: 丙','乌龙: 丁']);
+  assert.deepEqual(data.recentQuips,['甲']);
+});
+test('room bots answer across seats without sending the previous seat’s private speech history',async()=>{
+  const seen=[],jobs=[];
+  const ai={status:()=>({available:true}),decide:async data=>{
+    seen.push(data);return {actionIndex:0,quip:'下一张谁敢摸呀'};
+  }};
+  const room=createRoom('CHAT',{ai,rng:()=>.4,scheduleTimer:fn=>jobs.push(fn)});
+  const {token}=room.join({name:'玩家'});
+  room.configure(token,{maxSeats:4});room.start(token,AI.models[0]);
+  room.act(token,{action:'draw'});await settle();jobs.shift()();await settle();
+  assert.notEqual(seen[0].seatName,seen[1].seatName);
+  assert.deepEqual(seen[1].tableChat,[seen[0].seatName+': 下一张谁敢摸呀']);
+  assert.deepEqual(seen[1].recentQuips,[]);
+});
+test('solo restart forgets the last table conversation',async t=>{
+  const seen=[];
+  const h=desk({snapshot:create(2,2).snapshot(),reduced:true,fetch:async(url,opts)=>{
+    if(url.endsWith('status'))return response({available:true});
+    seen.push(JSON.parse(opts.body));return response({actionIndex:0,quip:'谁说我不敢摸了'});
+  }});
+  t.after(h.stop);await settle();
+  for(let i=0;i<2;i++){
+    h.click(h.dom.nodes.get('faceBtn'));h.click(h.by('faces','emote'));await settle();
+    assert.deepEqual(seen[i].tableChat,[]);assert.deepEqual(seen[i].recentQuips,[]);
+    if(!i){h.ok('restart',{players:2,confirm:true});h.clock.tick(5000);await settle()}
+  }
+});
+test('decision endpoint bounds deduction inputs, strips unrelated keys and accepts old clients',async t=>{
+  let context,calls=0;
+  const call=await endpoint(t,createAI({env,request:(_,opts)=>{
+    calls++;const body=JSON.parse(opts.body);context=JSON.parse(body.messages[1].content);
+    return response({choices:[{message:{content:JSON.stringify({thought:'不应回传',actionIndex:0,quip:'你刚才还嘴硬呢'})}}]});
+  }}));
+  const debt={name:'团子',steals:1,attacks:0,nopes:2};
+  const data={...input(),publicClues:['疑似有雷'],recentEvents:Array(6).fill('摸牌'),tableChat:['团子: 你来呀'],
+    discardCounts:{nope:3,secret:'PRIVATE'},grudge:[{...debt,secret:'PRIVATE'}],myPlantedBomb:0};
+  data.publicPlayers[0].noDefuseSeen=true;
+  assert.deepEqual(await (await call(data)).json(),{actionIndex:0,quip:'你刚才还嘴硬呢'});
+  assert.deepEqual(context.grudge,[debt]);assert.deepEqual(context.discardCounts,{nope:3});
+  assert.equal(context.myPlantedBomb,0);assert.equal(context.publicPlayers[0].noDefuseSeen,true);
+  assert.deepEqual(context.tableChat,data.tableChat);assert.deepEqual(context.publicClues,data.publicClues);
+  assert.doesNotMatch(JSON.stringify(context),/PRIVATE/);
+  for(const extra of [{publicClues:Array(5).fill('a')},{publicClues:['a'.repeat(129)]},{discardCounts:[]},{discardCounts:null},
+    {discardCounts:{skip:-1}},{discardCounts:{attack:151}},{discardCounts:{future:1.5}},{grudge:Array(8).fill(debt)},
+    {grudge:[{...debt,nopes:'0'}]},{grudge:[null]},{myPlantedBomb:-1},{myPlantedBomb:151},{myPlantedBomb:'1'},
+    {tableChat:[{}]},{tableChat:['a'.repeat(65)]},{tableChat:Array(4).fill('a')},{publicPlayers:[{...data.publicPlayers[0],noDefuseSeen:1}]}]){
+    assert.ok((await (await call({...data,...extra})).json()).fallback);
+  }
+  assert.equal(calls,1);
+  const old=input();
+  for(const k of ['publicClues','discardCounts','grudge','myPlantedBomb','tableChat'])delete old[k];
+  for(const p of old.publicPlayers)delete p.noDefuseSeen;
+  assert.equal((await (await call(old)).json()).actionIndex,0);
+  assert.equal((await (await call({...old,myPlantedBomb:null})).json()).actionIndex,0);
 });

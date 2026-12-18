@@ -17,9 +17,25 @@ const personas=[
 ];
 const faces={smug:'就这？',hurry:'快点啊',bomb:'来炸我呀',haha:'笑死我了',mercy:'跪了别打',
   watch:'暗中观察',cool:'稳如老狗',sweat:'慌得一批',nice:'骚操作!'};
-function assign(n,rng=Math.random){
-  const pool=personas.slice();
-  return Array.from({length:n},()=>pool.splice(Math.floor(rng()*pool.length),1)[0]);
+const groups=[[0,7,6],[2,1,5],[4,3,8,9]];
+function assign(n,rng=Math.random,botSeats=[]){
+  const take=pool=>pool.splice(Math.floor(rng()*pool.length),1)[0];
+  const pool=personas.slice(),mix=[];
+  if(n>=3)for(const group of groups){
+    const role=personas[group[Math.floor(rng()*group.length)]];
+    mix.push(role);
+    pool.splice(pool.indexOf(role),1);
+  }
+  // Give the contrasting roles to actual bots before filling unused human slots.
+  const roles=Array(n);
+  const seats=botSeats.length>=3?botSeats:Array.from(roles.keys());
+  while(mix.length<seats.length)mix.push(take(pool));
+  for(const i of seats)roles[i]=take(mix);
+  return Array.from(roles,role=>role||take(pool));
+}
+// Match engine.bot's seeded draws exactly so legacy advanceBots moves replay unchanged.
+function ruleDepth(s,rng){
+  return s.due===1&&rng()<.62?0:s.due>1?s.deck.length:Math.floor(rng()*(s.deck.length+1));
 }
 function clean(value){
   if(typeof value!=='string')return '';
@@ -27,16 +43,92 @@ function clean(value){
   if(/openai|gpt|claude/i.test(line)||personas.some(p=>line.includes(p.split('，')[0])))return '';
   return [...line].slice(0,16).join('');
 }
-// Only retain public facts. Raw event text can contain the local player's draw or stolen card.
-function remember(s,previous){
-  const e=s.event,q=s.pending||previous;
+const discardKeys=['nope','defuse','attack','skip','future','alter','shuffle'];
+const verbs={steal:'抢牌',attack:'攻击',gift:'送牌',draw:'摸牌',defuse:'拆弹',nope:'否决',out:'出局',insert:'藏雷',
+  peek:'看顶牌',arrange:'准备改写',arranged:'改写顶牌',shuffle:'洗牌',cancel:'出牌被拦',offer:'被索要',reclaim:'拿回弃牌','reclaim-ready':'挑选弃牌'};
+// Public history uses structured events only. Never copy e.text, privateType or pending.top.
+function remember(s,previous,depth){
+  const e=s.event,q=previous||s.pending,who=e.who,mode=e.mode;
+  const m=s.aiMemory??={clues:[],empty:[],debts:[],plants:[]};
   const seat=i=>s.p[i]?.name||'';
-  const verb={steal:'抢牌',attack:'攻击',gift:'送牌',draw:'摸牌',defuse:'拆弹',nope:'否决',out:'出局',insert:'藏雷'};
-  let text=seat(e.who)+(verb[e.mode]||e.mode);
-  if(e.mode==='play')text=seat(e.who)+(q?.target==null?'':'对'+seat(q.target))+'打出'+(q?.title||e.faces.map(rules.name).join(''));
-  if(e.mode==='attack'||e.mode==='steal')text=seat(q?.source)+verb[e.mode]+'→'+seat(q?.target);
-  if(e.mode==='gift')text+='给'+seat(q?.source);
-  s.publicEvents=[text,...(s.publicEvents||[])].slice(0,4);
+  const add=clue=>{m.clues.unshift(clue);m.clues.length=Math.min(4,m.clues.length)};
+  function charge(victim,source,key){
+    if(victim==null||source==null||victim===source)return;
+    const row=m.debts[victim]??={};
+    const entry=row[source]??={steals:0,attacks:0,nopes:0};
+    entry[key]++;
+  }
+  let text=seat(who)+(verbs[mode]||'行动');
+  if(mode==='play'){
+    const play=s.pending;
+    text=seat(who)+(play.target==null?'':'对'+seat(play.target))+'打出'+play.title;
+    if(play.key==='triple')text+='要'+rules.name(play.wanted);
+    if(m.peek===who&&['skip','attack','target','shuffle','bottom'].includes(play.key)){
+      add({text:seat(who)+'刚看顶牌就'+(play.key==='shuffle'?'洗牌':'躲')+'，顶上疑似有雷'});
+    }
+    delete m.peek;
+  }
+  if(mode==='peek'||mode==='arranged')m.peek=who;
+  if(mode==='arranged'){
+    // Others cannot follow a reorder. The owner retains only unaffected deeper positions.
+    const own=m.plants[who];
+    m.plants=[];
+    if(own>=3)m.plants[who]=own;
+  }
+  if(mode==='shuffle'){
+    m.plants=[];
+    m.clues=m.clues.filter(c=>c.draws===undefined);
+  }
+  if(mode==='insert'){
+    // A different hidden insertion makes earlier exact positions uncertain.
+    m.plants=[];
+    if(Number.isInteger(depth)&&depth>=0)m.plants[who]=depth;
+    add({owner:who,draws:0});
+  }
+  if(['draw','defuse','out'].includes(mode)){
+    if(q?.key!=='bottom'){
+      if(m.peek===who)add({text:seat(who)+'看完顶牌直接摸了'});
+      for(const clue of m.clues)if(clue.draws!==undefined)clue.draws++;
+      m.plants.forEach((at,i)=>{if(at>0)m.plants[i]--;else delete m.plants[i]});
+    }else{
+      text=seat(who)+'抽底牌'+(mode==='draw'?'':verbs[mode]);
+      m.plants.forEach((at,i)=>{if(at>=s.deck.length)delete m.plants[i]});
+    }
+    delete m.peek;
+  }
+  if(mode==='draw'||mode==='steal'||mode==='gift'||mode==='reclaim'){
+    const receiver=mode==='gift'?q.source:who;
+    delete m.empty[receiver];
+    m.clues=m.clues.filter(c=>c.miss!==receiver);
+  }
+  if(mode==='note'&&q?.key==='triple'){
+    text=seat(q.source)+'向'+seat(q.target)+'要'+rules.name(q.wanted)+'落空';
+    if(q.wanted==='defuse'){
+      m.empty[q.target]=true;
+      add({miss:q.target,text:seat(q.target)+'刚被点名要泻火落空，大概率无泻火'});
+    }
+  }
+  if(mode==='note'&&q?.key==='skip')text=seat(who)+'跳过';
+  if(mode==='attack'||mode==='steal'||mode==='gift'){
+    charge(q.target,q.source,mode==='attack'?'attacks':'steals');
+    text=seat(q.source)+(mode==='gift'?'索要':verbs[mode])+'→'+seat(q.target);
+  }
+  if(mode==='nope'){
+    const victim=q.chain?.at(-2)??q.source;
+    charge(victim,who,'nopes');
+    text+='了'+seat(victim);
+  }
+  s.publicEvents=[text,...(s.publicEvents||[])].slice(0,6);
+}
+function deductions(s,i){
+  const m=s.aiMemory,planted=m?.plants[i];
+  const discardCounts=Object.fromEntries(discardKeys.map(key=>[key,0]));
+  for(const card of s.discard)if(Object.hasOwn(discardCounts,card.type))discardCounts[card.type]++;
+  const grudge=Object.entries(m?.debts[i]||{}).map(([j,counts])=>({name:s.p[j].name,...counts}));
+  const total=x=>x.steals+x.attacks+x.nopes;
+  return {discardCounts,grudge:grudge.sort((a,b)=>total(b)-total(a)).slice(0,6),
+    publicClues:(m?.clues||[]).map(c=>c.text??s.p[c.owner].name+'刚拆弹藏雷回牌库（已过 '+c.draws+' 次顶摸）'),
+    ...(planted>=0?{myPlantedBomb:planted}:{})};
 }
 function responder(g){
   const q=g.s.pending;
@@ -81,22 +173,26 @@ function choices(g,i,phase=g.s.phase){
   }
   return actions;
 }
-function recordQuip(history,i,value){
+function recordQuip(history,i,value,tableChat,speaker){
   const line=clean(value),recent=history[i]||[];
   if(!line||recent.includes(line))return '';
   history[i]=[...recent.slice(-2),line];
+  if(tableChat){
+    tableChat.push(speaker+': '+line);
+    if(tableChat.length>3)tableChat.shift();
+  }
   return line;
 }
-function payload(g,i,persona,actions,playerEmote='',recentQuips=[]){
+function payload(g,i,persona,actions,playerEmote='',recentQuips=[],tableChat=[]){
   const s=g.s,remaining=s.deck.length,bombs=Math.max(0,g.alive()-1-Number(s.phase==='defuse'));
-  return {persona,seatName:s.p[i].name,phase:playerEmote?'emote_reply':s.phase,
+  return {...deductions(s,i),tableChat:tableChat.slice(-3),persona,seatName:s.p[i].name,phase:playerEmote?'emote_reply':s.phase,
     knownTop:(s.p[i].known||[]).slice(0,3).map(c=>c?rules.name(c.type):'未知'),
     myDueTurns:s.actor===i?s.due:0,underAttack:Boolean(s.actor===i&&s.attacked),recentQuips:recentQuips.slice(-3),
     bombRisk:{remaining,bombs,probability:bombs/Math.max(1,remaining)},
-    publicPlayers:s.p.map((p,j)=>({name:p.name,alive:p.alive,count:p.h.length,defused:p.defusedCount||0,due:s.actor===j?s.due:0})),
+    publicPlayers:s.p.map((p,j)=>({name:p.name,alive:p.alive,count:p.h.length,defused:p.defusedCount||0,noDefuseSeen:!!s.aiMemory?.empty[j],due:s.actor===j?s.due:0})),
     recentEvents:s.publicEvents||[],playerEmote,myHand:s.p[i].h.map(c=>rules.name(c.type)),
     legalActions:actions.map(({desc},index)=>({index,desc}))};
 }
-const api={roundBudget:24,models,personas,assign,clean,recordQuip,remember,responder,choices,payload,faces};
+const api={roundBudget:24,models,personas,assign,ruleDepth,discardKeys,clean,recordQuip,remember,responder,choices,payload,faces};
 if(typeof module!=='undefined')module.exports=api;else root.MiaoAI=api;
 })(globalThis);
