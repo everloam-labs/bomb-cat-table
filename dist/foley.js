@@ -3,7 +3,17 @@
 (function(root){
 'use strict';
 function create({host,enabled}){
-  let ctx=null,bus=null,buffer=null,lastTap=-Infinity;
+  let ctx=null,bus=null,buffer=null,lastTap=-Infinity,volume=1;
+  try{
+    const saved=host.localStorage.getItem('miao.soundVol');
+    if(saved!==null&&Number.isFinite(+saved))volume=Math.max(0,Math.min(1,+saved));
+  }catch{}
+  function setVolume(value){
+    if(!Number.isFinite(value))return;
+    volume=Math.max(0,Math.min(1,value));
+    if(bus)bus.gain.value=.76*volume;
+    try{host.localStorage.setItem('miao.soundVol',String(volume))}catch{}
+  }
   const notes=new Set();
   function silence(){
     for(const node of notes){try{node.stop()}catch{}}
@@ -15,7 +25,7 @@ function create({host,enabled}){
       const Audio=host.AudioContext||host.webkitAudioContext;
       if(!Audio)return;
       if(!ctx){
-        ctx=new Audio();bus=ctx.createGain();bus.gain.value=.76;bus.connect(ctx.destination);
+        ctx=new Audio();bus=ctx.createGain();bus.gain.value=.76*volume;bus.connect(ctx.destination);
       }
       if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume()?.catch?.(()=>{});
     }catch{/* Browsers without audio still have visual feedback. */}
@@ -25,21 +35,21 @@ function create({host,enabled}){
     if(ctx?.state==='running')ctx.suspend?.()?.catch?.(()=>{});
   }
   function resume(){if(ctx&&enabled())unlock()}
-  function active(node,t,duration,peak,out=node){
+  function active(node,t,duration,peak,out=node,attack=.011){
     const v=ctx.createGain();const g=v.gain;
-    g.setValueAtTime(.0001,t);g.exponentialRampToValueAtTime(peak,t+Math.min(.011,duration*.13));
+    g.setValueAtTime(.0001,t);g.exponentialRampToValueAtTime(peak,t+Math.min(attack,duration*.13));
     g.exponentialRampToValueAtTime(.0001,t+duration);
     out.connect(v);v.connect(bus);
     notes.add(node);node.onended=()=>{notes.delete(node);node.disconnect?.();v.disconnect?.()};
     node.start(t);node.stop(t+duration+.006);
   }
-  function tone(delay,hz,end,duration,peak,type='sine'){
+  function tone(delay,hz,end,duration,peak,type='sine',attack){
     const oscillator=ctx.createOscillator(),t=ctx.currentTime+delay;
     oscillator.type=type;oscillator.frequency.setValueAtTime(hz,t);
     oscillator.frequency.exponentialRampToValueAtTime(end,t+duration);
-    active(oscillator,t,duration,peak);
+    active(oscillator,t,duration,peak,oscillator,attack);
   }
-  function paper(delay,center,end,duration,peak,filter='bandpass'){
+  function paper(delay,center,end,duration,peak,filter='bandpass',attack){
     if(typeof ctx.createBufferSource!=='function'||typeof ctx.createBiquadFilter!=='function')return;
     if(!buffer){
       const frames=Math.ceil(ctx.sampleRate*.42);buffer=ctx.createBuffer(1,frames,ctx.sampleRate);
@@ -49,7 +59,7 @@ function create({host,enabled}){
     const source=ctx.createBufferSource(),band=ctx.createBiquadFilter(),t=ctx.currentTime+delay;
     source.buffer=buffer;band.type=filter;band.Q.value=.85;
     band.frequency.setValueAtTime(center,t);band.frequency.exponentialRampToValueAtTime(end,t+duration);
-    source.connect(band);active(source,t,duration,peak,band);
+    source.connect(band);active(source,t,duration,peak,band,attack);
   }
   function play(mode,speed=1,timing=null){
     if(!enabled()||ctx?.state!=='running'||!bus)return;
@@ -74,12 +84,15 @@ function create({host,enabled}){
           const release=Math.max(0,Math.min(.15,timing.releaseMs/1000));
           const contact=Math.max(release,Math.min(.42,timing.contactMs/1000));
           paper(release,1980,4300,.066*short,.066);
-          paper(contact,1550,660,.049*short,.058);
-          tone(contact,228,96,.068*short,.072,'triangle');break;
+          // A short broad snap and a lower, slightly longer wood resonance.
+          paper(contact,3900,740,.066*short,.24,'lowpass',.0015);
+          tone(contact,186,76,.122*short,.185,'triangle',.0025);break;
         }
-        case 'play':
-          paper(0,1850,6500,.085*short,.09);paper(.075*short,1850,720,.072,.08);
-          tone(.075*short,285,78,.11*short,.11,'triangle');break;
+        case 'play':{
+          const hit=Number.isFinite(timing?.contactMs)?timing.contactMs/1000:.075*short;
+          paper(0,1850,5900,.085*short,.08);paper(hit,3400,800,.062*short,.17,'lowpass',.002);
+          tone(hit,198,82,.11*short,.14,'triangle',.003);break;
+        }
         case 'nope':
           paper(0,6200,780,.09,.12);tone(0,420,240,.11,.095,'triangle');
           tone(.055*short,260,115,.14,.095,'sawtooth');break;
@@ -87,12 +100,12 @@ function create({host,enabled}){
           paper(0,5400,3200,.055,.11);paper(.042,4600,1800,.048,.09);
           [587.33,783.99,987.77,1318.5].forEach((f,i)=>tone(.055+i*.055*short,f,f*1.005,.18*short,.055));break;
         case 'out':
-          paper(0,3200,160,.34*short,.22,'lowpass');
-          tone(0,185,38,.38*short,.16,'triangle');
-          tone(.02,95,28,.32*short,.14,'sawtooth');break;
+          paper(0,3500,160,.26*short,.26,'lowpass',.002);
+          tone(0,185,42,.32*short,.21,'triangle',.003);
+          tone(.02,95,32,.23*short,.12,'sawtooth');break;
         case 'attack':
-          paper(0,4800,1400,.05,.075);
-          tone(0,310,130,.082,.09,'sawtooth');tone(.068*short,460,180,.095,.085,'triangle');break;
+          paper(0,4300,1000,.055,.12,'bandpass',.002);
+          tone(0,310,130,.072,.09,'sawtooth');tone(.052*short,330,98,.11,.135,'triangle',.003);break;
         case 'peek':
           [523.25,659.25,783.99].forEach((f,i)=>tone(i*.045*short,f,f*1.02,.11,.038));break;
         case 'win':
@@ -100,7 +113,7 @@ function create({host,enabled}){
       }
     }catch{/* No failed sound can block a transition. */}
   }
-  return {unlock,play,silence,pause,resume};
+  return {unlock,play,silence,pause,resume,setVolume,get volume(){return volume}};
 }
 if(typeof module!=='undefined')module.exports={create};else root.MiaoFoley={create};
 })(globalThis);

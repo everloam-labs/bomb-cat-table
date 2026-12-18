@@ -82,6 +82,13 @@ function create({host,layer,reduced,card,back,now=()=>performance.now()}){
     }
     if(!tag){hold=0;layer?.replaceChildren?.()}
   }
+  // Presentation timers share the flights' lifetime, never the game clock.
+  function atContact(ms,fn){
+    if(!ms){fn();return}
+    const rec={tag:'contact',stop(){clearTimeout(timer);live.delete(rec)}};
+    const timer=setTimeout(()=>{live.delete(rec);if(ready())fn()},ms);
+    live.add(rec);
+  }
   function animate(node,keys,timing,{own=false,tag='event',onFinish=null}={}){
     function remove(){if(own)node.remove?.()}
     if(!ready()||typeof node?.animate!=='function'){remove();return null}
@@ -125,12 +132,15 @@ function create({host,layer,reduced,card,back,now=()=>performance.now()}){
       const movement=animate(node,grounded.frames,timing,{own:true,tag:throwTag});
       if(!movement)return;
       if(!animate(target,grounded.target,timing,{tag:throwTag})){clear(throwTag);return}
+      // At contact the clone is still opaque. Press its face with the pile
+      // until the real card takes over, without moving the flight path.
+      node.style.setProperty?.('--contact-ms',(grounded.contactMs+timing.delay)+'ms');
       const shadow=node.querySelector?.('.throw-shadow');
       if(shadow)animate(shadow,grounded.shadow,timing,{tag:throwTag});
       return {releaseMs:grounded.releaseMs+(timing.delay||0),contactMs:grounded.contactMs+(timing.delay||0)};
     }
     const lean=angle||0,arc=Math.min(54,Math.hypot(dx,dy)*.22),sign=dx>0?1:-1;
-    const start=clamp(source.width/w,.32,isDeal?.81:1.24);
+    const start=kind==='stolen'?source.width/w:clamp(source.width/w,.32,isDeal?.81:1.24);
     const mid=isDeal?.81:backCard?1.04:1.12;
     const first=at(dx,dy,lean-sign*16,start);
     const apex=at(dx*.32+sign*arc*.14,dy*.32-arc,lean+sign*6,mid);
@@ -141,25 +151,27 @@ function create({host,layer,reduced,card,back,now=()=>performance.now()}){
     const material=bankPlay&&show&&kind==='play'&&!!target&&timing.duration>=145;
     const flat=at(0,0,seated,1);
     const bank=at(dx*.15+sign*2,dy*.16-arc*.40,seated+sign*8,1.025);
+    const contact=material?.84:.91;
     const frames=material?[
       {transform:first,opacity:.86,offset:0,easing:'cubic-bezier(.24,.25,.49,1)'},
       {transform:bank,opacity:1,offset:.69,easing:'cubic-bezier(.55,.18,.80,1)'},
-      {transform:flat+' scaleY(.986)',opacity:1,offset:.84,easing:'ease-out'},
+      {transform:flat+' scaleY(.986)',opacity:1,offset:contact,easing:'ease-out'},
       {transform:flat,opacity:.34,offset:.94},
       {transform:flat,opacity:0,offset:1}
     ]:[
       {transform:first,opacity:.86,offset:0,easing:'cubic-bezier(.25,.45,.6,1)'},
       {transform:apex,opacity:1,offset:.48,easing:'cubic-bezier(.35,.05,.7,1)'},
-      {transform:landing,opacity:backCard?.58:1,offset:.91},
+      {transform:landing,opacity:backCard?.58:1,offset:contact},
       {transform:landing,opacity:0,offset:1}
     ];
-    animate(node,frames,timing,{own:true,tag});
+    if(!animate(node,frames,timing,{own:true,tag}))return;
     if(target){
       // Never blank the hand on entry. A real public play arrives face-up.
       const faint=isDeal?.67:kind==='draw'?.34:.06;
       const revealAt=material?.81:.66;
       animate(target,[{opacity:faint,offset:0},{opacity:faint,offset:revealAt},{opacity:1,offset:.94},{opacity:1}],timing,{tag});
     }
+    return {contactMs:timing.delay+timing.duration*contact};
   }
   function dealOne(source,dest,duration){
     if(!ready()||!usable(source)||!usable(dest)||!duration)return false;
@@ -169,14 +181,21 @@ function create({host,layer,reduced,card,back,now=()=>performance.now()}){
   function fly(items,params){
     if(!ready())return 0;
     const t=plan({...params,count:items.length,reduced:reduced.matches});
-    let firstThrow;
+    let firstThrow,landing;
     for(let i=0;i<items.length;i++){
       const thrown=flight(items[i],t.times[i],params.mode==='play');
-      if(thrown&&!firstThrow)firstThrow=thrown;
+      if(thrown?.releaseMs!=null&&!firstThrow)firstThrow=thrown;
+      if(thrown)landing=thrown;
     }
     if(firstThrow)params.onThrow?.(firstThrow);
+    else if(landing)params.onLand?.(landing);
     if(params.mode!=='deal')hold=Math.max(hold,now()+t.end+18);
     return t.end;
+  }
+  function closeGap(el,dx){
+    if(Math.abs(dx)<1)return;
+    animate(el,[{translate:round(dx)+'px 0'},{translate:'0px 0'}],
+      {duration:180,delay:48,easing:'cubic-bezier(.2,.68,.32,1)'},{tag:'hand-gap'});
   }
   function bottomOrigin(stock){
     if(!usable(stock))return stock;
@@ -314,7 +333,7 @@ function create({host,layer,reduced,card,back,now=()=>performance.now()}){
   }
   const skip=()=>{if(reduced.matches)clear()};
   reduced.addEventListener?.('change',skip);
-  return {fly,dealOne,receive,bottomOrigin,bottomCue,flourish,mix,clear,delay:()=>Math.max(0,Math.ceil(hold-now()))};
+  return {fly,atContact,closeGap,dealOne,receive,bottomOrigin,bottomCue,flourish,mix,clear,delay:()=>Math.max(0,Math.ceil(hold-now()))};
 }
 const api={plan,create,handThrow};
 if(typeof module!=='undefined')module.exports=api;else root.MiaoMotion=api;

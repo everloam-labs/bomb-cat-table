@@ -6,7 +6,7 @@ const {game}=require('../dist/engine.js');
 
 // Supply the browser APIs missing from the shared table surface. Exercise the
 // real scripts through socket events, rendered controls and pointer gestures.
-function client(t,Audio){
+function client(t,Audio,{reduced=true,epoch}={}){
   const sockets=[],requests=[],urls=[],tokens=new Map();
   class Socket{
     constructor(url){this.url=url;this.sent=[];this.readyState=1;sockets.push(this)}
@@ -18,6 +18,7 @@ function client(t,Audio){
   const create=vm.createContext;
   const mock=t.mock.method(vm,'createContext',(ctx,opts)=>{
     const location=new URL('https://example.test/play?other=1#table');
+    if(epoch)ctx.Date=class extends Date{static now(){return epoch+ctx.performance.now()}};
     Object.assign(ctx,{sessionStorage:{getItem:k=>tokens.get(k),setItem:(k,v)=>tokens.set(k,v),removeItem:k=>tokens.delete(k)},
       location,URLSearchParams,Audio,WebSocket:Socket,setInterval:()=>1,clearInterval(){},
       fetch:()=>new Promise(resolve=>requests.push(code=>resolve({ok:true,json:async()=>({ok:true,code})})))});
@@ -26,7 +27,7 @@ function client(t,Audio){
     }});
     return create(ctx,opts);
   });
-  const h=desk({snapshot:null});
+  const h=desk({snapshot:null,reduced});
   mock.mock.restore();
   t.after(h.stop);
   const node=id=>h.dom.nodes.get(id),click=id=>h.click(node(id));
@@ -200,4 +201,123 @@ test('online voice plays ordinary cues after a 4x solo game and stops on disconn
   assert.equal(audio.paused,false);
   sock.close();
   assert.equal(audio.paused,true);
+});
+
+test('server deadline ticks for spectators and passed players, switches controls and expires',t=>{
+  const epoch=1700000000000,h=client(t,null,{epoch}),sock=h.join('BBBB'),s=state();
+  Object.assign(s,{phase:'reaction',canReact:false,reactionEndsAt:epoch+4210,
+    pending:{source:0,key:'target',title:'指定攻击',target:1,chain:[],negated:false}});
+  sock.emit(room(s));
+  const status=()=>h.node('current').textContent;
+  assert.equal(status(),'等待回应 · 5s');assert.equal(h.by('commands','nope'),undefined);
+  h.clock.tick(209);assert.equal(status(),'等待回应 · 5s');
+  h.clock.tick(1);assert.equal(status(),'等待回应 · 4s');
+  s.canReact=true;s.pending.negated=true;s.pending.chain=[1];sock.emit(room(s));
+  assert.equal(h.by('commands','nope').textContent,'反否决 · 4s');
+  h.clock.tick(1000);assert.equal(h.by('commands','nope').textContent,'反否决 · 3s');
+  h.click(h.by('commands','pass'));
+  s.canReact=false;sock.emit(room(s));
+  assert.equal(status(),'等待回应 · 3s');
+  h.clock.tick(3000);assert.equal(status(),'等待回应');
+  s.reactionEndsAt=epoch+9000;sock.emit(room(s));
+  assert.equal(status(),'等待回应 · 5s');
+  h.dom.doc.hidden=true;h.dom.emit('doc/visibilitychange');h.clock.tick(2150);
+  h.dom.doc.hidden=false;h.dom.emit('doc/visibilitychange');
+  assert.equal(status(),'等待回应 · 3s');
+  s.phase='turn';s.pending=null;sock.emit(room(s));const next=status();
+  h.clock.tick(6000);assert.equal(status(),next);assert.doesNotMatch(next,/\d+s/);
+});
+
+test('steal disclosure follows the viewer, including the room protocol with no private field',t=>{
+  const h=client(t),sock=h.join('BBBB');
+  for(const [round,target,key,face] of [[1,0,'pair',undefined],[2,0,'triple','defuse'],[3,2,'pair',null]]){
+    const s=state(round);
+    s.p[1].name='团子';s.p[2].name='乌龙';s.p[0].h.push({id:502,type:'defuse'});
+    Object.assign(s,{phase:'reaction',actor:1,canReact:false,pending:{source:1,key,target,chain:[]}});
+    sock.emit(room(s));
+    if(target===0)s.p[0].h.pop();
+    s.phase='turn';s.pending=null;s.serial++;
+    s.event={mode:'steal',who:1,num:s.serial,turn:2,faces:[],face,
+      text:target===0?'团子从你拿到「泻火」':'团子从乌龙拿到一张牌'};
+    sock.emit(room(s));
+    const strip=h.node('arena').querySelector('.theftStrip'),bubble=h.node('opponents').innerHTML;
+    if(target===0){
+      assert.ok(strip.textContent.includes(key==='pair'?'团子成对偷走了你的「泻火」':'团子用三张偷走了你的「泻火」'));
+      assert.match(bubble,/偷走你的「泻火」/);
+    }else{
+      assert.equal(strip.textContent,'团子抢走乌龙一张牌');
+      assert.doesNotMatch(strip.innerHTML+bubble,/泻火|defuse|--tone/);
+    }
+    h.clock.tick(2400);assert.ok(!strip.isConnected);
+  }
+});
+
+test('a counter lands once before its slash and seal, with the resolved action below',t=>{
+  const h=client(t,null,{reduced:false}),sock=h.join('BBBB'),s=state();
+  s.actor=1;s.phase='reaction';s.canReact=false;
+  s.pending={source:1,key:'skip',target:null,chain:[],negated:false};
+  sock.emit(room(s));
+  const layer=h.node('motions'),arena=h.node('arena');
+  for(const [count,message] of [[1,'否决 → 动作失效'],[2,'反否决 → 恢复生效'],[3,'否决 → 动作失效']]){
+    const who=count%2;
+    s.pending.chain.push(who);s.pending.negated=!!who;s.serial++;
+    s.event=s.face={mode:'nope',who,text:'否决',faces:['nope'],num:s.serial};
+    sock.emit(room(s));
+    assert.ok(h.node('playedBy').textContent.includes(message));
+    h.clock.tick(252);
+    assert.equal(layer.querySelector('.vfx-nope-slash'),null);
+    assert.equal(arena.querySelector('.nopeSeal'),null);
+    h.clock.tick(1);
+    assert.ok(layer.querySelector('.vfx-nope-slash'));
+    assert.equal(layer.querySelector('.gesture-stamp'),null);
+    if(count>1)assert.equal(arena.querySelector('.nopeSeal').textContent,'否决 ×'+count);
+    h.clock.tick(420);assert.equal(layer.querySelector('.vfx-nope-slash'),null);
+  }
+});
+
+test('attack hits the resolving seat, bomb wave waits for the drawn face and both respect reduced motion',t=>{
+  for(const reduced of [false,true]){
+    const h=client(t,null,{reduced}),sock=h.join('BBBB'),s=state();
+    s.actor=1;s.phase='reaction';s.canReact=false;
+    s.pending={source:1,key:'target',target:0,chain:[]};sock.emit(room(s));
+    s.actor=0;s.phase='turn';s.pending=null;s.serial++;
+    s.event={mode:'attack',who:0,text:'你要连打 2 个回合',faces:[],num:s.serial};
+    sock.emit(room(s));
+    const layer=h.node('motions'),self=h.node('self');
+    assert.equal(!!layer.querySelector('.arc-fx'),!reduced);
+    h.clock.tick(119);assert.equal(self.classList.contains('seat-hit'),false);
+    h.clock.tick(1);assert.equal(self.classList.contains('seat-hit'),!reduced);
+    h.clock.tick(500);
+    s.serial++;s.event=s.face={mode:'out',who:1,text:'团子出局',faces:['bomb'],num:s.serial};
+    sock.emit(room(s));
+    h.clock.tick(252);assert.equal(layer.querySelector('.vfx-bomb-wave'),null);
+    h.clock.tick(1);assert.equal(!!layer.querySelector('.vfx-bomb-wave'),!reduced);
+    assert.equal(layer.querySelector('.ink-fleck'),null);
+    h.clock.tick(410);assert.equal(layer.children.length,0);
+  }
+});
+
+test('voice cues follow resolved events and the previous pending action, never a cancelled play',t=>{
+  let audio;
+  const h=client(t,class{
+    constructor(){audio=this}
+    play(){this.paused=false}
+    pause(){this.paused=true}
+  },{epoch:10000}),sock=h.join('BBBB'),s=state();
+  sock.emit(room(s));
+  for(const [key,mode,file] of [
+    ['attack','attack','attack'],['target','attack','attack'],['skip','note','skip'],['reverse','note','skip'],
+    ['future','peek','peek'],['alter','arrange','alter'],['pair','steal','steal'],['favor','gift','steal'],
+    ['skip','cancel',null]
+  ]){
+    s.phase='reaction';s.pending={key,source:1,target:2,chain:[]};sock.emit(room(s));
+    h.clock.tick(321);s.phase='turn';s.pending=null;s.serial++;
+    s.event={mode,who:1,text:'结算',faces:[],num:s.serial};sock.emit(room(s));
+    if(file){
+      assert.equal(audio.paused,false);assert.equal(audio.src,'sfx/v-'+file+'.mp3');
+      audio.pause();audio.onended();
+    }else assert.equal(audio.paused,true);
+  }
+  s.phase='end';s.winner=0;s.serial++;sock.emit(room(s));h.clock.tick(751);
+  assert.equal(audio.src,'sfx/v-win.mp3');
 });
