@@ -1285,7 +1285,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   animation:lockPulse .9s ease-in-out infinite alternate;
 }
 .opponent.target-locked{
-  transform:translateY(calc(var(--seat-arc,0px) - 5px)) scale(1.16)!important;
+  /* Keep portrait bounds stable while aiming. */
   z-index:14;
 }
 .opponent.target-locked .portrait{
