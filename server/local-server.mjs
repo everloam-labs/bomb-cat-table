@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { createRoom, randomCode, createChannel } = require('./room-core.cjs');
+const { createRoom, randomCode, createChannel, MAX_MESSAGE_BYTES } = require('./room-core.cjs');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '../dist');
@@ -52,7 +52,6 @@ function encodeFrame(text, opcode = 0x1) {
 }
 
 function attachSocket(socket, head, channel) {
-  const limit = 256 * 1024;
   let fragments = null;
   let size = 0;
   let buf = Buffer.alloc(0);
@@ -66,10 +65,12 @@ function attachSocket(socket, head, channel) {
   };
 
   const session = channel.connect(send);
-  const close = () => {
+  const close = (code = 0) => {
     if (closed) return;
     closed = true;
-    try { socket.end(encodeFrame('', 0x8)); } catch {}
+    const payload = Buffer.alloc(code ? 2 : 0);
+    if (code) payload.writeUInt16BE(code);
+    try { socket.end(encodeFrame(payload, 0x8)); } catch {}
     session.close();
   };
 
@@ -95,7 +96,7 @@ function attachSocket(socket, head, channel) {
         payloadLen = Number(buf.readBigUInt64BE(2));
         offset = 10;
       }
-      if (opcode < 8 && size + payloadLen > limit) return close();
+      if (opcode < 8 && size + payloadLen > MAX_MESSAGE_BYTES) return close(1009);
       const totalLen = offset + 4 + payloadLen;
       if (buf.length < totalLen) return;
       const payload = Buffer.alloc(payloadLen);

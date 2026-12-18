@@ -2236,7 +2236,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
     background:#39251d;color:#fff0ce;font:700 23px/1 system-ui;
   }
   #closeInspector:focus-visible{outline-color:#b43a17}
-  #inspectorTitle{font-size:18px;line-height:34px}
+  #inspectorTitle{font-size:20px;line-height:34px}
   #cardInspector .heroCard{width:118px;margin:6px auto 14px}
   #cardInspector p{margin-top:6px}
   #cardInspector .muted{font-size:15px;color:#644539}

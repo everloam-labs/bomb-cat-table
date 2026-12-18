@@ -4,7 +4,7 @@
 const iceServers=['stun.qq.com:3478','stun.miwifi.com:3478','stun.l.google.com:19302','stun1.l.google.com:19302']
   .map(server=>({urls:'stun:'+server}));
 function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root}){
-  let mySeat,epoch,stream,context,timer,joining=false,muted=false,generation=0,peers=[];
+  let mySeat,seatRevision,stream,context,timer,joining=false,muted=false,generation=0,peers=[];
   const links=new Map(),meters=new Map(),silenced=new Set();
   const publish=()=>onState({joined:!!stream,joining,muted,peers,silenced:new Set(silenced)});
   const announce=()=>send({type:'rtc_state',joined:true,muted});
@@ -43,17 +43,22 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
   function drop(seat){
     const link=links.get(seat);
     links.delete(seat);
+    const tracks=new Set(link.audio?.srcObject?.getTracks()||[]);
+    for(const receiver of link.pc.getReceivers?.()||[])if(receiver.track)tracks.add(receiver.track);
+    link.pc.ontrack=link.pc.onicecandidate=link.pc.onconnectionstatechange=null;
+    if(link.audio){link.audio.srcObject=null;link.audio.remove();link.audio=null}
+    for(const track of tracks)track.stop();
     link.pc.close();
-    if(link.audio){link.audio.srcObject=null;link.audio.remove()}
     unmeter(seat);
     silenced.delete(seat);
   }
-  function connect(seat){
+  function connect(seat,localEpoch,remoteEpoch){
     const pc=new host.RTCPeerConnection({iceServers});
-    const link={pc,pendingCandidates:[],queue:Promise.resolve()};
+    const link={pc,localEpoch,remoteEpoch,pendingCandidates:[],queue:Promise.resolve()};
     links.set(seat,link);
     const current=()=>links.get(seat)===link;
-    const relay=signal=>current()&&send({type:'rtc_signal',toSeat:seat,voiceEpoch:epoch,signal});
+    const relay=signal=>current()&&send({type:'rtc_signal',toSeat:seat,seatRevision,
+      fromEpoch:localEpoch,toEpoch:remoteEpoch,signal});
     pc.onicecandidate=({candidate})=>{if(candidate)relay({type:'candidate',candidate})};
     pc.ontrack=({streams})=>{
       if(!current()||!streams[0])return;
@@ -93,19 +98,26 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
     });
     if(mySeat<seat)link.enqueue(async()=>describe(await pc.createOffer()));
   }
-  function sync(list,seat=mySeat,revision=epoch){
-    if(mySeat!==seat||epoch!==revision){
+  function sync(list,seat=mySeat,revision=seatRevision){
+    if(mySeat!==seat||seatRevision!==revision){
       for(const id of links.keys())drop(id);
       unmeter(mySeat);
-      mySeat=seat;epoch=revision;
+      mySeat=seat;seatRevision=revision;
       if(stream)meter(mySeat,stream);
     }
     peers=list;
-    const wanted=new Set(stream&&peers.some(p=>p.seat===mySeat)?peers.map(p=>p.seat):[]);
+    const wanted=new Map();
+    if(stream)for(const p of peers){
+      if(Number.isSafeInteger(p.epoch)&&p.epoch>0)wanted.set(p.seat,p.epoch);
+    }
+    const localEpoch=wanted.get(mySeat);
     wanted.delete(mySeat);
-    for(const id of links.keys())if(!wanted.has(id))drop(id);
-    for(const id of wanted)if(!links.has(id)){
-      try{connect(id)}catch{if(links.has(id))drop(id);onNotice('语音连接失败，不影响正常打牌')}
+    for(const [id,link] of links){
+      if(link.localEpoch!==localEpoch||link.remoteEpoch!==wanted.get(id))drop(id);
+    }
+    if(localEpoch)for(const [id,remoteEpoch] of wanted){
+      if(links.has(id))continue;
+      try{connect(id,localEpoch,remoteEpoch)}catch{if(links.has(id))drop(id);onNotice('语音连接失败，不影响正常打牌')}
     }
     publish();
   }
@@ -167,8 +179,11 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
     for(const {audio} of links.values())if(audio?.paused)audio.play()?.catch(()=>{});
     if(context?.state==='suspended')context.resume()?.catch(()=>{});
   });
-  return {join,leave,toggleMute,setPeerMuted,sync,
-    signal:({fromSeat,signal})=>links.get(fromSeat)?.receive(signal)};
+  function signal({fromSeat,fromEpoch,toEpoch,signal}){
+    const link=links.get(fromSeat);
+    if(link&&link.remoteEpoch===fromEpoch&&link.localEpoch===toEpoch)return link.receive(signal);
+  }
+  return {join,leave,toggleMute,setPeerMuted,sync,signal};
 }
 if(typeof module!=='undefined')module.exports={create};else root.MiaoRtc={create};
 })(globalThis);

@@ -2,7 +2,7 @@
  * Uses the exact same server/room-core.cjs authoritative room engine. */
 import roomCore from '../server/room-core.cjs';
 
-const { createRoom, randomCode, createChannel } = roomCore;
+const { createRoom, randomCode, createChannel, MAX_MESSAGE_BYTES } = roomCore;
 
 export class RoomDurableObject {
   constructor(state, env) {
@@ -38,12 +38,18 @@ export class RoomDurableObject {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
-    const session = this.channel.connect(obj => {
+    const send = obj => {
       try { server.send(JSON.stringify(obj)); } catch {}
-    });
-    server.addEventListener('message', ev => {
+    };
+    const session = this.channel.connect(send);
+    server.addEventListener('message', ({ data }) => {
+      // Avoid encoding a giant string just to measure its UTF-8 byte length.
+      if (typeof data !== 'string' || data.length > MAX_MESSAGE_BYTES ||
+          new TextEncoder().encode(data).length > MAX_MESSAGE_BYTES) {
+        return send({ type: 'error', message: `仅支持 ${MAX_MESSAGE_BYTES} 字节以内的文本消息。` });
+      }
       let msg;
-      try { msg = JSON.parse(ev.data); } catch { return; }
+      try { msg = JSON.parse(data); } catch { return; }
       session.receive(msg);
     });
     server.addEventListener('close', session.close);

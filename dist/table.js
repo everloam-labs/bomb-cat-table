@@ -232,7 +232,7 @@ function handleOnlineRoom(msg){
   const entering=!onlineMode||onlineRoom?.code!==msg.code||presentation!=='play'||
     lastOnlineRoundId!==msg.state?.roundId||(s?.phase==='end'&&msg.state?.phase!=='end');
   onlineRoom=msg;onlineMode=true;
-  rtc?.sync(msg.voicePeers||[],msg.mySeat,msg.voiceEpoch);
+  rtc?.sync(msg.voicePeers||[],msg.mySeat,msg.seatRevision);
   if(new URLSearchParams(location.search).get('room')!==msg.code)updateRoomUrl(msg.code);
   if(msg.phase==='lobby'||!msg.state){
     resetOnlineRound();g=null;s=null;

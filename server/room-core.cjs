@@ -10,6 +10,7 @@ const BOT_NAMES = ['团子', '乌龙', '麻薯', '泡芙', '阿橘', '墨墨', '
 const REACTION_MS = 4500;
 const COUNTER_REACTION_MS = 3500;
 const BOT_BEAT_MS = 820;
+const MAX_MESSAGE_BYTES = 65536;
 
 function randomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -45,30 +46,34 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
   };
   // Membership follows the authenticated player through lobby seat compaction.
   const voicePeers = new Map();
-  let voiceEpoch = 0;
+  let seatRevision = 0;
+  let nextVoiceEpoch = 0; // Never recycled within this room, even for the last seat.
   function peers() {
     return seats.filter(s => voicePeers.has(s.token))
-      .map(s => ({ seat: s.seat, muted: voicePeers.get(s.token).muted }));
+      .map(s => ({ seat: s.seat, ...voicePeers.get(s.token) }));
   }
   function voiceState(token, msg) {
     const actor = seatByToken(token);
     if (!actor?.connected || actor.kind !== 'human' || typeof msg.joined !== 'boolean') return false;
-    if (msg.joined) voicePeers.set(token, { joined: true, muted: !!msg.muted });
-    else return voicePeers.delete(token);
+    if (!msg.joined) return voicePeers.delete(token);
+    // A mute update belongs to the existing call.
+    const epoch = voicePeers.get(token)?.epoch ?? ++nextVoiceEpoch;
+    voicePeers.set(token, { epoch, muted: !!msg.muted });
     return true;
   }
-  function signalTo(token, { toSeat, signal, voiceEpoch: revision }, deliver) {
-    if (revision !== undefined && revision !== voiceEpoch) return;
-    if (!Number.isInteger(toSeat) || !voicePeers.has(token)) return;
+  function signalTo(token, { toSeat, fromEpoch, toEpoch, signal, seatRevision: revision }, deliver) {
+    if (revision !== undefined && revision !== seatRevision) return;
+    if (!Number.isInteger(toSeat) || !Number.isSafeInteger(fromEpoch) || !Number.isSafeInteger(toEpoch) ||
+        voicePeers.get(token)?.epoch !== fromEpoch) return;
     const actor = seatByToken(token), target = seats[toSeat];
     if (!actor?.connected || !target?.connected || target === actor || target.kind !== 'human' ||
-        !voicePeers.has(target.token) || !['offer', 'answer', 'candidate'].includes(signal?.type)) return;
+        voicePeers.get(target.token)?.epoch !== toEpoch || !['offer', 'answer', 'candidate'].includes(signal?.type)) return;
     if (signal.type === 'candidate' ? typeof signal.candidate?.candidate !== 'string' :
         typeof signal.sdp !== 'string') return;
     let encoded;
     try { encoded = JSON.stringify(signal); } catch { return; }
     if (encoded.length > 32768 || new TextEncoder().encode(encoded).length > 32768) return;
-    deliver(target.token, { type: 'rtc_signal', fromSeat: actor.seat, signal });
+    deliver(target.token, { type: 'rtc_signal', fromSeat: actor.seat, fromEpoch, toEpoch, signal });
   }
 
   let seats = []; // [{ seat, kind: 'human'|'bot'|'agent', name, token, connected, avatar, takeover }]
@@ -164,7 +169,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
         hostToken = (online.find(s => s.kind === 'human') || online[0])?.token ?? null;
       }
       if (phase === 'lobby') {
-        if (entry.seat !== seats.length - 1) voiceEpoch++;
+        if (entry.seat !== seats.length - 1) seatRevision++;
         seats = seats.filter(s => s !== entry);
         seats.forEach((s, i) => { s.seat = i; s.avatar = i % 8; });
       }
@@ -221,7 +226,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
     stopAllTimers();
     // Rebuild active seats array: keep humans first, fill remaining with bots
-    if (humanSeats.some((s, i) => s.seat !== i)) voiceEpoch++;
+    if (humanSeats.some((s, i) => s.seat !== i)) seatRevision++;
     const finalSeats = humanSeats.map((s, i) => ({ ...s, seat: i, avatar: i % 8, takeover: false }));
     const usedNames = new Set(finalSeats.map(s => s.name));
     let botCursor = 0;
@@ -274,7 +279,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     phase = 'lobby';
     // Preserve a dropped member's seat for the normal lobby reconnect window.
     seats = seats.filter(s => s.kind !== 'bot' && !s.left);
-    if (seats.some((s, i) => s.seat !== i)) voiceEpoch++;
+    if (seats.some((s, i) => s.seat !== i)) seatRevision++;
     for (const entry of seats.slice()) if (!entry.connected) scheduleDeparture(entry);
     seats.forEach((s, i) => { s.seat = i; s.avatar = i % 8; s.takeover = false; });
     notify();
@@ -681,7 +686,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
 
     if (phase !== 'play' || !g) {
       return {
-        type: 'room', voicePeers: peers(), voiceEpoch,
+        type: 'room', voicePeers: peers(), seatRevision,
         code,
         phase: 'lobby',
         maxSeats,
@@ -802,7 +807,7 @@ function createRoom(code = randomCode(), { onBroadcast, scheduleTimer, clearTime
     };
 
     return {
-      type: 'room', voicePeers: peers(), voiceEpoch,
+      type: 'room', voicePeers: peers(), seatRevision,
       code,
       phase: 'play',
       maxSeats,
@@ -901,4 +906,4 @@ function createChannel(room) {
   return { connect, broadcast, get size() { return clients.size; } };
 }
 
-module.exports = { createRoom, randomCode, createChannel };
+module.exports = { createRoom, randomCode, createChannel, MAX_MESSAGE_BYTES };

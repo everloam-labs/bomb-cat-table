@@ -438,9 +438,19 @@ test('upgrade head, fragmented text, interleaved binary ping and protocol reject
   const body = await exchange([frame(1, '{"type":', false), frame(9, [255, 0, 128]), frame(0, '"join"}')],
     buf => buf.includes('"joined"'));
   assert.deepEqual([...body.subarray(0, 5)], [138, 3, 255, 0, 128]);
-  for (const bad of [
-    [Buffer.from([129, 0])], [frame(0, '')], [frame(9, '', false)], [frame(9, Buffer.alloc(126))],
+  const ping = '{"type":"ping"}'.padEnd(65536);
+  await exchange([frame(1, ping)], buf => buf.includes('"pong"'));
+  for (const oversized of [
+    [frame(1, ping + ' ')],
+    [frame(1, ping.slice(0, 32768), false), frame(0, ping.slice(32768) + ' ')],
     [frame(1, Buffer.alloc(131072), false), frame(0, Buffer.alloc(131073))]
+  ]) {
+    const response = await exchange(oversized, buf => buf.length >= 4);
+    assert.equal(response[0], 136);
+    assert.equal(response.readUInt16BE(2), 1009);
+  }
+  for (const bad of [
+    [Buffer.from([129, 0])], [frame(0, '')], [frame(9, '', false)], [frame(9, Buffer.alloc(126))]
   ]) {
     const close = await exchange(bad, buf => buf.length >= 2);
     assert.equal(close[0], 136);
@@ -626,16 +636,16 @@ test('voice membership broadcasts, survives seat compaction and clears on replac
   const { room, client } = voiceRoom();
   const a = client(), b = client();
   a.state(true);
-  assert.deepEqual(b.last('rtc_peers').peers, [{ seat: 0, muted: false }]);
+  assert.deepEqual(b.last('rtc_peers').peers, [{ seat: 0, epoch: 1, muted: false }]);
   a.state(true, true);
   const c = client();
-  assert.deepEqual(c.last('room').voicePeers, [{ seat: 0, muted: true }]);
+  assert.deepEqual(c.last('room').voicePeers, [{ seat: 0, epoch: 1, muted: true }]);
   c.state(true);
   a.state(false);
-  assert.deepEqual(a.last('rtc_peers').peers, [{ seat: 2, muted: false }]);
+  assert.deepEqual(a.last('rtc_peers').peers, [{ seat: 2, epoch: 2, muted: false }]);
   b.state(true);
   b.send({ type: 'leave' });
-  assert.deepEqual(a.last('rtc_peers').peers, [{ seat: 1, muted: false }]);
+  assert.deepEqual(a.last('rtc_peers').peers, [{ seat: 1, epoch: 2, muted: false }]);
   assert.equal(c.last('room').mySeat, 1);
   const replacement = client({ token: c.token });
   assert.deepEqual(a.last('rtc_peers').peers, []);
@@ -654,7 +664,7 @@ test('voice signals stay private and require two distinct, seated, connected hum
   a.send({ type: 'configure', maxSeats: 5, fillBots: true });
   a.send({ type: 'start' });
   const offer = { type: 'offer', sdp: 'private' };
-  const signal = (from, toSeat, data = offer) => from.send({ type: 'rtc_signal', toSeat, fromSeat: 7, signal: data });
+  const signal = (from, toSeat, data = offer) => from.send({ type: 'rtc_signal', toSeat, fromSeat: 7, fromEpoch: 2, toEpoch: 1, signal: data });
   b.state(true);
   agent.state(true);
   guest.state(true);
@@ -666,9 +676,66 @@ test('voice signals stay private and require two distinct, seated, connected hum
   for (const data of [{ type: 'bogus' }, { type: 'offer', sdp: '猫'.repeat(11000) }, { type: 'candidate' }]) signal(a, 1, data);
   c.state(true);
   signal(a, 1);
-  assert.deepEqual(b.inbox.filter(m => m.type === 'rtc_signal'), [{ type: 'rtc_signal', fromSeat: 0, signal: offer }]);
+  assert.deepEqual(b.inbox.filter(m => m.type === 'rtc_signal'), [{ type: 'rtc_signal', fromSeat: 0, fromEpoch: 2, toEpoch: 1, signal: offer }]);
   for (const p of [a, c, agent, guest]) assert.equal(p.last('rtc_signal'), undefined);
   b.close();
   signal(a, 1);
   assert.equal(b.inbox.filter(m => m.type === 'rtc_signal').length, 1);
+});
+
+test('last-seat reuse and voice rejoin reject stale, missing or mistyped epochs in either direction', () => {
+  const {client} = voiceRoom();
+  const a = client(), old = client();
+  a.state(true);
+  old.state(true);
+  const [sender, departed] = a.last('rtc_peers').peers;
+  old.send({type:'leave'});
+  const newcomer = client();
+  newcomer.state(true);
+  const current = a.last('rtc_peers').peers[1];
+  assert.equal(current.seat, departed.seat);
+  assert.ok(current.epoch > departed.epoch);
+  a.state(false);
+  a.state(true);
+  const fresh = newcomer.last('rtc_peers').peers[0];
+  assert.ok(fresh.epoch > current.epoch);
+  const valid = {fromEpoch:fresh.epoch, toEpoch:current.epoch};
+  for (const signal of [{type:'offer', sdp:'private'}, {type:'candidate', candidate:{candidate:'ice'}}]) {
+    const send = epochs => a.send({type:'rtc_signal', toSeat:1, signal, ...epochs});
+    for (const epochs of [
+      {}, {fromEpoch:fresh.epoch}, {toEpoch:current.epoch},
+      {...valid, fromEpoch:sender.epoch}, {...valid, toEpoch:departed.epoch},
+      {...valid, fromEpoch:String(fresh.epoch)}, {...valid, toEpoch:String(current.epoch)}
+    ]) send(epochs);
+    send(valid);
+  }
+  assert.deepEqual(newcomer.inbox.filter(m => m.type === 'rtc_signal').map(m => m.signal.type), ['offer','candidate']);
+});
+
+test('worker rejects oversized UTF-8 and binary messages before JSON parsing', async t => {
+  const {RoomDurableObject} = await import('../cloudflare/worker.mjs');
+  const listeners = {}, replies = [];
+  const socket = {
+    accept() {}, send(text) { replies.push(JSON.parse(text)); },
+    addEventListener(type, fn) { listeners[type] = fn; }
+  };
+  const request = new Request('https://test/ws?room=CAP', {headers:{Upgrade:'websocket'}});
+  const original = {WebSocketPair:globalThis.WebSocketPair, Response:globalThis.Response};
+  t.after(() => {
+    globalThis.Response = original.Response;
+    if (original.WebSocketPair) globalThis.WebSocketPair = original.WebSocketPair;
+    else delete globalThis.WebSocketPair;
+  });
+  globalThis.WebSocketPair = class { constructor() { return [{}, socket]; } };
+  globalThis.Response = class {};
+  await new RoomDurableObject().fetch(request);
+  const parse = t.mock.method(JSON, 'parse');
+  const ping = '{"type":"ping"}'.padEnd(65536);
+  for (const data of [ping + ' ', JSON.stringify({type:'ping', padding:'猫'.repeat(22000)}), new ArrayBuffer(10)]) {
+    listeners.message({data});
+    assert.equal(replies.at(-1).type, 'error');
+    assert.ok(!parse.mock.calls.some(call => call.arguments[0] === data));
+  }
+  listeners.message({data:ping});
+  assert.equal(replies.at(-1).type, 'pong');
 });

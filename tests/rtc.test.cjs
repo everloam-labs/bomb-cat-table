@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { create } = require('../dist/rtc.js');
-const both = [{seat: 0}, {seat: 1}];
+const both = [{seat: 0, epoch: 11}, {seat: 1, epoch: 12}];
 
 function setup(seat = 0) {
   const sent = [], notices = [], pcs = [], audio = [], events = {}, speaking = [];
@@ -60,9 +60,12 @@ test('only smaller seat offers once, mute is immediate, playback and analysers c
   assert.equal(pcs.length, 1);
   assert.equal(pcs[0].config.iceServers.length, 4);
   assert.equal(sent[1].signal.type, 'offer');
-  await rtc.signal({fromSeat:1, signal:{type:'answer', sdp:'yes'}});
+  assert.equal(sent[1].fromEpoch, 11);
+  assert.equal(sent[1].toEpoch, 12);
+  await rtc.signal({fromSeat:1, fromEpoch:12, toEpoch:11, signal:{type:'answer', sdp:'yes'}});
   assert.equal(pcs[0].remoteDescription.type, 'answer');
-  pcs[0].ontrack({streams:[stream]});
+  const remote = { stop() { this.stopped = true; } };
+  pcs[0].ontrack({streams:[{getTracks: () => [remote]}]});
   host.sample();
   assert.deepEqual(speaking.at(-1), [0,1]);
   rtc.toggleMute();
@@ -80,7 +83,7 @@ test('only smaller seat offers once, mute is immediate, playback and analysers c
   host.document.hidden = false;
   events.visibilitychange();
   events.pagehide();
-  assert.ok(track.stopped && pcs[0].closed && audio[0].removed && host.closed);
+  assert.ok(track.stopped && remote.stopped && pcs[0].closed && audio[0].removed && host.closed);
   assert.equal(audio[0].srcObject, null);
   assert.equal(host.sample, null);
   assert.deepEqual(sent.at(-1), {type:'rtc_state', joined:false});
@@ -91,13 +94,13 @@ test('larger seat buffers early ICE, answers and closes a departing peer', async
   await rtc.join();
   rtc.sync(both);
   const candidate = {candidate:'early'};
-  await rtc.signal({fromSeat:0, signal:{type:'candidate', candidate}});
+  await rtc.signal({fromSeat:0, fromEpoch:11, toEpoch:12, signal:{type:'candidate', candidate}});
   assert.deepEqual(pcs[0].ice, []);
   assert.equal(sent.length, 1);
-  await rtc.signal({fromSeat:0, signal:{type:'offer', sdp:'hi'}});
+  await rtc.signal({fromSeat:0, fromEpoch:11, toEpoch:12, signal:{type:'offer', sdp:'hi'}});
   assert.deepEqual(pcs[0].ice, [candidate]);
   assert.equal(sent[1].signal.type, 'answer');
-  rtc.sync([{seat:1}]);
+  rtc.sync([both[1]]);
   assert.ok(pcs[0].closed);
   rtc.leave();
 });
@@ -112,4 +115,33 @@ test('late microphone permission cannot reopen a departed room', async () => {
   await joining;
   assert.ok(track.stopped);
   assert.deepEqual(sent, []);
+});
+
+test('RTC pins each connection to both epochs and stops all receivers on seat reuse', async () => {
+  const {rtc, pcs, audio, track, sent} = setup(1);
+  await rtc.join();
+  rtc.sync(both);
+  const old = pcs[0];
+  const remote = {stops:0, stop(){ this.stops++; }};
+  const extra = {stop(){ this.stopped = true; }};
+  old.getReceivers = () => [{track:remote}, {track:extra}];
+  old.ontrack({streams:[{getTracks:()=>[remote]}]});
+  rtc.sync([{seat:0, epoch:13}, both[1]]);
+  assert.equal(remote.stops, 1);
+  assert.ok(extra.stopped && old.closed && audio[0].removed && !track.stopped);
+  assert.equal(audio[0].srcObject, null);
+  const offer = {fromSeat:0, fromEpoch:13, toEpoch:12, signal:{type:'offer',sdp:'current'}};
+  await rtc.signal({...offer, fromEpoch:11});
+  await rtc.signal({...offer, toEpoch:10});
+  await rtc.signal({fromSeat:0, signal:offer.signal});
+  await rtc.signal({...offer, fromEpoch:11, signal:{type:'candidate',candidate:{candidate:'stale'}}});
+  assert.equal(pcs[1].remoteDescription, undefined);
+  await rtc.signal(offer);
+  assert.deepEqual(pcs[1].ice, []);
+  assert.equal(sent.at(-1).fromEpoch, 12);
+  assert.equal(sent.at(-1).toEpoch, 13);
+  rtc.sync([{seat:0, epoch:13}, {seat:1, epoch:14}]);
+  assert.ok(pcs[1].closed);
+  assert.equal(pcs.length, 3);
+  rtc.leave();
 });
