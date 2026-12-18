@@ -17,8 +17,8 @@ async function endpoint(t,ai){
   const server=http.createServer((req,res)=>ai.handle(req,res,(r,status,data)=>r.writeHead(status).end(JSON.stringify(data))));
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   t.after(()=>server.close());
-  return data=>fetch('http://127.0.0.1:'+server.address().port+'/api/ai-'+(data?'decide':'status'),
-    data?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)}:{});
+  return (data,headers={})=>fetch('http://127.0.0.1:'+server.address().port+'/api/ai-'+(data?'decide':'status'),
+    data?{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(data)}:{});
 }
 test('ten distinct personas shuffled per table and stable on replay',()=>{
   assert.equal(new Set(AI.assign(10)).size,10);
@@ -58,16 +58,15 @@ test('round 19 and global 36 are stopped before dispatch, sliding window reopens
   for(let i=0;i<18;i++)assert.equal((await api.decide(data)).actionIndex,1);
   assert.equal((await api.decide(data)).reason,'round_budget');
   data.roundId='other';
-  for(let i=0;i<17;i++)await api.decide(data);
+  for(let i=0;i<17;i++)await api.decide(data,undefined,'second');
   assert.equal((await api.decide(data)).reason,'rate_limit');assert.equal(calls,35);
   time=60000;assert.equal((await api.decide(data)).actionIndex,1);
 });
-test('abort at 1500ms, network failure, malformed JSON and invalid indices fall back',async()=>{
+test('injected timeout, network failure, malformed JSON and invalid indices fall back',async()=>{
   let aborted=false;
   const request=(_,opts)=>new Promise((_,reject)=>opts.signal.addEventListener('abort',()=>{aborted=true;reject(Error())}));
-  const start=Date.now();
-  assert.ok((await createAI({env,request}).decide(input())).fallback);
-  assert.ok(aborted&&Date.now()-start>=1450);
+  assert.ok((await createAI({env,request,timeoutMs:10}).decide(input())).fallback);
+  assert.ok(aborted);
   for(const bad of [()=>answer(99),()=>answer(-1),()=>answer('1'),()=>response({choices:[{message:{content:'{'}}]}),()=>{throw Error()}]){
     assert.ok((await createAI({env,request:bad}).decide(input())).fallback);
   }
@@ -146,9 +145,11 @@ test('public grudge names both seats without copying a stolen face or human card
 test('silent network hang never blocks the local rule turn, even if fetch ignores abort',async t=>{
   const h=desk({snapshot:create(2,2).snapshot(),preferences:{'miao.aiMode':'ai'},fetch:async url=>
     url.endsWith('status')?response({available:true}):new Promise(()=>{})});t.after(h.stop);
-  await settle();h.click(h.by('commands','draw'));const initial=h.read().revision;
-  h.clock.tick(1501);await settle();
-  assert.notEqual(h.read().revision,initial);assert.ok(h.dom.nodes.get('catSpeech').hidden);
+  await settle();h.click(h.by('commands','draw'));
+  h.clock.tick(3799);await settle();
+  assert.equal(h.read().actorSeat,2);assert.ok(!h.dom.nodes.get('catSpeech').hidden);
+  h.clock.tick(1);await settle();
+  assert.equal(h.read().actorSeat,1);assert.ok(h.dom.nodes.get('catSpeech').hidden);
 });
 test('emote reply is speech only and disabling the brain restores the rule controls',async t=>{
   let payload;
@@ -164,4 +165,122 @@ test('emote reply is speech only and disabling the brain restores the rule contr
   assert.deepEqual(h.read().hand,before.hand);
   h.dom.emit('doc/change',{target:{dataset:{brain:'mode'},value:'rules'}});
   assert.ok(h.dom.nodes.get('catSpeech').hidden);assert.doesNotMatch(h.dom.nodes.get('soloBrain').innerHTML,/Fast 模型/);
+});
+
+test('server accepts a 2076ms response and bounds normal and reaction requests independently',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const slow=createAI({env,request:()=>new Promise(resolve=>setTimeout(()=>resolve(answer()),2076))});
+  const result=slow.decide(input());
+  t.mock.timers.tick(2076);
+  assert.equal((await result).actionIndex,1);
+  for(const [phase,timeoutMs,limit] of [['turn',undefined,3500],['defuse',undefined,3500],
+    ['emote_reply',undefined,3500],['reaction',undefined,1400],['reaction',25,25]]){
+    let signal;
+    const api=createAI({env,timeoutMs,request:(_,opts)=>{signal=opts.signal;return new Promise(()=>{})}});
+    const pending=api.decide({...input(),phase});
+    t.mock.timers.tick(limit-1);assert.equal(signal.aborted,false);
+    t.mock.timers.tick(1);assert.ok(signal.aborted);
+    assert.ok((await pending).fallback);
+  }
+});
+
+test('HTTP address limit survives round rotation and ignores forwarded addresses',async t=>{
+  let time=0,calls=0;
+  const ai=createAI({env,now:()=>time,request:()=>{calls++;return answer()}});
+  const call=await endpoint(t,ai);
+  const data=input();
+  for(let i=0;i<25;i++){
+    time=i*10;
+    const r=await call({...data,roundId:'round.'+i});
+    assert.equal((await r.json()).actionIndex,1);
+  }
+  time=59999;
+  assert.equal((await (await call(data,{'X-Forwarded-For':'192.0.2.9'})).json()).reason,'rate_limit');
+  assert.equal(calls,25);
+  assert.equal((await ai.decide(data,undefined,'192.0.2.1')).actionIndex,1);
+  time=60000;
+  assert.equal((await (await call(data)).json()).actionIndex,1);
+  assert.equal((await (await call(data)).json()).reason,'rate_limit');
+});
+
+test('local WS upgrades reject foreign, malformed and non-HTTP origins before joining', {timeout:8000},async t=>{
+  const {spawn}=require('node:child_process'),{once}=require('node:events');
+  const child=spawn(process.execPath,[require.resolve('../server/local-server.mjs')],{
+    env:{HOST:'127.0.0.1',PORT:'0'},stdio:['ignore','pipe','inherit']
+  });
+  t.after(()=>child.kill());
+  const [line]=await once(child.stdout,'data');
+  const port=Number(String(line).match(/127\.0\.0\.1:(\d+)/)[1]);
+  const host='127.0.0.1:'+port;
+  function handshake(origin){
+    return new Promise((resolve,reject)=>{
+      const req=http.get({host:'127.0.0.1',port,path:'/ws',headers:{
+        Connection:'Upgrade',Upgrade:'websocket','Sec-WebSocket-Version':'13',
+        'Sec-WebSocket-Key':'dGhlIHNhbXBsZSBub25jZQ==',...(origin===undefined?{}:{Origin:origin})
+      }},res=>{res.resume();resolve(res.statusCode)});
+      req.on('upgrade',(res,socket)=>{socket.destroy();resolve(res.statusCode)});
+      req.on('error',reject);
+    });
+  }
+  for(const origin of ['https://example.org','http://127.0.0.1:1','null','bad origin','ftp://'+host]){
+    assert.equal(await handshake(origin),403,origin);
+  }
+  for(const origin of [undefined,'http://'+host,'https://'+host])assert.equal(await handshake(origin),101,origin);
+});
+
+test('solo veto stays private while thinking and passing, speech follows a committed veto only',async t=>{
+  for(const actionIndex of [0,1]){
+    const g=create(2,6);
+    assert.ok(g.play([g.s.p[0].h.find(c=>c.type==='skip').id]));
+    let finish,data;
+    const h=desk({snapshot:g.snapshot(),preferences:{'miao.aiMode':'ai'},fetch:async(url,opts)=>{
+      if(url.endsWith('status'))return response({available:true});
+      data=JSON.parse(opts.body);
+      return new Promise(resolve=>{finish=resolve});
+    }});t.after(h.stop);
+    await settle();
+    const bubble=h.dom.nodes.get('catSpeech');
+    assert.equal(data.phase,'reaction');assert.ok(bubble.hidden);
+    finish(response({actionIndex,quip:'想跳过可没那么容易'}));await settle();
+    assert.ok(bubble.hidden);
+    h.clock.tick(1050);await settle();
+    assert.equal(bubble.hidden,actionIndex===0);
+    assert.deepEqual(h.read().lastPlay.cards,[actionIndex?'否决':'跳过']);
+    if(actionIndex)assert.equal(bubble.textContent,'想跳过可没那么容易');
+    else assert.doesNotMatch(bubble.textContent,/琢磨中|想跳过/);
+  }
+});
+
+test('solo reaction uses the short 1400ms deadline without exposing a responder',async t=>{
+  const g=create(2,6);assert.ok(g.play([g.s.p[0].h.find(c=>c.type==='skip').id]));
+  let signal;
+  const h=desk({snapshot:g.snapshot(),preferences:{'miao.aiMode':'ai'},fetch:async(url,opts)=>{
+    if(url.endsWith('status'))return response({available:true});
+    if(JSON.parse(opts.body).phase==='reaction')signal=opts.signal;
+    return new Promise(()=>{});
+  }});t.after(h.stop);
+  await settle();h.clock.tick(1399);assert.ok(!signal.aborted);
+  assert.ok(h.dom.nodes.get('catSpeech').hidden);
+  h.clock.tick(1);await settle();assert.ok(signal.aborted);
+  assert.equal(h.read().phase,'turn');
+});
+
+test('brain distinguishes missing configuration, HTTP failure, network failure and 3s timeout',async t=>{
+  for(const [kind,fetch] of [
+    ['missing',async()=>response({available:false})],
+    ['http',async()=>({ok:false,status:503})],
+    ['network',async()=>{throw Error()}],
+    ['timeout',()=>new Promise(()=>{})]
+  ]){
+    const h=desk({snapshot:null,preferences:{'miao.aiMode':'ai','miao.aiModel':'gpt-5.4-nano'},fetch});t.after(h.stop);
+    const panel=h.dom.nodes.get('soloBrain');
+    await settle();
+    if(kind==='timeout'){
+      h.clock.tick(2999);await settle();assert.doesNotMatch(panel.innerHTML,/暂不可用/);
+      h.clock.tick(1);await settle();
+    }
+    assert.match(panel.innerHTML,/<option value="gpt-5\.4-nano" selected>gpt-5\.4-nano \(极速\)<\/option>/);
+    assert.match(panel.innerHTML,kind==='missing'?/本地未配置 OpenAI Key，已自动使用规则电脑/:/AI 服务暂不可用，已自动使用规则电脑/);
+    if(kind!=='missing')assert.doesNotMatch(panel.innerHTML,/未配置/);
+  }
 });

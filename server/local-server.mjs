@@ -238,6 +238,15 @@ server.on('upgrade', (req, socket, head) => {
   if (!parsed) return socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
   const { url } = parsed;
   if (url.pathname !== '/ws') { socket.destroy(); return; }
+  // Browser requests must originate from this host. Native clients may omit Origin.
+  if (req.headers.origin !== undefined) {
+    let origin;
+    try { origin = new URL(req.headers.origin); } catch {}
+    if (!origin || !['http:', 'https:'].includes(origin.protocol) || origin.host !== req.headers.host) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n', () => socket.destroy());
+      return;
+    }
+  }
   const key = req.headers['sec-websocket-key'];
   if (!key) { socket.destroy(); return; }
 

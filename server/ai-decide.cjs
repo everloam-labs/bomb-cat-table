@@ -16,27 +16,32 @@ function project(data){
     publicPlayers:publicPlayers.map(({name,alive,count,defused,due})=>({name,alive,count,defused,due})),
     legalActions:legalActions.map(({index,desc})=>({index,desc}))};
 }
-function createAI({env=process.env,request=globalThis.fetch,now=Date.now}={}){
+function createAI({env=process.env,request=globalThis.fetch,now=Date.now,timeoutMs=3500}={}){
   const key=env.OPENAI_PLATFORM_API_KEY||env.OPENAI_API_KEY;
-  const rounds=new Map(),times=[];
+  const rounds=new Map(),clients=new Map(),times=[];
   const status=()=>({available:!!key,models});
-  async function decide(data,signal){
+  async function decide(data,signal,ip='local'){
     const {model,roundId}=data||{};
     if(!models.includes(model))return {fallback:true,reason:'model'};
     if(!key||signal?.aborted)return fallback;
-    if(typeof roundId!=='string'||!/^[-\w:]{1,96}$/.test(roundId))return fallback;
+    if(typeof roundId!=='string'||!/^[-.\w:]{1,96}$/.test(roundId))return fallback;
     const context=project(data);
     if(!context)return fallback;
     const time=now(),round=rounds.get(roundId);
     if(round?.calls>=18)return {fallback:true,reason:'round_budget'};
-    while(times.length&&times[0]<=time-60000)times.shift();
-    if(times.length>=35)return {fallback:true,reason:'rate_limit'};
-    times.push(time);
+    const cutoff=time-60000,client=clients.get(ip)||[];
+    for(const window of [times,client]){
+      while(window.length&&window[0]<=cutoff)window.shift();
+    }
+    if(times.length>=35||client.length>=25)return {fallback:true,reason:'rate_limit'};
+    times.push(time);client.push(time);clients.set(ip,client);
+    // Only admitted requests allocate a bucket. A live bucket implies a global slot.
+    if(clients.size>1000)for(const [address,hits] of clients)if(hits.at(-1)<=cutoff)clients.delete(address);
     rounds.set(roundId,{calls:(round?.calls||0)+1,last:time});
     if(rounds.size>5000)for(const [id,r] of rounds)if(time-r.last>86400000)rounds.delete(id);
     const ctrl=new AbortController(),abort=()=>ctrl.abort();
     signal?.addEventListener('abort',abort,{once:true});
-    const timer=setTimeout(abort,1500);
+    const timer=setTimeout(abort,context.phase==='reaction'?Math.min(timeoutMs,1400):timeoutMs);
     const aborted=new Promise(resolve=>ctrl.signal.addEventListener('abort',()=>resolve(null),{once:true}));
     try{
       const upstream=request('https://api.openai.com/v1/chat/completions',{
@@ -70,7 +75,7 @@ function createAI({env=process.env,request=globalThis.fetch,now=Date.now}={}){
     req.on('end',async()=>{
       if(res.writableEnded)return;
       try{
-        const result=await decide(JSON.parse(Buffer.concat(chunks).toString()),ctrl.signal);
+        const result=await decide(JSON.parse(Buffer.concat(chunks).toString()),ctrl.signal,req.socket?.remoteAddress||'local');
         if(!res.destroyed)json(res,result.reason==='model'?400:200,result);
       }catch{if(!res.destroyed)json(res,400,fallback)}
     });

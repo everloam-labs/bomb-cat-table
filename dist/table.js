@@ -123,6 +123,7 @@ let onlineClockOffset=0;
 let reconnecting=false,onlineMode=false,onlineRoom=null,lastOnlineRoundId=null,lastOnlineSerial=0,reactionCountdown=0;
 const onlineApi=globalThis.MiaoOnline||window.MiaoOnline;
 // One speech balloon, independent of the board HTML rebuilt on every move.
+const aiWaitMs=3800;
 let aiMode=false,aiModel=MiaoAI.models[0],available=null,personas=[],budget=18;
 let requestAI,statusAI,speechTimer,speaker=0,onlineSpeech,aiRound;
 try{
@@ -131,27 +132,32 @@ try{
   if(MiaoAI.models.includes(saved))aiModel=saved;
 }catch{}
 function brainControls(){
-  const options=MiaoAI.models.map(m=>'<option'+(m===aiModel?' selected':'')+'>'+m+'</option>').join('');
+  const options=MiaoAI.models.map(m=>'<option value="'+m+'"'+(m===aiModel?' selected':'')+'>'+m+
+    (m==='gpt-5.4-nano'?' (极速)':'')+'</option>').join('');
+  const warning=available===false?'本地未配置 OpenAI Key，已自动使用规则电脑':
+    available==='error'?'AI 服务暂不可用，已自动使用规则电脑':'';
   return '<div class="brain"><strong>电脑大脑</strong><select aria-label="电脑大脑" data-brain="mode">'+
     '<option value="rules">规则电脑</option><option value="ai"'+(aiMode?' selected':'')+'>AI 戏精猫</option></select>'+
     (aiMode?'<select aria-label="Fast 模型" data-brain="model">'+options+'</select>':'')+
-    (aiMode&&available===false?'<small role="status">本地未配置 OpenAI Key，已自动使用规则电脑</small>':'')+'</div>';
+    (aiMode&&warning?'<small role="status">'+warning+'</small>':'')+'</div>';
 }
 function refreshBrain(){
   for(const id of ['soloBrain','roomBrain','menuBrain'])if($(id))$(id).innerHTML=brainControls();
 }
 async function checkBrain(){
   statusAI?.abort();statusAI=null;
-  if(!aiMode||typeof fetch!=='function')return;
-  const ctrl=statusAI=new AbortController(),limit=setTimeout(()=>ctrl.abort(),1500);
+  if(!aiMode)return;
+  const ctrl=statusAI=new AbortController(),limit=setTimeout(()=>ctrl.abort(),3000);
+  const aborted=new Promise(resolve=>ctrl.signal.addEventListener('abort',()=>resolve(null),{once:true}));
   try{
-    const res=await fetch('/api/ai-status',{signal:ctrl.signal});
-    const ready=res.ok&&(await res.json()).available===true;
-    if(ctrl!==statusAI||ctrl.signal.aborted)return;
-    const newlyReady=ready&&!available;
+    const request=fetch('/api/ai-status',{signal:ctrl.signal}).then(res=>res.ok?res.json():null);
+    const status=await Promise.race([request,aborted]);
+    if(ctrl!==statusAI)return;
+    const ready=typeof status?.available==='boolean'?status.available:'error';
+    const newlyReady=ready===true&&available!==true;
     available=ready;
     if(newlyReady&&presentation==='play'&&!onlineMode&&g&&!g.humanAction()&&!intro&&!sheet.open&&!paused)schedule();
-  }catch{if(ctrl===statusAI)available=false}
+  }catch{if(ctrl===statusAI)available='error'}
   finally{clearTimeout(limit);if(ctrl===statusAI)refreshBrain()}
 }
 document.addEventListener('change',ev=>{
@@ -181,7 +187,7 @@ function speak(i,text,thinking=false){
   el.textContent=thinking?'琢磨中…':MiaoAI.clean(text);
   el.classList.toggle('waiting',thinking);
   placeSpeech();
-  speechTimer=setTimeout(()=>speak(0),thinking?1600:2600);
+  speechTimer=setTimeout(()=>speak(0),thinking?aiWaitMs:2600);
 }
 function cancelAI(){
   requestAI?.abort();requestAI=null;speak(0);
@@ -190,24 +196,30 @@ function ponder(i,emote=''){
   if(!aiMode||available!==true||!budget||!i||onlineMode)return;
   const actions=MiaoAI.choices(g,i,emote?'emote_reply':s.phase);
   if(!actions.length)return;
-  cancelAI();speak(i,'',true);budget--;
-  const ctrl=requestAI=new AbortController(),limit=setTimeout(()=>ctrl.abort(),1500);
+  // A candidate responder is private until the engine actually plays their veto.
+  const reaction=!emote&&s.phase==='reaction';
+  requestAI?.abort();
+  if(!reaction)speak(i,'',true);
+  budget--;
+  const ctrl=requestAI=new AbortController(),limit=setTimeout(()=>ctrl.abort(),reaction?1400:aiWaitMs);
   const aborted=new Promise(resolve=>ctrl.signal.addEventListener('abort',()=>resolve(null),{once:true}));
   const data={roundId:aiRound,model:aiModel,...MiaoAI.payload(g,i,personas[i],actions,emote)};
   const request=fetch('/api/ai-decide',{method:'POST',signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
     .then(res=>res.ok?res.json():null).catch(()=>null);
   return Promise.race([request,aborted]).then(result=>{
-      clearTimeout(limit);
-      if(ctrl!==requestAI)return null;
-      requestAI=null;
-      if(result?.reason==='round_budget')budget=0;
-      if(ctrl.signal.aborted||!Number.isInteger(result?.actionIndex)||!actions[result.actionIndex]){
-        speak(0);return null;
-      }
-      if(result.quip)speak(i,result.quip);
-      else speak(0);
-      return result.actionIndex;
-    });
+    clearTimeout(limit);
+    if(ctrl!==requestAI)return null;
+    requestAI=null;
+    if(result?.reason==='round_budget')budget=0;
+    const index=result?.actionIndex;
+    if(ctrl.signal.aborted||!Number.isInteger(index)||!actions[index]){
+      if(!reaction)speak(0);
+      return null;
+    }
+    if(!reaction)speak(result.quip?i:0,result.quip);
+    const vetoQuip=reaction&&actions[index].args[1]===true?result.quip:null;
+    return {index,seat:i,vetoQuip};
+  });
 }
 function setLobbyMode(mode){
   const online=mode==='online';
@@ -596,7 +608,7 @@ function sendFace(id){
   nextFace=now()+1500;
   if(onlineMode){onlineApi.send({type:'emote',emoteId:id});return}
   showFace({seat:0,emoteId:id});
-  if(aiMode&&available&&!requestAI&&budget){
+  if(aiMode&&available===true&&!requestAI&&budget&&s.phase!=='reaction'){
     const bots=s.p.map((p,i)=>p.alive&&i).filter(Boolean);
     if(bots.length){ponder(pickOne(bots),faces[id]);return}
   }
@@ -802,11 +814,16 @@ function schedule(changed=settings.speed===.5?lastBotWaitChanged:true){
   after(Math.max(fx.delay(),botPace(s,settings.speed,changed)),()=>{
     if(!decision)return commit(()=>g.advanceBots(),true);
     const guard=generation;
-    decision.then(index=>{
-      if(guard===generation)commit(()=>index!==null&&g.aiChoice(index)||g.advanceBots(),true);
+    decision.then(choice=>{
+      if(guard!==generation)return;
+      commit(()=>{
+        if(!choice||!g.aiChoice(choice.index))return g.advanceBots();
+        if(choice.vetoQuip)speak(choice.seat,choice.vetoQuip);
+        return true;
+      },true);
     });
   });
-  if(aiMode&&available)decision=ponder(s.phase==='reaction'?MiaoAI.responder(g):s.actor);
+  if(aiMode&&available===true)decision=ponder(s.phase==='reaction'?MiaoAI.responder(g):s.actor);
 }
 // Protect only the same press and the controls immediately underneath it.
 // A bot may reveal a fresh decision at 180ms; never mute this new prompt.
