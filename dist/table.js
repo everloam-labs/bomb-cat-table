@@ -412,7 +412,10 @@ function joinOnlineRoom(code){
     onRoom:handleOnlineRoom,onEmote:showFace,
     onPeers:peers=>rtc?.sync(peers),onSignal:data=>rtc?.signal(data),
     onReset:()=>{reconnecting=true;rtc?.leave();notice('房间已在其他页面打开')},
-    onError:err=>{notice(err);setOnlineStatus(err)},
+    onError:err=>{
+      if(reconnecting&&(call.joined||call.joining))rtc?.leave();
+      notice(err);setOnlineStatus(err);
+    },
     onStatus:st=>{
       if(st==='reconnecting'){
         reconnecting=true;clearStolenGhost();resetParty();

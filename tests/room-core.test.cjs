@@ -58,3 +58,25 @@ test('restart requests are bound to connected answerer, revision and both voice 
   send({});
   assert.deepEqual(received, [[a.token,{type:'rtc_signal',fromSeat:1,fromEpoch:2,toEpoch:1,signal:{type:'ice_restart'}}]]);
 });
+
+test('returning to lobby keeps the original voice departure deadline', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const room = createRoom('CALL', {scheduleTimer:setTimeout, clearTimer:clearTimeout});
+  const players = [room.join(), room.join()], [host, guest] = players;
+  room.configure(host.token, {maxSeats:2, fillBots:false});
+  assert.ok(room.start(host.token).ok);
+  const state = () => room.snapshotFor(host.token).state;
+  for (let i=0; i<100 && state().phase!=='end'; i++) {
+    const s = state();
+    assert.ok(room.act(players[s.actor].token,{action:s.phase==='defuse'?'hide':'draw',at:0}).ok);
+  }
+  room.voiceState(guest.token,{joined:true});
+  room.leave(guest.token,guest.connId);
+  t.mock.timers.tick(4000);
+  assert.ok(room.backToLobby(host.token).ok);
+  t.mock.timers.tick(999);
+  assert.equal(room.peers().length,1);
+  t.mock.timers.tick(1);
+  assert.deepEqual(room.peers(),[]);
+  assert.equal(room.getMeta().players,1);
+});

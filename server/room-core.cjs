@@ -138,11 +138,14 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
   const stopBotTimer = () => {
     if (botTimer !== null) { clearTimer?.(botTimer); botTimer = null; }
   };
-  const stopAllTimers = () => {
+  const stopRoundTimers = () => {
     cancelAI();
     speech = null;
     stopReactionTimer();
     stopBotTimer();
+  };
+  const stopAllTimers = () => {
+    stopRoundTimers();
     for (const key of grace.keys()) cancelGrace(key);
   };
 
@@ -327,15 +330,15 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
     if (phase !== 'lobby' && g?.s.phase !== 'end') {
       return { ok: false, error: '对局进行中，结束后才能返回房间大厅。' };
     }
-    stopAllTimers();
+    stopRoundTimers();
     g = null;
     roomStamps = [];
     eventMeta.clear();
     phase = 'lobby';
-    // Preserve a dropped member's seat for the normal lobby reconnect window.
+    // Existing departure timers observe the new phase and keep their original deadline.
     seats = seats.filter(s => s.kind !== 'bot' && !s.left);
     if (seats.some((s, i) => s.seat !== i)) seatRevision++;
-    for (const entry of seats.slice()) if (!entry.connected) scheduleDeparture(entry);
+    for (const entry of seats.slice()) if (!entry.connected && !grace.has(entry.token)) scheduleDeparture(entry);
     seats.forEach((s, i) => { s.seat = i; s.avatar = i % 8; s.takeover = false; });
     notify();
     return { ok: true };

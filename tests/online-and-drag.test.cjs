@@ -451,3 +451,18 @@ test('available AI starts automatically for room bots and only the host can togg
   assert.equal(h.dom.localStorage.getItem('miao.aiMode'),'ai');
   sock.emit(room(state(),false));assert.ok(!toggle());
 });
+
+test('rejected room rejoin releases capture even when the socket stays open',async t=>{
+  const mic={stop(){this.stopped=true}},h=client(t,null,{mic}),a=h.join('BBBB');
+  a.emit({type:'joined',code:'BBBB',token:'seat'});
+  a.emit({type:'room',code:'BBBB',phase:'lobby',mySeat:0,seatRevision:0,roster:[{seat:0,name:'猫'}]});
+  h.clickId('roomMic');await new Promise(resolve=>setImmediate(resolve));
+  a.emit({type:'error',message:'仅房主可以修改设置'});
+  assert.ok(!mic.stopped);
+  a.close();h.clock.tick(701);
+  const b=h.sockets.at(-1);b.open();
+  assert.ok(!mic.stopped);
+  b.emit({type:'error',message:'牌局已开始，暂不支持中途加入。'});
+  assert.ok(mic.stopped);
+  assert.equal(b.readyState,1);
+});

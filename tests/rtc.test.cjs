@@ -314,3 +314,19 @@ test('anonymous RTC config rejects cross-site requests and exposes only credenti
     }
   }
 });
+
+test('socket reannouncements cannot bypass ICE request backoff or reset an exhausted link',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {rtc,pcs,sent}=setup(1);
+  await rtc.join();rtc.sync(both);
+  const pc=pcs[0],count=()=>sent.filter(m=>m.signal?.type==='ice_restart').length;
+  const ice=state=>{pc.iceConnectionState=state;pc.oniceconnectionstatechange()};
+  ice('failed');t.mock.timers.tick(0);
+  for(const [i,delay] of [3000,5000,8000].entries()){
+    rtc.reannounce();t.mock.timers.tick(delay-1);
+    assert.equal(count(),i+1);t.mock.timers.tick(1);
+  }
+  rtc.reannounce();t.mock.timers.tick(10000);assert.equal(count(),3);
+  ice('completed');ice('failed');t.mock.timers.tick(0);assert.equal(count(),4);
+  rtc.leave();
+});

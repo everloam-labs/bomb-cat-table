@@ -197,7 +197,7 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
       }
     }
     link.restore=()=>{
-      reset();
+      if(link.retryTimer!=null||attempts>=limit)return;
       // A peer may have offered while our signaling socket was down.
       if(state==='failed'||state==='disconnected'||pc.signalingState==='have-local-offer'||
          (!offerer&&!pc.remoteDescription))retry();
