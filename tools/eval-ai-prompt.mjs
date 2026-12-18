@@ -34,6 +34,7 @@ async function benchmark(opts){
   const relay=opts['relay-secret-env']&&process.env[opts['relay-secret-env']];
   const concurrency=Number(opts.concurrency??4);
   if(!model||!url||!key||(opts['relay-secret-env']&&!relay)||!Number.isSafeInteger(concurrency)||concurrency<1)throw Error();
+  const family=model.replace(/^openai\//,'');
   const prompt=opts['prompt-file']?await readFile(opts['prompt-file'],'utf8'):api.prompt;
   const cases=JSON.parse(await readFile(opts.dataset||new URL('./ai-eval-dataset.json',import.meta.url),'utf8'));
   const jobs=cases.map(({id,input,category,goodActions,blunderActions})=>{
@@ -51,7 +52,8 @@ async function benchmark(opts){
         const res=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
           headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',...(relay?{'X-Relay-Key':relay}:{})},
           body:JSON.stringify({model,response_format:{type:'json_object'},max_completion_tokens:160,
-            ...(/^(openai\/)?gpt-6\./.test(model)?{reasoning_effort:'low'}:{}),
+            ...(family.startsWith('gpt-6.')?{reasoning_effort:'low'}:{}),
+            ...(!family.startsWith('gpt-6.')&&!family.startsWith('gpt-5.')?{temperature:0.25}:{}),
             messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify(context)}]})});
         result.http=res.status;
         if(!res.ok)continue;

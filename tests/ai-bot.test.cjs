@@ -56,7 +56,9 @@ test('five model requests use bounded JSON, project only public fields and clean
     assert.equal(AI.models[0],'gpt-6.2-sol');
     assert.equal(body.service_tier,model===AI.models[0]?'priority':undefined);
     assert.equal(body.reasoning_effort,model===AI.models[0]?'low':model.startsWith('gpt-5.4-')?'none':undefined);
-    assert.equal(body.response_format.type,'json_object');assert.ok(!('temperature' in body));
+    assert.equal(body.response_format.type,'json_object');
+    if(/^(openai\/)?gpt-[56]\./.test(model))assert.ok(!('temperature' in body));
+    else assert.equal(body.temperature,0.25);
     assert.doesNotMatch(JSON.stringify(body),/PRIVATE|roundId|test-only/);
   }
 });
@@ -198,8 +200,8 @@ test('server accepts a 2076ms response and bounds normal and reaction requests i
   const result=slow.decide(input());
   t.mock.timers.tick(2076);
   assert.equal((await result).actionIndex,1);
-  for(const [phase,timeoutMs,limit] of [['turn',undefined,3500],['defuse',undefined,3500],
-    ['emote_reply',undefined,3500],['reaction',undefined,1400],['reaction',25,25]]){
+  for(const [phase,timeoutMs,limit] of [['turn',undefined,4800],['defuse',undefined,4800],
+    ['emote_reply',undefined,4800],['reaction',undefined,2600],['reaction',25,25]]){
     let signal;
     const api=createAI({env,timeoutMs,request:(_,opts)=>{signal=opts.signal;return new Promise(()=>{})}});
     const pending=api.decide({...input(),phase});
