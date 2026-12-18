@@ -11,6 +11,11 @@ const require = createRequire(import.meta.url);
 const { createRoom, randomCode, createChannel, MAX_MESSAGE_BYTES } = require('./room-core.cjs');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const { iceConfig } = require('../dist/rtc.js');
+let iceServers;
+try { iceServers = iceConfig(JSON.parse(process.env.RTC_ICE_SERVERS || '[]')); }
+catch { iceServers = iceConfig(); }
+
 const DIST_DIR = path.resolve(__dirname, '../dist');
 const PORT = Number(process.env.PORT || 8765);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -192,6 +197,9 @@ const server = http.createServer((req, res) => {
   if (!parsed) return res.writeHead(400).end('Bad Request');
   const { url, pathname } = parsed;
 
+  if (req.method === 'GET' && url.pathname === '/api/rtc-config') {
+    return json(res, 200, { iceServers });
+  }
   if (ai.handle(req, res, json)) return;
   if (req.method === 'POST' && url.pathname === '/api/rooms') {
     const entry = getOrCreateRoom('');

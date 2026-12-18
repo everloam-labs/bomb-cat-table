@@ -401,14 +401,14 @@ test('available AI starts automatically for room bots and only the host can togg
   h.clickId('startRoomBtn');assert.deepEqual(sock.sent.at(-1),{type:'start'});
   h.clickId('roomAI');assert.equal(checked('soloAI'),'true');
   h.clickId('startRoomBtn');
-  assert.deepEqual(sock.sent.at(-1),{type:'start',aiModel:'gpt-4o-mini'});
+  assert.deepEqual(sock.sent.at(-1),{type:'start',aiModel:'gpt-6.2-sol'});
   sock.emit(room(state()));h.clickId('menu');
   const toggle=()=>h.by('paper','toggleAI');
   assert.equal(toggle().getAttribute('aria-pressed'),'true');
   h.click(toggle());assert.deepEqual(sock.sent.at(-1),{type:'brain',model:null});
   assert.equal(checked('roomAI'),'false');
   assert.equal(h.dom.localStorage.getItem('miao.aiMode'),'rules');
-  h.click(toggle());assert.deepEqual(sock.sent.at(-1),{type:'brain',model:'gpt-4o-mini'});
+  h.click(toggle());assert.deepEqual(sock.sent.at(-1),{type:'brain',model:'gpt-6.2-sol'});
   assert.equal(h.dom.localStorage.getItem('miao.aiMode'),'ai');
   sock.emit(room(state(),false));assert.ok(!toggle());
 });

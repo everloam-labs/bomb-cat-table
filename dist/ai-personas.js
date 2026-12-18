@@ -2,7 +2,7 @@
 (function(root){
 'use strict';
 const rules=typeof module!=='undefined'?require('./engine.js'):root.NightMarket;
-const models=['gpt-4o-mini','gpt-5.4-nano','gpt-5.4-mini','gpt-4.1-mini'];
+const models=['gpt-6.2-sol','gpt-5.4-nano','gpt-5.4-mini','gpt-4o-mini','gpt-4.1-mini'];
 const personas=[
   '腹黑毒舌军师，冷笑挖坑，故意诱敌出牌',
   '嘴硬不服输战神，越慌越嘴硬，挨打必放狠话',
@@ -24,7 +24,7 @@ function assign(n,rng=Math.random){
 function clean(value){
   if(typeof value!=='string')return '';
   const line=value.replace(/<[^>]*>/g,'').replace(/[^\p{Script=Han}a-zA-Z0-9，。！？、…～~!?]/gu,'');
-  if(/gpt\d/i.test(line)||personas.some(p=>line.includes(p.split('，')[0])))return '';
+  if(/openai|gpt|claude/i.test(line)||personas.some(p=>line.includes(p.split('，')[0])))return '';
   return [...line].slice(0,16).join('');
 }
 // Only retain public facts. Raw event text can contain the local player's draw or stolen card.
@@ -81,14 +81,22 @@ function choices(g,i,phase=g.s.phase){
   }
   return actions;
 }
-function payload(g,i,persona,actions,playerEmote=''){
+function recordQuip(history,i,value){
+  const line=clean(value),recent=history[i]||[];
+  if(!line||recent.includes(line))return '';
+  history[i]=[...recent.slice(-2),line];
+  return line;
+}
+function payload(g,i,persona,actions,playerEmote='',recentQuips=[]){
   const s=g.s,remaining=s.deck.length,bombs=Math.max(0,g.alive()-1-Number(s.phase==='defuse'));
   return {persona,seatName:s.p[i].name,phase:playerEmote?'emote_reply':s.phase,
+    knownTop:(s.p[i].known||[]).slice(0,3).map(c=>c?rules.name(c.type):'未知'),
+    myDueTurns:s.actor===i?s.due:0,underAttack:Boolean(s.actor===i&&s.attacked),recentQuips:recentQuips.slice(-3),
     bombRisk:{remaining,bombs,probability:bombs/Math.max(1,remaining)},
     publicPlayers:s.p.map((p,j)=>({name:p.name,alive:p.alive,count:p.h.length,defused:p.defusedCount||0,due:s.actor===j?s.due:0})),
     recentEvents:s.publicEvents||[],playerEmote,myHand:s.p[i].h.map(c=>rules.name(c.type)),
     legalActions:actions.map(({desc},index)=>({index,desc}))};
 }
-const api={roundBudget:24,models,personas,assign,clean,remember,responder,choices,payload,faces};
+const api={roundBudget:24,models,personas,assign,clean,recordQuip,remember,responder,choices,payload,faces};
 if(typeof module!=='undefined')module.exports=api;else root.MiaoAI=api;
 })(globalThis);

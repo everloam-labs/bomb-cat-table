@@ -1,10 +1,75 @@
 /* Room voice uses global seats, independent of the rotated game view. */
 (function(root){
 'use strict';
-const iceServers=['stun.qq.com:3478','stun.miwifi.com:3478','stun.l.google.com:19302','stun1.l.google.com:19302']
+const defaults=['stun.qq.com:3478','stun.chat.bilibili.com:3478','stun.miwifi.com:3478','stun.l.google.com:19302','stun1.l.google.com:19302']
   .map(server=>({urls:'stun:'+server}));
+function iceConfig(list){
+  if(!Array.isArray(list)||!list.length)return defaults;
+  const result=[];
+  for(const item of list){
+    const urls=Array.isArray(item?.urls)?item.urls:[item?.urls];
+    if(!urls.length||!urls.every(url=>typeof url==='string'&&/^(?:stuns?|turns?):(?:[\w.-]+|\[[\da-f:]+\])(?::\d{1,5})?(?:\?transport=(?:udp|tcp))?$/i.test(url)))return defaults;
+    const server={urls:item.urls};
+    if(urls.some(url=>/^turn/i.test(url))){
+      if(typeof item.username!=='string'||!item.username||typeof item.credential!=='string'||!item.credential)return defaults;
+      server.username=item.username;server.credential=item.credential;
+    }
+    result.push(server);
+  }
+  return result;
+}
+function tuneOpus({type,sdp}){
+  if(typeof sdp!=='string')return {type,sdp};
+  const eol=sdp.includes('\r\n')?'\r\n':'\n',lines=sdp.split(eol);
+  const params='useinbandfec=1;usedtx=1;minptime=10;ptime=20;maxaveragebitrate=48000;stereo=0;sprop-stereo=0';
+  const keys=new Set(params.split(';').map(pair=>pair.split('=')[0]));
+  for(let i=0;i<lines.length;i++){
+    const match=/^a=rtpmap:(\d+)\s+opus\/48000(?:\/\d+)?$/i.exec(lines[i]);
+    if(!match)continue;
+    let start=i,end=i+1;
+    while(start>0&&!lines[start].startsWith('m='))start--;
+    if(lines[start].startsWith('m=')&&!lines[start].startsWith('m=audio '))continue;
+    while(end<lines.length&&!lines[end].startsWith('m='))end++;
+    const prefix='a=fmtp:'+match[1]+' ';
+    const section=lines.slice(start,end);
+    const fmt=section.findIndex(line=>line.startsWith(prefix));
+    const extra=fmt<0?[]:section[fmt].slice(prefix.length).split(';').filter(x=>x.trim()&&!keys.has(x.split('=')[0].trim().toLowerCase()));
+    const ptime=section.findIndex(line=>line.startsWith('a=ptime:'));
+    if(ptime>=0)lines[start+ptime]='a=ptime:20';
+    const tuned=prefix+[...extra,params].join(';');
+    if(fmt>=0)lines[start+fmt]=tuned;
+    else lines.splice(i+1,0,tuned);
+    if(ptime<0)lines.splice(i+1,0,'a=ptime:20');
+  }
+  return {type,sdp:lines.join(eol)};
+}
+async function tuneSender(sender){
+  try{
+    if(!sender?.getParameters||!sender.setParameters)return;
+    const params=sender.getParameters();
+    if(!params.encodings?.length)params.encodings=[{}];
+    Object.assign(params.encodings[0],{maxBitrate:48000,priority:'high',networkPriority:'high'});
+    await sender.setParameters(params);
+  }catch{/* Optional sender controls vary by browser. */}
+}
 function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root}){
   let mySeat,seatRevision,stream,context,timer,joining=false,muted=false,generation=0,peers=[];
+  let iceServers=defaults,cancelConfig;
+  async function loadConfig(){
+    if(typeof host.fetch!=='function')return defaults;
+    let limit;
+    try{
+      const ctrl=new AbortController();
+      const timeout=new Promise(resolve=>{
+        cancelConfig=()=>{resolve(defaults);ctrl.abort()};
+        limit=setTimeout(cancelConfig,800);
+      });
+      const config=host.fetch('/api/rtc-config',{signal:ctrl.signal})
+        .then(res=>res.ok?res.json():null).then(data=>iceConfig(data?.iceServers));
+      return await Promise.race([config,timeout]);
+    }catch{return defaults}
+    finally{clearTimeout(limit)}
+  }
   const links=new Map(),meters=new Map(),silenced=new Set();
   const publish=()=>onState({joined:!!stream,joining,muted,peers,silenced:new Set(silenced)});
   const announce=()=>send({type:'rtc_state',joined:true,muted});
@@ -45,7 +110,8 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
     links.delete(seat);
     const tracks=new Set(link.audio?.srcObject?.getTracks()||[]);
     for(const receiver of link.pc.getReceivers?.()||[])if(receiver.track)tracks.add(receiver.track);
-    link.pc.ontrack=link.pc.onicecandidate=link.pc.onconnectionstatechange=null;
+    clearTimeout(link.retryTimer);
+    link.pc.oniceconnectionstatechange=link.pc.ontrack=link.pc.onicecandidate=link.pc.onconnectionstatechange=null;
     if(link.audio){link.audio.srcObject=null;link.audio.remove();link.audio=null}
     for(const track of tracks)track.stop();
     link.pc.close();
@@ -53,18 +119,23 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
     silenced.delete(seat);
   }
   function connect(seat,localEpoch,remoteEpoch){
-    const pc=new host.RTCPeerConnection({iceServers});
+    let pc;
+    try{pc=new host.RTCPeerConnection({iceServers,bundlePolicy:'max-bundle',rtcpMuxPolicy:'require',iceCandidatePoolSize:2})}
+    catch{pc=new host.RTCPeerConnection({iceServers:defaults})}
     const link={pc,localEpoch,remoteEpoch,pendingCandidates:[],queue:Promise.resolve()};
     links.set(seat,link);
     const current=()=>links.get(seat)===link;
     const relay=signal=>current()&&send({type:'rtc_signal',toSeat:seat,seatRevision,
       fromEpoch:localEpoch,toEpoch:remoteEpoch,signal});
     pc.onicecandidate=({candidate})=>{if(candidate)relay({type:'candidate',candidate})};
-    pc.ontrack=({streams})=>{
+    pc.ontrack=({streams,receiver})=>{
       if(!current()||!streams[0])return;
+      try{if(receiver&&'playoutDelayHint' in receiver)receiver.playoutDelayHint=.04}catch{}
+      try{if(receiver&&'jitterBufferTarget' in receiver)receiver.jitterBufferTarget=40}catch{}
       if(!link.audio){
         link.audio=host.document.createElement('audio');
         link.audio.autoplay=true;
+        try{link.audio.playsInline=true;link.audio.setAttribute?.('playsinline','')}catch{}
         host.document.body.appendChild(link.audio);
       }
       link.audio.muted=silenced.has(seat);
@@ -72,14 +143,51 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
       link.audio.play()?.catch(()=>{if(current())onNotice('请点一下页面恢复语音播放')});
       meter(seat,streams[0]);
     };
-    pc.onconnectionstatechange=()=>{
-      if(current()&&pc.connectionState==='failed')onNotice('语音连接失败，请退出语音后重试');
-    };
-    for(const track of stream.getAudioTracks())pc.addTrack(track,stream);
+    let attempts=0,failed=false,grace=false;
+    function scheduleRetry(ms){
+      clearTimeout(link.retryTimer);
+      link.retryTimer=setTimeout(()=>{
+        link.retryTimer=null;grace=false;
+        if(!current())return;
+        if(attempts===2){
+          failed=true;
+          onNotice('语音连接失败，请退出语音后重试');
+          return;
+        }
+        attempts++;
+        // Only the original offerer restarts ICE. Keep the same seat epochs.
+        if(mySeat<seat)link.enqueue(async()=>{
+          try{
+            const offer=await pc.createOffer?.({iceRestart:true});
+            if(offer&&attempts)await describe(offer);
+          }catch{/* The next retry or final timeout handles this failure. */}
+        });
+        scheduleRetry(2500*attempts);
+      },ms);
+    }
+    function connection(state){
+      if(!current())return;
+      if(['connected','completed'].includes(state)){
+        clearTimeout(link.retryTimer);link.retryTimer=null;
+        attempts=0;failed=grace=false;
+      }else if(!failed&&state==='failed'&&(grace||link.retryTimer==null)){
+        grace=false;scheduleRetry(0);
+      }else if(!failed&&state==='disconnected'&&link.retryTimer==null){
+        grace=true;scheduleRetry(2500);
+      }
+    }
+    pc.onconnectionstatechange=()=>connection(pc.connectionState);
+    pc.oniceconnectionstatechange=()=>connection(pc.iceConnectionState);
+    for(const track of stream.getAudioTracks())tuneSender(pc.addTrack(track,stream));
     async function describe(description){
       if(!current())return;
-      await pc.setLocalDescription(description);
-      relay({type:description.type,sdp:description.sdp});
+      const tuned=tuneOpus(description);
+      try{await pc.setLocalDescription(tuned)}
+      catch(error){
+        if(!current()||tuned.sdp===description.sdp)throw error;
+        await pc.setLocalDescription(description);
+      }
+      relay(tuned);
     }
     // Serialize async descriptions so trickle ICE cannot race setRemoteDescription.
     link.enqueue=job=>link.queue=link.queue.then(()=>current()&&job()).catch(()=>{
@@ -92,7 +200,12 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
         return;
       }
       if(signal.type!==(mySeat<seat?'answer':'offer'))return;
-      await pc.setRemoteDescription(signal);
+      const tuned=tuneOpus(signal);
+      try{await pc.setRemoteDescription(tuned)}
+      catch(error){
+        if(!current()||tuned.sdp===signal.sdp)throw error;
+        await pc.setRemoteDescription(signal);
+      }
       for(const candidate of link.pendingCandidates.splice(0))await pc.addIceCandidate(candidate);
       if(current()&&signal.type==='offer')await describe(await pc.createAnswer());
     });
@@ -127,18 +240,25 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
     joining=true;publish();
     try{
       if(!host.RTCPeerConnection||!Number.isInteger(mySeat))throw Error();
+      const config=loadConfig();
       const input=await host.navigator.mediaDevices.getUserMedia({audio:{
-        echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1
+        echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1,sampleRate:48000
       }});
       if(ticket!==generation){input.getTracks().forEach(t=>t.stop());return}
       stream=input;joining=false;
-      for(const track of stream.getAudioTracks())track.onended=()=>{if(stream===input)leave()};
+      for(const track of stream.getAudioTracks()){
+        try{track.contentHint='speech'}catch{}
+        track.onended=()=>{if(stream===input)leave()};
+      }
       try{
         context=new (host.AudioContext||host.webkitAudioContext)();
         context.resume?.()?.catch(()=>{});
         meter(mySeat,input);
       }catch{/* Optional Web Audio. */}
-      visibility();
+      visibility();publish();
+      const servers=await config;
+      if(ticket!==generation)return;
+      iceServers=servers;cancelConfig=null;
       if(announce()===false)throw Error();
       publish();
     }catch{
@@ -151,7 +271,8 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
     if(!stream)return;
     muted=!muted;
     for(const track of stream.getAudioTracks())track.enabled=!muted;
-    announce();publish();
+    if(!cancelConfig)announce();
+    publish();
   }
   function setPeerMuted(seat,value){
     const link=links.get(seat);
@@ -162,6 +283,7 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
   }
   function leave(){
     generation++;
+    cancelConfig?.();cancelConfig=null;
     const input=stream;
     stream=null;joining=muted=false;
     input?.getTracks().forEach(t=>t.stop());
@@ -185,5 +307,5 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
   }
   return {join,leave,toggleMute,setPeerMuted,sync,signal};
 }
-if(typeof module!=='undefined')module.exports={create};else root.MiaoRtc={create};
+if(typeof module!=='undefined')module.exports={create,iceConfig};else root.MiaoRtc={create};
 })(globalThis);

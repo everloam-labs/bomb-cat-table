@@ -19,7 +19,9 @@ test('fixed speed entry remains accessible and the bot timer still protects all 
  const lines=(source,needle,end)=>{const i=source.indexOf(needle);return source.slice(i,source.indexOf(end,i+needle.length));};
  const timer=lines(next,'function schedule(', 'function applyGate(');
  a.match(timer,/s.phase==='end'\|\|g.humanAction\(\)/);
- a.match(timer,/after\(Math.max\(fx.delay\(\),botPace\(s,settings.speed,changed\)\)/);
+ a.match(timer,/const pace=botPace\(s,settings\.speed,changed\)/);
+ a.match(timer,/const fast=aiEnabled\(\)&&budget>0&&\(s\.phase==='turn'\|\|s\.phase==='defuse'\)/);
+ a.match(timer,/after\(Math\.max\(fx\.delay\(\),fast\?Math\.min\(pace,320\):pace\)/);
  a.match(next,/case 'speed':setPace\(nextPace\(settings.speed\)\)/);
  const css=fs.readFileSync(path.resolve(__dirname,'../dist/style.css'),'utf8');
  a.match(css,/#current\.waiting:after\{animation:none/);

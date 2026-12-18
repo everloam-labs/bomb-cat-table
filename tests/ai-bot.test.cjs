@@ -40,7 +40,7 @@ test('HTTP status exposes only availability and models, no key falls back, bad m
   assert.equal((await call({...input(),model:'other'})).status,400);
   assert.equal((await call({...input(),extra:'猫'.repeat(5500)})).status,413);
 });
-test('four Fast model requests use bounded JSON, project only public fields and clean quips',async t=>{
+test('five model requests use bounded JSON, project only public fields and clean quips',async t=>{
   const seen=[];
   const call=await endpoint(t,createAI({env,request:async(url,opts)=>{
     seen.push(JSON.parse(opts.body));return answer(0,'「别急」<br>\n你刚刚抢我的那张牌我可一直都记着呢！');
@@ -52,7 +52,10 @@ test('four Fast model requests use bounded JSON, project only public fields and 
     assert.equal(out.actionIndex,0);assert.equal([...out.quip].length,16);
     assert.doesNotMatch(out.quip,/[<>「」\n]/);
     const body=seen.at(-1);
-    assert.equal(body.model,model);assert.equal(body.max_completion_tokens,70);
+    assert.equal(body.model,model);assert.equal(body.max_completion_tokens,model===AI.models[0]?150:140);
+    assert.equal(AI.models[0],'gpt-6.2-sol');
+    assert.equal(body.service_tier,model===AI.models[0]?'priority':undefined);
+    assert.equal(body.reasoning_effort,model===AI.models[0]?'low':model.startsWith('gpt-5.4-')?'none':undefined);
     assert.equal(body.response_format.type,'json_object');assert.ok(!('temperature' in body));
     assert.doesNotMatch(JSON.stringify(body),/PRIVATE|roundId|test-only/);
   }
@@ -127,15 +130,17 @@ test('bot reaction and hidden insertion are real replayable choices',()=>{
   assert.ok(nope&&insert);
 });
 test('authoritative fill bot uses its own hand and can reply to a human sticker',async()=>{
-  const jobs=[],seen=[];
+  const jobs=[],seen=[],delays=[];
   const ai={status:()=>({available:true}),decide:async data=>{seen.push(data);return {actionIndex:0,quip:'你倒是先摸一张啊'}}};
-  const room=createRoom('CATS',{ai,rng:()=>.4,scheduleTimer:fn=>jobs.push(fn)});
+  const room=createRoom('CATS',{ai,rng:()=>.4,scheduleTimer:(fn,ms)=>{delays.push(ms);return jobs.push(fn)}});
   const {token}=room.join({name:'玩家'});
   room.configure(token,{maxSeats:2});room.start(token,AI.models[0]);
   room.emote(token,'hurry',()=>{});await settle();
   assert.match(seen[0].playerEmote,/快点啊/);assert.equal(seen[0].phase,'emote_reply');
   assert.equal(room.snapshotFor(token).state.speech.seat,1);
   room.act(token,{action:'draw'});await settle();
+  assert.deepEqual(seen[1].recentQuips,['你倒是先摸一张啊']);
+  assert.equal(delays.at(-1),320);
   assert.equal(seen[1].phase,'turn');assert.deepEqual(seen[1].recentEvents,['玩家摸牌']);
   jobs.shift()();await settle();assert.equal(room.snapshotFor(token).state.event.who,1);
 });
@@ -147,7 +152,7 @@ test('public grudge names both seats without copying a stolen face or human card
   AI.remember(s,{source:0,target:1});
   const data=AI.payload(g,1,g.personas[1],AI.choices(g,1,'emote_reply'),'就这？');
   assert.deepEqual(data.recentEvents,['你抢牌→团子']);
-  assert.doesNotMatch(JSON.stringify(data),/PRIVATE|555|seed|known|deck/);
+  assert.doesNotMatch(JSON.stringify(data),/PRIVATE|555|seed|"known"|deck/);
 });
 test('silent network hang never blocks the local rule turn, even if fetch ignores abort',async t=>{
   const h=desk({snapshot:create(2,2).snapshot(),fetch:async url=>
@@ -323,7 +328,7 @@ test('no model, persona or native picker in the lobby, room or menu markup',()=>
   const fs=require('node:fs');
   for(const file of ['index.html','table.js']){
     const source=fs.readFileSync(require.resolve('../dist/'+file),'utf8');
-    assert.doesNotMatch(source,/<select\b|gpt-4|gpt-5\.4|soloBrain|roomBrain|电脑大脑/i);
+    assert.doesNotMatch(source,/<select\b|gpt-|soloBrain|roomBrain|电脑大脑/i);
     if(file==='index.html')for(const id of ['soloAI','roomAI']){
       const tag=source.match(new RegExp('<button[^>]*id="'+id+'"[^>]*>[\\s\\S]*?</button>'))[0];
       assert.match(tag,/class="aiSwitch" role="switch" aria-checked="false" data-act="toggleAI"/);
@@ -396,5 +401,64 @@ test('server override is restricted to allowed models and never legitimizes an i
     await api.decide(input());
     assert.equal((await api.decide({...input(),model:'invalid'})).reason,'model');
     assert.deepEqual(seen,[override==='unsupported'?AI.models[0]:override]);
+  }
+});
+
+test('tactical context sees only own peek, last three lines and own turn debt',async()=>{
+  const g=create(3,3),s=g.s,history=[];
+  s.actor=1;s.due=4;s.attacked=true;
+  s.p[0].known=[{type:'attack'}];s.p[0].h=[{type:'target'}];
+  s.p[1].known=[{type:'bomb'},null,{type:'skip'},{type:'attack'}];
+  for(const text of ['甲','乙','丙','丁'])AI.recordQuip(history,1,text);
+  assert.equal(AI.recordQuip(history,1,'乙'),'');
+  assert.equal(AI.recordQuip(history,2,'乙'),'乙');
+  const data={...input(),...AI.payload(g,1,g.personas[1],AI.choices(g,1,'emote_reply'),'快点',history[1])};
+  const other=AI.payload(g,2,g.personas[2],[]);
+  assert.deepEqual(other.knownTop,[]);assert.equal(other.myDueTurns,0);assert.equal(other.underAttack,false);
+  let context;
+  const api=createAI({env,request:(_,opts)=>{
+    context=JSON.parse(JSON.parse(opts.body).messages[1].content);
+    return response({choices:[{message:{content:JSON.stringify({thought:'私有策略',actionIndex:0,quip:'丁'})}}]});
+  }});
+  assert.deepEqual(await api.decide(data),{actionIndex:0,quip:''});
+  assert.deepEqual(context.knownTop,['炸弹','未知','跳过']);
+  assert.deepEqual(context.recentQuips,['乙','丙','丁']);
+  assert.equal(context.myDueTurns,4);assert.equal(context.underAttack,true);
+  for(const key of ['knownTop','recentQuips','myDueTurns','underAttack'])delete data[key];
+  assert.deepEqual(await api.decide(data),{actionIndex:0,quip:'丁'});
+  for(const extra of [{knownTop:[null]},{knownTop:['a','b','c','d']},{recentQuips:[1]},{recentQuips:['a','b','c','d']},
+    {myDueTurns:21},{myDueTurns:-1},{myDueTurns:1.2},{underAttack:1}]){
+    assert.ok((await api.decide({...data,...extra})).fallback);
+  }
+  for(const name of ['OPEN AI','GPT','Claude'])assert.equal(AI.clean('我是'+name),'');
+});
+test('only secure or loopback AI endpoints can receive a request',async()=>{
+  for(const base of ['https://example.test/v1///','http://localhost:9000','http://127.0.0.1/v1','http://localhost.example.test','http://localhost@evil.test','file:///tmp','invalid']){
+    const calls=[];
+    const ai=createAI({env:{...env,OPENAI_BASE_URL:base},request:(url,options)=>{
+      calls.push(url);assert.equal(options.redirect,'error');return answer();
+    }});
+    await ai.decide(input());
+    assert.deepEqual(calls,/^(https:|http:\/\/localhost:|http:\/\/127\.)/.test(base)?[base.replace(/\/+$/,'')+'/chat/completions']:[]);
+  }
+});
+test('AI starts immediately, plays at 320ms or on later response and remembers speech',async t=>{
+  for(const ms of [100,1300]){
+    let finish;
+    const seen=[];
+    const h=desk({snapshot:create(2,2).snapshot(),reduced:true,fetch:async(url,opts)=>{
+      if(url.endsWith('status'))return response({available:true});
+      seen.push(JSON.parse(opts.body));
+      if(seen.length===1)return response({actionIndex:0,quip:'别急呀轮到你了'});
+      return new Promise(resolve=>{finish=()=>resolve(response({actionIndex:2,quip:'我可记着呢'}))});
+    }});
+    t.after(h.stop);await settle();
+    h.click(h.dom.nodes.get('faceBtn'));h.click(h.by('faces','emote'));await settle();
+    h.click(h.by('commands','draw'));
+    assert.deepEqual(seen[1].recentQuips,['别急呀轮到你了']);
+    h.clock.tick(ms);await settle();assert.equal(h.read().actorSeat,2);
+    finish();await settle();
+    if(ms<320){h.clock.tick(319-ms);await settle();assert.equal(h.read().actorSeat,2);h.clock.tick(1);await settle()}
+    assert.deepEqual(h.read().lastPlay.cards,['指定攻击']);
   }
 });

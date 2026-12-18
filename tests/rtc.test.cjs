@@ -53,12 +53,12 @@ test('unsupported RTC and denied capture degrade without joining', async () => {
 test('only smaller seat offers once, mute is immediate, playback and analysers clean up on pagehide', async () => {
   const {rtc, host, track, stream, sent, pcs, audio, events, speaking} = setup();
   await rtc.join();
-  assert.deepEqual(host.options.audio, {echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1});
+  assert.deepEqual(host.options.audio, {echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1, sampleRate:48000});
   rtc.sync(both);
   rtc.sync(both);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(pcs.length, 1);
-  assert.equal(pcs[0].config.iceServers.length, 4);
+  assert.equal(pcs[0].config.iceServers.length, 5);
   assert.equal(sent[1].signal.type, 'offer');
   assert.equal(sent[1].fromEpoch, 11);
   assert.equal(sent[1].toEpoch, 12);
@@ -144,4 +144,109 @@ test('RTC pins each connection to both epochs and stops all receivers on seat re
   assert.ok(pcs[1].closed);
   assert.equal(pcs.length, 3);
   rtc.leave();
+});
+
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+test('Opus tuning preserves other formats, adjusts sender, speech capture and inline playout',async()=>{
+  const {host,rtc,pcs,sent,track,audio,stream}=setup();
+  const proto=host.RTCPeerConnection.prototype;
+  const sdp=['v=0','m=audio 9 UDP/TLS/RTP/SAVPF 109 0','a=rtpmap:109 opus/48000/2',
+    'a=fmtp:109 stereo=1;usedtx=0;foo=bar','a=ptime:60','a=fmtp:0 unchanged=1',''].join('\r\n');
+  let params,attr;
+  proto.createOffer=async()=>({type:'offer',sdp});
+  proto.addTrack=()=>({getParameters:()=>({encodings:[{active:true}]}),setParameters:p=>{params=p}});
+  host.document.createElement=()=>({setAttribute:(...args)=>{attr=args},play(){},remove(){}});
+  await rtc.join();rtc.sync(both);await flush();
+  const pc=pcs[0];
+  assert.equal(track.contentHint,'speech');
+  assert.deepEqual(params.encodings,[{active:true,maxBitrate:48000,priority:'high',networkPriority:'high'}]);
+  assert.equal(pc.config.bundlePolicy,'max-bundle');assert.equal(pc.config.rtcpMuxPolicy,'require');
+  assert.equal(pc.config.iceCandidatePoolSize,2);
+  assert.deepEqual(pc.localDescription,sent[1].signal);
+  await rtc.signal({fromSeat:1,fromEpoch:12,toEpoch:11,signal:{type:'answer',sdp:sdp.replace(/a=fmtp:109.*\r\n/,'')}});
+  for(const desc of [pc.localDescription,pc.remoteDescription]){
+    assert.match(desc.sdp,/a=fmtp:109 (foo=bar;)?useinbandfec=1;usedtx=1;minptime=10;ptime=20;maxaveragebitrate=48000;stereo=0;sprop-stereo=0\r\n/);
+    assert.match(desc.sdp,/a=ptime:20\r\na=fmtp:0 unchanged=1/);
+    assert.doesNotMatch(desc.sdp,/usedtx=0|stereo=1/);
+  }
+  const receiver={playoutDelayHint:null,jitterBufferTarget:null};
+  pc.ontrack({streams:[stream],receiver});
+  assert.equal(audio[0].playsInline,true);assert.deepEqual(attr,['playsinline','']);
+  assert.equal(receiver.playoutDelayHint,.04);assert.equal(receiver.jitterBufferTarget,40);
+  rtc.leave();
+});
+
+test('disconnect grace, failed ICE restart, recovery, retry cap and seat cleanup',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const tick=async ms=>{t.mock.timers.tick(ms);await flush()};
+  for(const seat of [0,1]){
+    const {rtc,host,pcs,notices,events}=setup(seat);
+    const restarts=[];
+    host.RTCPeerConnection.prototype.createOffer=async opts=>{
+      if(opts)restarts.push(opts);
+      return {type:'offer',sdp:'restart'};
+    };
+    await rtc.join();rtc.sync(both);await flush();
+    const pc=pcs[0];
+    function ice(state){pc.iceConnectionState=state;pc.oniceconnectionstatechange()}
+    ice('disconnected');await tick(2499);assert.equal(restarts.length,0);
+    ice('connected');await tick(3000);assert.equal(restarts.length,0);
+    ice('disconnected');await tick(2500);
+    assert.deepEqual(restarts,seat?[]:[{iceRestart:true}]);
+    ice('completed');restarts.length=0;
+    pc.connectionState='failed';pc.onconnectionstatechange();ice('failed');await tick(0);
+    assert.equal(restarts.length,seat?0:1);
+    await tick(2500);assert.equal(restarts.length,seat?0:2);
+    assert.deepEqual(notices,[]);await tick(5000);
+    assert.deepEqual(notices,['语音连接失败，请退出语音后重试']);
+    ice('failed');await tick(10000);assert.equal(restarts.length,seat?0:2);
+    ice('connected');ice('disconnected');events.pagehide();
+    await tick(10000);assert.equal(restarts.length,seat?0:2);
+    assert.equal(notices.length,1);assert.ok(pc.closed);
+  }
+});
+
+const turn=[{urls:['turn:relay.test:3478?transport=udp'],username:'test',credential:'fixture'}];
+test('RTC config uses TURN, times out independently of capture and cancels on leave',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const mode of ['turn','timeout','offline','leave']){
+    const {rtc,host,pcs,track}=setup();
+    let signal;
+    host.fetch=async(url,opts)=>{
+      assert.equal(url,'/api/rtc-config');signal=opts.signal;
+      if(mode==='offline')throw Error();
+      if(mode==='turn')return {ok:true,json:async()=>({iceServers:turn})};
+      return new Promise(()=>{});
+    };
+    const joining=rtc.join();await flush();
+    assert.equal(track.contentHint,'speech');
+    if(mode==='leave'){rtc.leave();await joining;assert.ok(signal.aborted&&track.stopped);continue}
+    if(mode==='timeout'){
+      t.mock.timers.tick(799);assert.ok(!signal.aborted);
+      t.mock.timers.tick(1);assert.ok(signal.aborted);
+    }
+    await joining;rtc.sync(both);
+    if(mode==='turn')assert.deepEqual(pcs[0].config.iceServers,turn);
+    else assert.equal(pcs[0].config.iceServers.length,5);
+    rtc.leave();
+  }
+});
+test('local RTC config serves validated TURN or default STUN without caching',async t=>{
+  const {spawn}=require('node:child_process'),{once}=require('node:events');
+  for(const config of ['', 'bad JSON','[{"urls":"https://bad.test"}]',JSON.stringify(turn)]){
+    const child=spawn(process.execPath,[require.resolve('../server/local-server.mjs')],{
+      env:{HOST:'127.0.0.1',PORT:'0',RTC_ICE_SERVERS:config},stdio:['ignore','pipe','inherit']
+    });
+    t.after(()=>child.kill());
+    const [line]=await once(child.stdout,'data');
+    const url=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    const res=await fetch(url+'/api/rtc-config');
+    assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'no-store');
+    const {iceServers}=await res.json();
+    if(config===JSON.stringify(turn))assert.deepEqual(iceServers,turn);
+    else{
+      assert.equal(iceServers.length,5);
+      assert.ok(iceServers.some(s=>s.urls==='stun:stun.chat.bilibili.com:3478'));
+    }
+  }
 });
