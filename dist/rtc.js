@@ -3,12 +3,17 @@
 'use strict';
 const defaults=['stun.qq.com:3478','stun.chat.bilibili.com:3478','stun.miwifi.com:3478','stun.l.google.com:19302','stun1.l.google.com:19302']
   .map(server=>({urls:'stun:'+server}));
+function validIceUrl(url){
+  if(typeof url!=='string')return false;
+  const match=/^(?:stuns?|turns?):(?:[\w.-]+|\[[\da-f:]+\])(?::(\d{1,5}))?(?:\?transport=(?:udp|tcp))?$/i.exec(url);
+  return !!match&&(match[1]===undefined||(+match[1]>=1&&+match[1]<=65535));
+}
 function iceConfig(list){
   if(!Array.isArray(list)||!list.length)return defaults;
   const result=[];
   for(const item of list){
     const urls=Array.isArray(item?.urls)?item.urls:[item?.urls];
-    if(!urls.length||!urls.every(url=>typeof url==='string'&&/^(?:stuns?|turns?):(?:[\w.-]+|\[[\da-f:]+\])(?::\d{1,5})?(?:\?transport=(?:udp|tcp))?$/i.test(url)))return defaults;
+    if(!urls.length||!urls.every(validIceUrl))return defaults;
     const server={urls:item.urls};
     if(urls.some(url=>/^turn/i.test(url))){
       if(typeof item.username!=='string'||!item.username||typeof item.credential!=='string'||!item.credential)return defaults;
@@ -181,13 +186,14 @@ function create({send,onState=()=>{},onSpeaking=()=>{},onNotice=()=>{},host=root
     for(const track of stream.getAudioTracks())tuneSender(pc.addTrack(track,stream));
     async function describe(description){
       if(!current())return;
-      const tuned=tuneOpus(description);
-      try{await pc.setLocalDescription(tuned)}
+      let applied=tuneOpus(description);
+      try{await pc.setLocalDescription(applied)}
       catch(error){
-        if(!current()||tuned.sdp===description.sdp)throw error;
-        await pc.setLocalDescription(description);
+        if(!current()||applied.sdp===description.sdp)throw error;
+        applied=description;
+        await pc.setLocalDescription(applied);
       }
-      relay(tuned);
+      relay({type:applied.type,sdp:pc.localDescription?.sdp||applied.sdp});
     }
     // Serialize async descriptions so trickle ICE cannot race setRemoteDescription.
     link.enqueue=job=>link.queue=link.queue.then(()=>current()&&job()).catch(()=>{

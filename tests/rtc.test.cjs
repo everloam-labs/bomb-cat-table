@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { create } = require('../dist/rtc.js');
+const { create, iceConfig } = require('../dist/rtc.js');
 const both = [{seat: 0, epoch: 11}, {seat: 1, epoch: 12}];
 
 function setup(seat = 0) {
@@ -231,9 +231,35 @@ test('RTC config uses TURN, times out independently of capture and cancels on le
     rtc.leave();
   }
 });
-test('local RTC config serves validated TURN or default STUN without caching',async t=>{
+test('relay uses the accepted raw or browser-normalized SDP when Opus tuning is rejected',async()=>{
+  const raw='a=rtpmap:111 opus/48000/2\r\n';
+  for(const normalized of [false,true]){
+    const {rtc,host,sent,notices}=setup();
+    const proto=host.RTCPeerConnection.prototype,attempts=[];
+    proto.createOffer=async()=>({type:'offer',sdp:raw});
+    proto.setLocalDescription=async function(desc){
+      attempts.push(desc.sdp);
+      if(desc.sdp!==raw)throw Error('unsupported tuning');
+      if(normalized)this.localDescription={type:'offer',sdp:'normalized'};
+    };
+    await rtc.join();rtc.sync(both);await flush();
+    assert.match(attempts[0],/useinbandfec=1/);
+    assert.equal(attempts[1],raw);
+    assert.deepEqual(sent.at(-1).signal,{type:'offer',sdp:normalized?'normalized':raw});
+    assert.deepEqual(notices,[]);rtc.leave();
+  }
+});
+test('ICE port is optional but must be within 1–65535 when specified',()=>{
+  for(const port of ['',':1',':65535',':0',':00000',':65536',':99999']){
+    const list=[{urls:'stuns:[::1]'+port},{...turn[0],urls:'turn:relay.test'+port+'?transport=udp'}];
+    assert.deepEqual(iceConfig(list),['',':1',':65535'].includes(port)?list:iceConfig());
+  }
+});
+test('anonymous RTC config rejects cross-site requests and exposes only credential-free STUN',async t=>{
   const {spawn}=require('node:child_process'),{once}=require('node:events');
-  for(const config of ['', 'bad JSON','[{"urls":"https://bad.test"}]',JSON.stringify(turn)]){
+  const mixed=JSON.stringify([...turn,{...turn[0],urls:['turns:relay.test','stuns:safe.test:65535']},
+    {...turn[0],urls:'stun:safe.test:1'}]);
+  for(const config of ['', 'bad JSON','[{"urls":"https://bad.test"}]',JSON.stringify(turn),mixed,'[{"urls":"stun:bad.test:99999"}]']){
     const child=spawn(process.execPath,[require.resolve('../server/local-server.mjs')],{
       env:{HOST:'127.0.0.1',PORT:'0',RTC_ICE_SERVERS:config},stdio:['ignore','pipe','inherit']
     });
@@ -243,7 +269,10 @@ test('local RTC config serves validated TURN or default STUN without caching',as
     const res=await fetch(url+'/api/rtc-config');
     assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'no-store');
     const {iceServers}=await res.json();
-    if(config===JSON.stringify(turn))assert.deepEqual(iceServers,turn);
+    const denied=await fetch(url+'/api/rtc-config',{headers:{'Sec-Fetch-Site':'cross-site'}});
+    assert.equal(denied.status,403);assert.deepEqual(await denied.json(),{ok:false});
+    assert.doesNotMatch(JSON.stringify(iceServers),/turns?:|username|credential|fixture/i);
+    if(config===mixed)assert.deepEqual(iceServers,[{urls:['stuns:safe.test:65535']},{urls:'stun:safe.test:1'}]);
     else{
       assert.equal(iceServers.length,5);
       assert.ok(iceServers.some(s=>s.urls==='stun:stun.chat.bilibili.com:3478'));

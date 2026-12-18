@@ -12,9 +12,20 @@ const { createRoom, randomCode, createChannel, MAX_MESSAGE_BYTES } = require('./
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { iceConfig } = require('../dist/rtc.js');
-let iceServers;
-try { iceServers = iceConfig(JSON.parse(process.env.RTC_ICE_SERVERS || '[]')); }
-catch { iceServers = iceConfig(); }
+// Anonymous clients may only discover STUN URLs, never static TURN credentials.
+function publicIceServers(raw) {
+  const stun = url => typeof url === 'string' && /^stuns?:/i.test(url);
+  try {
+    const list = JSON.parse(raw || '[]');
+    return iceConfig(list.flatMap(item => {
+      const urls = item?.urls;
+      if (!Array.isArray(urls)) return stun(urls) ? [{ urls }] : [];
+      const safe = urls.filter(stun);
+      return safe.length ? [{ urls: safe }] : [];
+    }));
+  } catch { return iceConfig(); }
+}
+const iceServers = publicIceServers(process.env.RTC_ICE_SERVERS);
 
 const DIST_DIR = path.resolve(__dirname, '../dist');
 const PORT = Number(process.env.PORT || 8765);
@@ -198,6 +209,7 @@ const server = http.createServer((req, res) => {
   const { url, pathname } = parsed;
 
   if (req.method === 'GET' && url.pathname === '/api/rtc-config') {
+    if (req.headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { ok: false });
     return json(res, 200, { iceServers });
   }
   if (ai.handle(req, res, json)) return;
