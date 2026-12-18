@@ -230,8 +230,8 @@ test('local WS upgrades reject foreign, malformed and non-HTTP origins before jo
 
 test('solo veto stays private while thinking and passing, speech follows a committed veto only',async t=>{
   for(const actionIndex of [0,1]){
-    const g=create(2,6);
-    assert.ok(g.play([g.s.p[0].h.find(c=>c.type==='skip').id]));
+    const g=create(2,16);
+    assert.ok(g.play([g.s.p[0].h.find(c=>c.type==='shuffle').id]));
     let finish,data;
     const h=desk({snapshot:g.snapshot(),preferences:{'miao.aiMode':'ai'},fetch:async(url,opts)=>{
       if(url.endsWith('status'))return response({available:true});
@@ -241,28 +241,66 @@ test('solo veto stays private while thinking and passing, speech follows a commi
     await settle();
     const bubble=h.dom.nodes.get('catSpeech');
     assert.equal(data.phase,'reaction');assert.ok(bubble.hidden);
-    finish(response({actionIndex,quip:'想跳过可没那么容易'}));await settle();
+    finish(response({actionIndex,quip:'想洗牌可没那么容易'}));await settle();
     assert.ok(bubble.hidden);
     h.clock.tick(1050);await settle();
     assert.equal(bubble.hidden,actionIndex===0);
-    assert.deepEqual(h.read().lastPlay.cards,[actionIndex?'否决':'跳过']);
-    if(actionIndex)assert.equal(bubble.textContent,'想跳过可没那么容易');
-    else assert.doesNotMatch(bubble.textContent,/琢磨中|想跳过/);
+    assert.deepEqual(h.read().lastPlay.cards,[actionIndex?'否决':'洗牌']);
+    if(actionIndex)assert.equal(bubble.textContent,'想洗牌可没那么容易');
+    else assert.doesNotMatch(bubble.textContent,/琢磨中|想洗牌/);
   }
 });
 
-test('solo reaction uses the short 1400ms deadline without exposing a responder',async t=>{
-  const g=create(2,6);assert.ok(g.play([g.s.p[0].h.find(c=>c.type==='skip').id]));
-  let signal;
-  const h=desk({snapshot:g.snapshot(),preferences:{'miao.aiMode':'ai'},fetch:async(url,opts)=>{
-    if(url.endsWith('status'))return response({available:true});
-    if(JSON.parse(opts.body).phase==='reaction')signal=opts.signal;
-    return new Promise(()=>{});
-  }});t.after(h.stop);
-  await settle();h.clock.tick(1399);assert.ok(!signal.aborted);
-  assert.ok(h.dom.nodes.get('catSpeech').hidden);
-  h.clock.tick(1);await settle();assert.ok(signal.aborted);
-  assert.equal(h.read().phase,'turn');
+test('no veto, silent pass and late veto resolve on the same public beat at every speed',async t=>{
+  for(const [rate,beat] of [[.5,2100],[1,1050],[2,275],[4,145]]){
+    for(const scenario of ['none','pass','late']){
+      const g=create(2,scenario==='none'?2:16);
+      assert.ok(g.play([g.s.p[0].h.find(c=>c.type==='shuffle').id]));
+      assert.equal(AI.responder(g),scenario==='none'?undefined:1);
+      let signal,finish;
+      const h=desk({snapshot:g.snapshot(),rate,preferences:{'miao.aiMode':'ai'},fetch:async(url,opts)=>{
+        if(url.endsWith('status'))return response({available:true});
+        signal=opts.signal;
+        if(scenario==='pass')return response({actionIndex:0,quip:'悄悄放你一马'});
+        return new Promise(resolve=>{finish=resolve});
+      }});t.after(h.stop);
+      await settle();
+      const bubble=h.dom.nodes.get('catSpeech');
+      assert.equal(!!signal,scenario!=='none');
+      h.clock.tick(beat-1);await settle();
+      assert.equal(h.read().phase,'reaction');assert.ok(bubble.hidden);
+      if(scenario==='late')assert.equal(signal.aborted,beat>1400);
+      h.clock.tick(1);await settle();
+      assert.equal(h.read().phase,'turn',rate+'× '+scenario);
+      assert.ok(bubble.hidden);
+      if(scenario==='late'){
+        assert.ok(signal.aborted);
+        finish(response({actionIndex:1,quip:'这句不该出现'}));await settle();
+        assert.deepEqual(h.read().lastPlay.cards,['洗牌']);assert.ok(bubble.hidden);
+      }
+    }
+  }
+});
+
+test('room decisions share the global budget but use distinct room buckets',async()=>{
+  let calls=0;
+  const ai=createAI({env,request:()=>{calls++;return answer(0)}});
+  const data=input();
+  for(let i=0;i<25;i++){
+    assert.equal((await ai.decide({...data,roundId:'round.'+i},undefined,'room:FULL')).actionIndex,0);
+  }
+  for(const code of ['FULL','FREE']){
+    const room=createRoom(code,{ai,rng:()=>.4});
+    const {token}=room.join({name:'玩家'});
+    room.configure(token,{maxSeats:2});room.start(token,AI.models[0]);
+    room.emote(token,'hurry',()=>{});await settle();
+    assert.equal(!!room.snapshotFor(token).state.speech,code==='FREE');
+    room.stopAllTimers();
+  }
+  assert.equal(calls,26);
+  for(let i=0;i<9;i++)await ai.decide(data,undefined,'room:FREE');
+  assert.equal((await ai.decide(data,undefined,'room:THIRD')).reason,'rate_limit');
+  assert.equal(calls,35);
 });
 
 test('brain distinguishes missing configuration, HTTP failure, network failure and 3s timeout',async t=>{

@@ -810,20 +810,30 @@ function schedule(changed=settings.speed===.5?lastBotWaitChanged:true){
   cancelTimer();
   if(onlineMode||paused||sheet.open||document.hidden||!s||intro||s.phase==='end'||g.humanAction())return;
   lastBotWaitChanged=changed;
-  let decision;
+  const reaction=s.phase==='reaction';
+  let decision,ready;
+  const play=choice=>commit(()=>{
+    const serial=s.serial;
+    if(!choice||!g.aiChoice(choice.index))return g.advanceBots();
+    // Like advanceBots, absorb private passes until a public event or human prompt.
+    if(reaction&&s.serial===serial&&!g.humanAction())return g.advanceBots();
+    if(choice.vetoQuip)speak(choice.seat,choice.vetoQuip);
+    return true;
+  },true);
   after(Math.max(fx.delay(),botPace(s,settings.speed,changed)),()=>{
-    if(!decision)return commit(()=>g.advanceBots(),true);
+    // A private veto opportunity must never extend the public reaction beat.
+    if(reaction){
+      requestAI?.abort();requestAI=null;
+      return play(ready);
+    }
+    if(!decision)return play();
     const guard=generation;
-    decision.then(choice=>{
-      if(guard!==generation)return;
-      commit(()=>{
-        if(!choice||!g.aiChoice(choice.index))return g.advanceBots();
-        if(choice.vetoQuip)speak(choice.seat,choice.vetoQuip);
-        return true;
-      },true);
-    });
+    decision.then(choice=>{if(guard===generation)play(choice)});
   });
-  if(aiMode&&available===true)decision=ponder(s.phase==='reaction'?MiaoAI.responder(g):s.actor);
+  if(aiMode&&available===true){
+    decision=ponder(reaction?MiaoAI.responder(g):s.actor);
+    if(reaction)decision?.then(choice=>{ready=choice});
+  }
 }
 // Protect only the same press and the controls immediately underneath it.
 // A bot may reveal a fresh decision at 180ms; never mute this new prompt.

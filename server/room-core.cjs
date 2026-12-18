@@ -60,7 +60,7 @@ function createRoom(code = randomCode(), { ai, onBroadcast, scheduleTimer, clear
       speech = { seat: i, thinking: true, id: ++speechId, until: now() + 3800 };
       notify();
     }
-    return ai.decide(data, ctrl.signal).catch(() => null).then(result => {
+    return ai.decide(data, ctrl.signal, 'room:' + code).catch(() => null).then(result => {
       if (ctrl.signal.aborted) return;
       pendingAI = null;
       if (speech?.thinking) speech = null;
