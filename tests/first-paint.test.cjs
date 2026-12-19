@@ -16,7 +16,7 @@ test('first HTML paints true rules but leaves every uninitialized round action d
  a.match(html,/<button type="button" class="cta" data-act="begin" id="lobbyStart" disabled>准备中…<\/button>/);
  const seatRow=html.match(/<div id="lobbySeats"[^>]+>(.*?)<\/div>/)[1];
  a.equal((seatRow.match(/ disabled /g)||[]).length,7);
- a.match(html,/摸牌结束回合/);a.match(html,/<details class="lobbyRules">/);
+ a.match(html,/id="lobbyCodex"/);a.match(html,/id="lobbyGuide"/);
  a.ok(html.indexOf(raw)>html.indexOf('id="lobbyStart"'));
  a.ok(html.indexOf(raw)<html.indexOf('id="arena"'));
  a.match(table,/lobbyStart'\)\.textContent='开始 '[\s\S]*?lobbyStart'\)\.disabled=false/);

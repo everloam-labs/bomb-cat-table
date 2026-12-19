@@ -1,11 +1,34 @@
 'use strict';
 const t=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs');
 const {desk,find}=require('./player-helper.cjs');
-t('lobby rules stay visible without expanding or opening a modal',()=>{
+t('lobby exposes full art codex and quick guide without cluttering the start screen',()=>{
  const html=fs.readFileSync(__dirname+'/../dist/index.html','utf8');
- const lobby=html.slice(html.indexOf('id="lobby"'),html.indexOf('id="lobbyStart"'));
- a.match(lobby,/摸牌结束回合/);a.match(lobby,/炸弹.*泻火/);a.match(lobby,/同名牌.*五种不同牌/);
- a.match(lobby,/<details class="lobbyRules"><summary>/);a.doesNotMatch(lobby,/<details[^>]+open/);
+ const lobby=html.slice(html.indexOf('id="lobby"'),html.indexOf('id="arena"'));
+ a.match(lobby,/id="lobbyCodex"[^>]*data-act="codex"/);
+ a.match(lobby,/id="lobbyGuide"[^>]*data-act="lobbyGuide"/);
+ const h=desk({snapshot:null,reduced:true});
+ try{
+  h.click(h.dom.nodes.get('lobbyCodex'));
+  a.equal(h.read().dialog,'codex');
+  const grid=h.dom.nodes.get('paper').innerHTML;
+  const cards=grid.match(/data-act="codexCard"/g)||[];
+  a.equal(cards.length,21);
+  const catTab=h.dom.nodes.get('paper').querySelector('[data-tab="cats"]');
+  a.ok(catTab);h.click(catTab);
+  a.equal((h.dom.nodes.get('paper').innerHTML.match(/data-act="codexCard"/g)||[]).length,6);
+  const firstCard=h.by('paper','codexCard');a.ok(firstCard);h.click(firstCard);
+  a.equal(h.read().dialog,'codexCard');
+  h.click(h.by('paper','close'));
+  a.equal(h.read().dialog,'codex');
+  h.click(h.by('paper','close'));
+  a.equal(h.read().dialog,null);
+  h.click(h.dom.nodes.get('lobbyGuide'));
+  a.equal(h.read().dialog,'lobbyGuide');
+  const guide=h.dom.nodes.get('paper').innerHTML;
+  a.match(guide,/摸牌结束回合/);a.match(guide,/炸弹.*泻火/);a.match(guide,/同名.*五种/);
+  h.click(h.by('paper','close'));
+  a.equal(h.read().dialog,null);
+ }finally{h.stop()}
 });
 t('single moon cat blocked, named keyboard detail available, close and continue',()=>{
  const h=desk({snapshot:find(4,hand=>hand.includes('moon')),reduced:true});

@@ -786,7 +786,8 @@ function showMenu(keep=false){
       '<div class="menuOptions">'+
         (onlineRoom.isHost?aiButton():'')+
         takeover+button('copyInvite',icon('plus')+'复制邀请链接')+
-        button('rules',icon('cards')+'玩法与图鉴')+
+        button('codex',icon('cards')+'卡牌图鉴')+
+        button('rules',icon('cards')+'玩法规则')+
         button('history',icon('history')+'查看牌谱')+
         audioControls()+
       '</div><p class="captionText muted">好友联机房间 · 刷新或切微信可自动重连原席位。</p>'+
@@ -797,7 +798,8 @@ function showMenu(keep=false){
     'data-speed="'+rate+'" aria-label="'+rate+' 倍速'+(rate===.5?'，慢速':'')+'" aria-pressed="'+(rate===settings.speed)+'"')).join('');
   open('menu','牌桌菜单',
     '<div class="menuOptions">'+
-      button('rules',icon('cards')+'玩法与图鉴')+
+      button('codex',icon('cards')+'卡牌图鉴')+
+      button('rules',icon('cards')+'玩法规则')+
       button('history',icon('history')+'查看牌谱')+
       aiButton()+
       '<div class="speedOptions" role="group" aria-label="电脑速度"><strong>电脑速度</strong><div>'+choices+'</div><p>0.5× 放慢电脑操作，你照常出牌。</p></div>'+
@@ -1776,13 +1778,94 @@ function open(which,title,html,keep=false){
 function dismiss(fromBack=false){
   if(!sheet.open)return;
   if(spread&&modal==='preview'&&!fromBack){showSpread();return}
+  if(modal==='codexCard'&&!fromBack){showCodex(codexTab);return}
   closeSheet();spread=false;resumeTable();
 }
 const quips={
   bomb:'嘴上说不要，火都撩起来了。',
   defuse:'忍着点，我正攒最后一滴。',
-  nope:'鱼可以留下，嘴拿开。'
+  skip:'这轮先溜，雷留给有缘猫。',
+  attack:'别客气，这两回合全算你的。',
+  target:'别装无辜，说的就是你。',
+  favor:'交一张出来，大家还是好猫。',
+  shuffle:'算那么清楚干嘛？重洗！',
+  future:'先瞄一眼，心里好有数。',
+  alter:'命运这东西，手快就能改。',
+  bottom:'上面太烫手，我从底下摸。',
+  nope:'鱼可以留下，嘴拿开。',
+  wild:'缺哪只猫？我都能顶上。',
+  fish:'抬棺进场，凑对子就开抢。',
+  leaf:'交租交租，凑齐两张动手。',
+  soda:'断尾也能打，成对最解气。',
+  ramen:'九条命不怕凑，三张直接点名。',
+  moon:'吞月不声张，专门背地攒组合。',
+  reverse:'风水轮流转，换边接着炸。',
+  swap_tb:'顶底对调，刚才记住的全作废。',
+  swap_hand:'你的好牌挺香，现在归我了。',
+  catomic:'全桌炸弹上顶，刺激才刚开始。'
 };
+const CODEX_GROUPS=Object.freeze([
+  {id:'all',label:'全部',types:keys},
+  {id:'core',label:'生死核心',types:['bomb','defuse','nope']},
+  {id:'attack',label:'攻防施压',types:['attack','target','catomic','skip','reverse']},
+  {id:'control',label:'控牌变局',types:['future','alter','shuffle','bottom','swap_tb','favor','swap_hand']},
+  {id:'cats',label:'夜市猫团',types:['wild','fish','leaf','soda','ramen','moon']}
+]);
+let codexTab='all';
+function codexGroupOf(type){
+  return CODEX_GROUPS.slice(1).find(x=>x.types.includes(type))?.label||'全部';
+}
+function codexCountText(type){
+  const list=C[type].counts,lo=Math.min(...list),hi=Math.max(...list);
+  const four=count(type,4);
+  return '4 人局 ×'+four+' · 2–8 人局 '+(lo===hi?lo:lo+'–'+hi)+' 张';
+}
+function showCodex(tab=codexTab,keep=false){
+  const group=CODEX_GROUPS.find(x=>x.id===tab)||CODEX_GROUPS[0];
+  codexTab=group.id;
+  const tabs=CODEX_GROUPS.map(x=>button('codexTab',x.label+' <small>'+x.types.length+'</small>','',
+    'data-tab="'+x.id+'" aria-pressed="'+(x.id===group.id)+'"')).join('');
+  const cards=group.types.map(t=>'<div class="codexTile">'+card(t,{act:'codexCard',label:'查看 '+name(t)+'，'+C[t].hint})+'<span class="codexCap">'+escapeText(C[t].hint)+'</span></div>').join('');
+  open('codex','卡牌图鉴 · 全 '+keys.length+' 张手绘',
+    '<p class="codexIntro">全部手绘原画直接开放浏览，点任意一张放大查看牌面、台词与用法。</p>'+
+    '<div class="codexTabs" role="group" aria-label="卡牌分类">'+tabs+'</div>'+
+    '<div class="codexGrid">'+cards+'</div>'+
+    '<div class="actions stick">'+cta('close',presentation==='setup'?'返回主页':'回到牌桌','cool')+'</div>',keep);
+}
+function showCodexCard(type){
+  if(!C[type])return;
+  const group=CODEX_GROUPS.find(x=>x.id===codexTab)||CODEX_GROUPS[0];
+  const list=group.types.includes(type)?group.types:keys;
+  const idx=list.indexOf(type);
+  const prev=list[(idx-1+list.length)%list.length],next=list[(idx+1)%list.length];
+  const extra=type==='bomb'?'牌顶、牌底都有可能遇到。':type==='defuse'?'保留至少一张更安全。同名牌也能用来组对子。':
+    type==='wild'||cats.includes(type)?'单只猫不能直接打出：两张同名随机抢牌，三张同名点名索取。':'同名的两张或三张还能打组合，不再执行原有效果。';
+  open('codexCard',name(type),
+    '<div class="codexDetail">'+
+      '<div class="heroCard">'+card(type)+'</div>'+
+      '<div class="codexMeta">'+
+        '<div class="codexBadges"><span class="codexTag">'+codexGroupOf(type)+'</span><span class="codexCount">'+codexCountText(type)+'</span></div>'+
+        '<p class="codexHeadline">'+escapeText(C[type].hint)+'</p>'+
+        (quips[type]?'<p class="flavor">“'+escapeText(quips[type])+'”</p>':'')+
+        '<p>'+C[type].note+'</p>'+
+        '<p class="muted">'+extra+'</p>'+
+      '</div>'+
+    '</div>'+
+    '<div class="actions stick codexNav">'+
+      button('codexCard','‹ 上一张','cta ghost small','data-type="'+prev+'"')+
+      button('codex','全部图鉴','cta cool small')+
+      button('codexCard','下一张 ›','cta ghost small','data-type="'+next+'"')+
+    '</div>');
+}
+function showLobbyGuide(){
+  open('lobbyGuide','30 秒看懂炸弹猫',
+    '<div class="guideSteps">'+
+      '<div class="guideStep">'+img(2)+'<div><strong>1. 先出牌，再摸牌结束回合</strong><p>轮到你可以打任意张功能牌，也可以不出；最后点牌库摸牌结束回合，或用「跳过 / 攻击 / 反转」躲过摸牌。</p></div></div>'+
+      '<div class="guideStep">'+img(0)+'<div><strong>2. 摸到炸弹，有泻火就能救命</strong><p>每人开局自带 1 张泻火。摸到炸弹自动耗泻火化解，并偷偷决定把炸弹藏回牌堆哪里坑别人；没泻火立刻出局。</p></div></div>'+
+      '<div class="guideStep">'+img(12)+'<div><strong>3. 同名牌与五种不同牌组合</strong><p>两张同名随机偷对手一张；三张同名直接点名要牌（百搭猫可替普通猫）；五张不同牌可从弃牌堆捡回一张神牌。</p></div></div>'+
+    '</div>'+
+    '<div class="actions">'+cta('codex','浏览 21 张卡牌图鉴','cool')+cta('close','返回主页','ghost')+'</div>');
+}
 const inspector=$('cardInspector');
 const desktopTable=()=>window.innerWidth>=900&&window.innerHeight>=600;
 function closeInspector(){
@@ -2044,6 +2127,11 @@ function act(el){
         pulseClass(el,'glowing',650);
       }
     }
+    else if(a==='codex'){unlock();sound('tap');showCodex(codexTab)}
+    else if(a==='codexTab'){unlock();sound('tap');showCodex(d.tab,true)}
+    else if(a==='codexCard'){unlock();sound('tap');showCodexCard(d.type)}
+    else if(a==='lobbyGuide'){unlock();sound('tap');showLobbyGuide()}
+    else if(a==='close'){dismiss()}
     else if(a==='toggleAI'&&available&&(el===$('soloAI')||onlineRoom?.isHost&&onlineRoom.fillBots))toggleAI();
     else if(a==='lobbySeat'&&+d.num>=2&&+d.num<=8)lobby(+d.num,true);
     else if(a==='begin'||a==='modeSolo'){
@@ -2117,6 +2205,9 @@ function act(el){
     case 'reclaimPick':if(modal==='reclaim'&&discardChoices().some(c=>c.id===+d.id)){reclaimId=+d.id;openReclaim(true);if(byKeys)putFocus(paper.querySelector('[data-act="reclaimConfirm"]'))}break;
     case 'reclaimConfirm':if(modal==='reclaim')submit('reclaim',{discardId:reclaimId});break;
     case 'clear':clearSelection();break;
+    case 'codex':showCodex(codexTab);break;
+    case 'codexTab':showCodex(d.tab,true);break;
+    case 'codexCard':showCodexCard(d.type);break;
     case 'rules':rules();break;
     case 'history':history();break;
     case 'aiTrace':showAITrace();break;
@@ -2521,7 +2612,7 @@ fitTable();
 // observations cannot identify the seed, a hand beyond our own or the deck.
 function playerView(){
   if(!g||intro){
-    const board={players:intro?s.n:stagedSeats,turn:intro?1:0,phase:intro?'dealing':'setup',dialog:null,
+    const board={players:intro?s.n:stagedSeats,turn:intro?1:0,phase:intro?'dealing':'setup',dialog:intro?null:(modal||null),
       blocked:intro?'dealing':document.hidden?'hidden':'setup',actorSeat:null,humanSeat:1,alive:true,
       hand:intro?sorted().slice(0,intro.counts[0]).map((c,i)=>({slot:'h'+(i+1),name:name(c.type),effect:C[c.type].note,selected:false})):[],
       opponents:intro?s.p.slice(1).map((p,i)=>({seat:i+2,name:p.name,alive:true,count:intro.counts[i+1]})):[],

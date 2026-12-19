@@ -70,21 +70,12 @@
           <div class="lobbyQuip" id="lobbyQuip">“嘴上说不要，火都撩起来了。”</div>
         </div>
         <div class="lobbyBody">
-          <div class="lobbyKicker">2–8 席卡牌派对</div>
+          <div class="lobbyKicker">喵局 · 炸弹夜市 · 2–8 席免登录</div>
           <h2 id="lobbyTitle">炸弹猫</h2>
           <div class="modeTabs" role="tablist" aria-label="游戏模式">
-            <button type="button" role="tab" id="tabSolo" data-act="modeSolo" aria-selected="true">单机人机</button>
-            <button type="button" role="tab" id="tabOnline" data-act="modeOnline" aria-selected="false">好友联机</button>
+            <button type="button" role="tab" id="tabSolo" data-act="modeSolo" aria-selected="true">单机牌桌</button>
+            <button type="button" role="tab" id="tabOnline" data-act="modeOnline" aria-selected="false">好友开房</button>
           </div>
-          <ul class="lobbyQuick" aria-label="开局三条规则">
-            <li>先选择是否出牌，<strong>摸牌结束回合</strong>。</li>
-            <li>摸到炸弹：有<strong>泻火</strong>就能救命，没有就出局。</li>
-            <li><strong>同名牌</strong>可配对或凑三张；五种不同牌可换弃牌。</li>
-          </ul>
-          <details class="lobbyRules"><summary>组合怎么出？</summary>
-            <p>两张同名：随机拿对手一张。三张同名：指定牌名，对方没有就落空。百搭猫只代替普通猫。</p>
-            <p>点「凑五种」后选五个不同牌名，从公开弃牌堆拿回一张。不能拿炸弹或本次刚付的牌。</p>
-          </details>
           <div id="soloPanel">
             <div id="lobbySeats" role="group" aria-label="总人数"><button type="button" disabled aria-pressed="false">2 人</button><button type="button" disabled aria-pressed="false">3 人</button><button type="button" disabled aria-pressed="true">4 人</button><button type="button" disabled aria-pressed="false">5 人</button><button type="button" disabled aria-pressed="false">6 人</button><button type="button" disabled aria-pressed="false">7 人</button><button type="button" disabled aria-pressed="false">8 人</button></div>
             <div id="lobbyRoster" aria-hidden="true"></div>
@@ -134,6 +125,16 @@
               </div>
             </div>
           </div>
+          <nav class="lobbyDock" aria-label="图鉴与玩法">
+            <button type="button" id="lobbyCodex" class="dockBtn dockArt" data-act="codex">
+              <span class="dockBadge" aria-hidden="true"><img src="art/0.svg" alt=""><img src="art/1.svg" alt=""></span>
+              <span class="dockCopy"><strong>卡牌图鉴</strong><small>21 张手绘全开放</small></span>
+            </button>
+            <button type="button" id="lobbyGuide" class="dockBtn" data-act="lobbyGuide">
+              <span class="dockGlyph" aria-hidden="true">?</span>
+              <span class="dockCopy"><strong>玩法速览</strong><small>30 秒看懂规则</small></span>
+            </button>
+          </nav>
         </div>
       </div>
     </section>
