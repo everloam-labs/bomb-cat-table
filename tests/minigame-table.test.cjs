@@ -199,7 +199,7 @@ test('actual #12 game shell boots #14 lobby and real #13 components into #15 tab
     const app=boot();
     try{
       assert.equal(app.manager.currentName,'lobby');assert.equal(startCount,1);
-      app.manager.render(Date.now());assert.ok(labels.includes('炸弹猫')&&labels.includes('亮境工坊 · 炸弹夜市 · 2–8 席免登录'));
+      app.manager.render(Date.now());assert.ok(labels.includes('炸弹猫')&&labels.includes('亮境工坊 · 免登录即玩'));
       assert.ok(app.manager.go('table',{mode:'solo',seats:4,noOpening:true,seed:15}));
       app.manager.render(Date.now());
       assert.equal(startCount,1,'table reuses the sole app-level touch router');
@@ -233,4 +233,84 @@ test('AI uses only a legal model selection within a bounded beat; no late duplic
   const after=state.serial;
   requests.slice(1).forEach(req=>req.resolve({actionIndex:0}));
   assert.equal(state.serial,after);assert.equal(h.jobs.size,0);
+});
+
+test('five-card selection rejects duplicates and overflow without losing the choice',()=>{
+  const {table,events}=harness();
+  table.enter({noOpening:true});
+  fixture(table,{hand:['fish','fish','skip','favor','attack','nope','defuse'],deck:['bomb']});
+  const pick=id=>table.toggle(id,{five:true});
+  assert.ok(pick(1));assert.equal(pick(2),false);
+  assert.deepEqual(events.at(-1),['notice','五种牌不能重复牌名']);
+  [3,4,5,6].forEach(id=>assert.ok(pick(id)));
+  assert.equal(pick(7),false);
+  assert.deepEqual(events.at(-1),['notice','已选满 5 张，可出牌或先取消一张']);
+  assert.deepEqual(table.getView().selected,[1,3,4,5,6]);
+  table.leave();
+});
+
+test('six illustrated cards scroll, preserve three picks, inspect the public pile and exit spectating',()=>{
+  const h=harness(),cards=[],messages=[],moves=[],ctx=context();
+  const input={state:{},setZones(z){this.zones=z}};
+  const zone=id=>input.zones.find(z=>z.id===id);
+  const scene=createTableScene({
+    adapter:h.timer.adapter,manager:{invalidate(){},go:name=>moves.push(name)},
+    services:{ctx,canvas:{getContext:()=>ctx},input,assets:{imageFor:()=>null}}
+  },{timer:h.timer,components:{
+    drawCard:(_ctx,r,o)=>cards.push({r,o}),drawButton(){},drawAvatar(){},
+    drawToast:(_ctx,_r,o)=>messages.push(o.message),
+    drawModal:require('../minigame/ui/components/modal.js').drawModal
+  }});
+  scene.enter({noOpening:true,seats:5});
+  scene.resize({width:390,height:844,menuButton:{left:296,top:8,width:87,height:32}});
+  const s=fixture(scene.table,{hand:['skip','fish','fish','fish','favor','nope'],deck:['bomb']});
+  s.face={turn:s.turn,who:1,faces:['bomb'],mode:'defuse'};
+  scene.render();
+  assert.ok(zone('menu').rect.x+44<=296-45);
+  assert.ok(zone('history').rect.x<zone('menu').rect.x);
+  assert.ok(zone('expand')&&zone('hand-1').scrollMax()>0);
+  const hand=cards.filter(c=>c.r.y>650);
+  assert.equal(hand.length,6);
+  assert.ok(hand.every(c=>!c.o.indexOnly));
+  assert.ok(hand[1].r.x-hand[0].r.x>=58);
+  assert.ok(!cards.some(c=>c.r.width===44&&c.r.height===62));
+  assert.ok(cards.some(c=>c.o.type==='bomb'&&c.r.x>195));
+  zone('hand-1').onScroll(25);scene.render();
+  assert.equal(zone('hand-1').scrollOffset(),25);
+  for(const id of [1,2,3,4]){zone('hand-'+id).onTap();scene.render()}
+  assert.deepEqual(scene.table.getView().selected,[1,2,3]);
+  assert.equal(messages.at(-1),'常规最多选 3 张，先取消一张再选（凑五种请点右侧「凑五种」）');
+  zone('discard').onTap();scene.render();
+  assert.ok(cards.some(c=>c.o.type==='bomb'&&c.r.height===138));
+  zone('close').onTap();
+  s.p[0].alive=false;s.actor=1;scene.render();
+  assert.ok(zone('spectator-home'));
+  zone('spectator-again').onTap();
+  assert.equal(current(scene.table).n,5);assert.ok(current(scene.table).p[0].alive);
+  current(scene.table).p[0].alive=false;scene.render();zone('spectator-home').onTap();
+  assert.deepEqual(moves,['lobby']);scene.exit();
+});
+
+test('online spectator leaves explicitly and both controls clear the native game center',()=>{
+  const h=harness(),ctx=context(),actions=[];
+  const input={state:{},setZones(z){this.zones=z}};
+  const zone=id=>input.zones.find(z=>z.id===id);
+  const online={disconnect:opts=>actions.push(opts)};
+  const scene=createTableScene({adapter:h.timer.adapter,manager:{invalidate(){},go:name=>actions.push(name)},
+    services:{online,ctx,canvas:{getContext:()=>ctx},input,assets:{imageFor:()=>null}}});
+  scene.enter({mode:'online',room:{code:'8421',phase:'play',state:{
+    roundId:'observer',n:3,turn:3,actor:1,phase:'turn',serial:3,deck:[],discard:[],
+    p:[{alive:false,h:[]},{alive:true,h:[]},{alive:true,h:[]}]
+  }}});
+  for(const width of [320,375,390,430]){
+    const left=width-99;
+    scene.resize({width,height:844,menuButton:{left,top:8,width:87,height:32}});
+    scene.render();
+    assert.ok(zone('room').rect.x+zone('room').rect.width<=zone('history').rect.x);
+    assert.ok(zone('menu').rect.x+44<=left-45);
+    assert.equal(zone('spectator-again'),undefined);
+  }
+  zone('spectator-home').onTap();
+  assert.deepEqual(actions,[{explicit:true},'lobby']);
+  scene.exit();
 });

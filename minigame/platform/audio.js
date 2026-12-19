@@ -31,6 +31,14 @@ function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'asset
     const vol = raw === undefined || !Number.isFinite(+raw) ? defVol : Math.max(0, Math.min(1, +raw));
     return { enabled: on, volume: vol };
   };
+  const muteKey = 'miao.audio.muted';
+  let muted = adapter.storage.get(muteKey) === 'on';
+  function setMuted(value) {
+    muted = !!value;
+    adapter.storage.set(muteKey, muted ? 'on' : 'off');
+    if (muted) { stopVoice(); stopFoley(); }
+    syncBgm();
+  }
   const tracks = { voice: readTrack('voice'), sound: readTrack('sound'), bgm: readTrack('bgm') };
 
   // --- Voice channel (14 emotion clips, priority + cooldown) ---
@@ -77,7 +85,7 @@ function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'asset
   }
 
   function syncBgm() {
-    const audible = bgmUnlocked && tracks.bgm.enabled && tracks.bgm.volume > 0 && !bgmPaused;
+    const audible = !muted && bgmUnlocked && tracks.bgm.enabled && tracks.bgm.volume > 0 && !bgmPaused;
     if (!audible) {
       if (bgmCtx && bgmPlaying) {
         try { bgmCtx.pause?.(); } catch { try { bgmCtx.stop?.(); } catch {} }
@@ -165,7 +173,7 @@ function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'asset
   function toggle() { return toggleTrack('voice'); }
 
   function playSfx(kind) {
-    if (!tracks.sound.enabled || tracks.sound.volume <= 0) return false;
+    if (muted || !tracks.sound.enabled || tracks.sound.volume <= 0) return false;
     const stem = FOLEY_ALIAS[kind];
     if (!stem) return false;
     const time = now();
@@ -197,7 +205,7 @@ function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'asset
 
   function play(kind, speed = 1, count = 1) {
     const tier = PRIORITY[kind];
-    if (!tracks.voice.enabled || !tier || (tier === 3 && speed >= 2)) return false;
+    if (muted || !tracks.voice.enabled || !tier || (tier === 3 && speed >= 2)) return false;
     if (kind === 'insert' && active?.kind === 'defuse') {
       insertAfterDefuse = true;
       return true;
@@ -247,6 +255,7 @@ function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'asset
   }
 
   return {
+    setMuted, get muted() { return muted; },
     play, playSfx, unlock, startBgm, pauseBgm, resumeBgm, pauseAll, resumeAll,
     stop, silence, toggle, setVolume, toggleTrack, setTrackVolume, getAudioState,
     get enabled() { return tracks.voice.enabled; },

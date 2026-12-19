@@ -2,7 +2,7 @@
 
 const engine = require('../../core/engine.js');
 const { cardKind } = require('../../core/card-meta.js');
-const { theme, clamp, box, roundedRect, text, stockFor, imageContain } = require('../theme.js');
+const { clearShadow, theme, clamp, box, roundedRect, text, stockFor, imageContain } = require('../theme.js');
 const { rect } = require('../layout.js');
 
 const {icon}=require('./icon.js');
@@ -24,20 +24,22 @@ function drawCard(ctx, area, options = {}) {
   ctx.translate(cx, cy);
   if (angle) ctx.rotate(angle);
   const depth = stock.cutDepth || 2;
+  ctx.save();
   if (selected && !back) {
     ctx.shadowColor = 'rgba(255, 207, 80, 0.45)';
     ctx.shadowBlur = 10;
     ctx.shadowOffsetY = 1;
     box(ctx, rect(local.x - 2, local.y - 2, w + 4, h + 4), null, '#ffdc71', r + 1.5, 2.6);
-    ctx.shadowOffsetY = ctx.shadowBlur = 0;
+    clearShadow(ctx);
   } else {
     ctx.shadowColor = 'rgba(18, 32, 25, 0.36)';
     ctx.shadowBlur = 7;
     ctx.shadowOffsetY = 3.5;
   }
   box(ctx, rect(local.x, local.y + depth, w, h), stock.cutEdge, null, r, 0);
-  ctx.shadowOffsetY = ctx.shadowBlur = 0;
-  box(ctx, local, stock.faceStock, theme.ink, r, 2);
+  ctx.restore();
+  clearShadow(ctx);
+  box(ctx, local, stock.faceStock, theme.ink, r, 1.4);
   roundedRect(ctx, rect(local.x + 1, local.y + 1, w - 2, h - 2), r - 1);
   ctx.clip();
   if (back) {
@@ -54,13 +56,15 @@ function drawCard(ctx, area, options = {}) {
     const strip = clamp(Math.round(h * 0.2), 5, 32);
     const ink = kind === 'bomb' ? '#fff9e5' : kind==='defuse'?'#245543':theme.ink;
     const tint=kind==='bomb'?'#ffa66b':kind==='defuse'?'#28654f':info?.color||ink;
-    ctx.fillStyle=({bomb:'#232325',defuse:'#c8ebd6',action:'#fffcf3',cat:'#ffffff'})[kind];
-    ctx.fillRect(local.x,local.y,w,h);
-    ctx.fillStyle = kind==='action'?'#fff4d4':stock.stockHi;
-    ctx.fillRect(local.x, local.y, w, strip);
-    ctx.fillStyle = stock.stockBorder;
-    ctx.fillRect(local.x, local.y + strip - 1, w, 1);
-    ctx.fillStyle = stock.laminate;
+    const paper = ctx.createLinearGradient?.(0, local.y, 0, local.y + h);
+    const [top, bottom] = theme.paper[kind];
+    if (paper) {
+      paper.addColorStop(0, top);
+      paper.addColorStop(1, bottom);
+    }
+    ctx.fillStyle = paper || top;
+    ctx.fillRect(local.x, local.y, w, h);
+    ctx.fillStyle = kind === 'bomb' ? 'rgba(255,221,154,.28)' : 'rgba(255,255,255,.72)';
     ctx.fillRect(local.x + 1, local.y + 1, w - 2, 1);
     if (indexOnly) {
       const indexX=(Math.min(w,options.visibleWidth??w)-w)/2;
@@ -78,20 +82,25 @@ function drawCard(ctx, area, options = {}) {
       const glyph=kind==='cat'?0:size*1.18;
       const y=local.y+strip/2;
       if(glyph)icon(ctx,type,center-title.length*size/2,y,size,tint);
-      text(ctx,title,center+glyph/2,y,{color:ink,size,weight:700,maxWidth:Math.max(1,visible-glyph-3)});
+      text(ctx,title,center+glyph/2,y,{color:ink,size,weight:800,maxWidth:Math.max(1,visible-glyph-3)});
       ctx.save();
       roundedRect(ctx, picture, r - 1); ctx.clip();
+      if (kind !== 'bomb') {
+        ctx.fillStyle = kind === 'defuse' ? '#e2f5e9' : '#fffdf7';
+        ctx.fillRect(picture.x, picture.y, picture.width, picture.height);
+      }
       if (!imageContain(ctx, image, picture)) {
         icon(ctx, type, 0, picture.y + picture.height / 2, clamp(w * 0.27, 8, 26), kind === 'bomb' ? theme.cream : (info?.color || theme.ink));
       }
       ctx.restore();
+      box(ctx, picture, null, kind === 'bomb' ? 'rgba(250,210,140,.32)' : 'rgba(95,67,34,.16)', r - 1, .8);
     }
-    if(kind==='bomb')box(ctx,rect(local.x+2,local.y+2,w-4,h-4),null,'#d4ad6655',r-1,1);
+    if(kind==='bomb')box(ctx,rect(local.x+2,local.y+2,w-4,h-4),null,'rgba(212, 173, 102, 0.333)',r-1,1);
     ctx.fillStyle = stock.stockLow;
     ctx.fillRect(local.x + 1, local.y + h - 2, w - 2, 1);
     // Subtle diagonal laminate sheen matching dist/style.css .card::after
     ctx.save();
-    ctx.globalAlpha = selected ? 0.14 : 0.065;
+    ctx.globalAlpha = selected ? 0.10 : 0.04;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.moveTo(local.x + w * 0.12, local.y);

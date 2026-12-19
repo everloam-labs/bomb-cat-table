@@ -97,7 +97,7 @@ function createVfx({ reduced = false, limit = 24, vibrate = () => {} } = {}) {
         const alpha = t < 0.1 ? t / 0.1 : t > 0.78 ? (1 - t) / 0.22 : 1;
         const r = e.rect || { x: 20, y: 180, width: 335, height: 64 };
         ctx.globalAlpha = Math.max(0, alpha);
-        ctx.fillStyle = '#5a1614eb'; ctx.strokeStyle = '#ff8b42'; ctx.lineWidth = 2.5;
+        ctx.fillStyle = 'rgba(90, 22, 20, 0.922)'; ctx.strokeStyle = '#ff8b42'; ctx.lineWidth = 2.5;
         ctx.fillRect(r.x, r.y, r.width, r.height); ctx.strokeRect(r.x, r.y, r.width, r.height);
         ctx.fillStyle = '#ffe99f'; ctx.font = '900 16px sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -108,7 +108,7 @@ function createVfx({ reduced = false, limit = 24, vibrate = () => {} } = {}) {
         const alpha = t < 0.12 ? t / 0.12 : t > 0.85 ? (1 - t) / 0.15 : 1;
         const r = e.rect || { x: 10, y: 80, width: 355, height: 34 };
         ctx.globalAlpha = Math.max(0, alpha);
-        ctx.fillStyle = '#23191bf0'; ctx.strokeStyle = '#ee4741'; ctx.lineWidth = 2;
+        ctx.fillStyle = 'rgba(35, 25, 27, 0.941)'; ctx.strokeStyle = '#ee4741'; ctx.lineWidth = 2;
         ctx.fillRect(r.x, r.y, r.width, r.height);
         ctx.fillStyle = '#bc2427'; ctx.fillRect(r.x, r.y, 12, r.height);
         ctx.strokeRect(r.x, r.y, r.width, r.height);
@@ -120,7 +120,7 @@ function createVfx({ reduced = false, limit = 24, vibrate = () => {} } = {}) {
         const r = e.rect || { x: 40, y: 500, width: 64, height: 84 };
         ctx.globalAlpha = Math.max(0, alpha);
         ctx.translate(r.x + r.width / 2, r.y + r.height / 2); ctx.rotate(-0.08);
-        ctx.fillStyle = '#35251de6'; ctx.strokeStyle = '#ffe2a1'; ctx.lineWidth = 1.6;
+        ctx.fillStyle = 'rgba(53, 37, 29, 0.902)'; ctx.strokeStyle = '#ffe2a1'; ctx.lineWidth = 1.6;
         ctx.setLineDash?.([4, 3]);
         ctx.fillRect(-r.width / 2, -r.height / 2, r.width, r.height);
         ctx.strokeRect(-r.width / 2, -r.height / 2, r.width, r.height);

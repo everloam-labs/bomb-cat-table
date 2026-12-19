@@ -39,8 +39,8 @@ function computeLayout(metrics = {}) {
   const horizontalBand = rect(leftEdge, topEdge, innerWidth, MIN_TOUCH);
   const blocked = intersects(capsule, horizontalBand);
   // When the capsule leaves insufficient width on the left, reserve the next row.
-  const besideWidth = blocked ? Math.max(0, capsule.x - 6 - leftEdge) : innerWidth;
-  const useNextRow = blocked && besideWidth < MIN_TOUCH * 2 + 8;
+  const besideWidth = blocked ? Math.max(0, capsule.x - 46 - leftEdge) : innerWidth;
+  const useNextRow = blocked && besideWidth < 156;
   const headerY = useNextRow ? Math.max(topEdge, bottom(capsule) + 5) : topEdge;
   const header = rect(leftEdge, headerY, useNextRow ? innerWidth : besideWidth, MIN_TOUCH);
 
@@ -52,10 +52,10 @@ function computeLayout(metrics = {}) {
   const compact = usable < 610;
   const frameBottom = contentBottom - clamp((usable - 585) * .4, 8, 76);
   const dock = rect(leftEdge, frameBottom - 50, innerWidth, 48);
-  const panelH = compact ? 191 : 200;
+  const panelH = compact ? 208 : 226;
   const panel = rect(leftEdge, dock.y - panelH - 6, innerWidth, panelH);
   const tabs = rect(leftEdge, panel.y - 50, innerWidth, 44);
-  const mastH = compact ? 88 : 119;
+  const mastH = usable < 510 ? 72 : compact ? 82 : 108;
   const masthead = rect(leftEdge, tabs.y - mastH, innerWidth, mastH);
   const hero = rect(leftEdge, contentY, innerWidth, masthead.y - contentY - 10);
 
@@ -66,7 +66,7 @@ function computeLayout(metrics = {}) {
   const hand = rect(leftEdge, contentBottom - handH, innerWidth, handH);
   const actions = rect(leftEdge, hand.y - actionH - gap, innerWidth, actionH);
   const arena = rect(leftEdge, bottom(opponents) + gap, innerWidth, actions.y - bottom(opponents) - 2 * gap);
-  const dpr = clamp(num(metrics.dpr, num(metrics.pixelRatio, num(metrics.devicePixelRatio, 1))), 1, 2);
+  const dpr = clamp(num(metrics.dpr, num(metrics.pixelRatio, num(metrics.devicePixelRatio, 1))), 1, 3);
   const modalTop = capsule ? Math.max(safe.y, bottom(capsule)) : safe.y;
   const modalSafe = rect(safe.x,modalTop,safe.width,safeBottom-modalTop);
   return { width, height, dpr, safe, modalSafe, header, capsule, lobby: { masthead, hero, tabs, panel, dock },

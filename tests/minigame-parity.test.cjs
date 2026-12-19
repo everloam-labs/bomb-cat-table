@@ -72,6 +72,12 @@ test('3-track audio engine manages independent bgm, sfx, voice and pause/resume 
   assert.equal(bgm.paused, 1);
   audio.resumeAll();
   assert.equal(bgm.played, 2);
+  audio.setMuted(true);
+  assert.equal(bgm.paused, 2);
+  assert.equal(audio.playSfx('tap'), false);
+  assert.equal(createAudio(adapter).muted, true);
+  audio.setMuted(false);
+  assert.equal(bgm.played, 3);
   audio.toggleTrack('bgm');
   assert.equal(store.get('miao.bgm'), 'off');
   assert.equal(audio.getAudioState().sound.enabled, true);

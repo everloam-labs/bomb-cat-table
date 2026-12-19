@@ -26,7 +26,7 @@ function drawAudioRows(ctx,area,zones,audio,invalidate){
     };
     zones.push({id:'audio-vol-'+id,rect:rect(start-8,y-h/2,w+16,h),axis:'x',onTap:adjust,
       onScroll:(_,e)=>adjust(e),inertia:false});
-    if(i<2){ctx.fillStyle='#ffffff20';ctx.fillRect(x,y+h/2,area.width,1);}
+    if(i<2){ctx.fillStyle='rgba(255, 255, 255, 0.125)';ctx.fillRect(x,y+h/2,area.width,1);}
   });
 }
 module.exports={drawAudioRows};

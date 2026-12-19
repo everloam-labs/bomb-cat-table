@@ -38,7 +38,7 @@ test('layout: three portrait sizes leave safe hit zones, avoid the capsule and c
   for (const [width,height,top,bottomInset] of [[375,667,20,0],[390,844,47,34],[430,932,59,34]]) {
     const m = computeLayout({ width, height, safeArea: { top, left: 0, right: width, bottom: height - bottomInset },
       menuButton: { left: width - 99, right: width - 10, top: top + 6, bottom: top + 37 }, devicePixelRatio: 3 });
-    assert.equal(m.dpr, 2);
+    assert.equal(m.dpr, 3);
     assert.equal(intersects(m.header, m.capsule), false);
     const groups = [buttonRow(m.header, 4), buttonRow(m.lobby.tabs, 2),
       buttonRow({ ...m.lobby.panel, height: 44 }, 7), buttonRow(m.lobby.dock, 2), buttonRow(m.table.actions, 3)];
@@ -73,7 +73,7 @@ test('card-view paints all engine cards using shared tokens, not a second color 
     assert(ctx.calls.some(call => call[0] === 'fill' && call[1] === result.stock.faceStock), type);
     assert(ctx.calls.some(call => call[0] === 'fillText' && call[1] === engine.name(type)), type);
     assert(ctx.calls.some(call => call[0] === 'drawImage' && call[1] === image), type);
-    assert(ctx.calls.some(call => call[0] === 'stroke' && call[1] === theme.ink && call[2] === 2), type);
+    assert(ctx.calls.some(call => call[0] === 'stroke' && call[1] === theme.ink && call[2] === 1.4), type);
     assert.equal(ctx.styleStack.length, 0);
   }
   assert.deepEqual([...kinds].sort(), ['action','bomb','cat','defuse']);
@@ -267,4 +267,16 @@ test('input rejects release after swapping modal default-scoped repeated close c
   input.start(pointer(x + 2, y + 2, 30));
   input.end(pointer(x + 2, y + 2, 45));
   assert.equal(closed, 1);
+});
+
+test('iOS canvas clears every shadow field before translucent foreground paint', () => {
+  for (const draw of [drawCard, drawButton, drawModal, drawAvatar]) {
+    const ctx = recordingContext();
+    ctx.shadowOffsetX = 5;
+    draw(ctx, rect(0, 0, 220, 310), { type: 'attack', selected: true, label: '猫' });
+    assert.equal(ctx.shadowColor, 'rgba(0, 0, 0, 0)');
+    assert.deepEqual([ctx.shadowBlur, ctx.shadowOffsetX, ctx.shadowOffsetY], [0, 0, 0]);
+    assert.equal(ctx.styleStack.length, 0);
+  }
+  assert.equal(computeLayout({ pixelRatio: 4 }).dpr, 3);
 });

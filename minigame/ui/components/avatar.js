@@ -1,6 +1,6 @@
 'use strict';
 
-const { theme, box, roundedRect, text, imageContain, clamp } = require('../theme.js');
+const { clearShadow, theme, box, roundedRect, text, imageContain, clamp } = require('../theme.js');
 const { rect, right, bottom } = require('../layout.js');
 
 function drawAvatar(ctx, area, options = {}) {
@@ -27,6 +27,7 @@ function drawAvatar(ctx, area, options = {}) {
   text(ctx, label, area.x + area.width / 2, bottom(face) + 8,
     { size: 12, weight: 800, maxWidth: Math.max(1, area.width) });
   ctx.restore();
+  clearShadow(ctx);
   const badge = (value, x, y, fill) => {
     if (value == null) return;
     const w = String(value).length > 1 ? 28 : 22;

@@ -31,10 +31,11 @@ function fixture(router){
   };
   const adapter={storage:{get:key=>items.get(key),set:(key,value)=>items.set(key,value)},
     shareRoom(code,name){shared.push({query:'room='+code,name});return true;}};
-  const scene=createLobbyScene({adapter,manager:{go:(...args)=>moves.push(args)},services:{ctx,online,ai:{status:()=>({available:true})},input:{...router,setZones(x,scope){zones=x;router?.setZones(x,scope);}}}});
+  const audio=require('../minigame/platform/audio.js').createAudio(adapter);
+  const scene=createLobbyScene({adapter,manager:{go:(...args)=>moves.push(args)},services:{ctx,audio,online,ai:{status:()=>({available:true})},input:{...router,setZones(x,scope){zones=x;router?.setZones(x,scope);}}}});
   const room={code:'ABCD',phase:'lobby',maxSeats:4,fillBots:true,isHost:true,
     roster:[{name:'玩家',avatar:0,isHost:true,kind:'human',connected:true}],state:null};
-  return {scene,adapter,moves,calls,shared,room,ctx,
+  return {scene,audio,adapter,moves,calls,shared,room,ctx,
     begin(params){scene.enter(params);scene.resize(sizeA);scene.render();},
     emit(snapshot){sub?.onRoom(snapshot);},
     zone(id){return zones.find(x=>x.id===id);},
@@ -43,6 +44,14 @@ function fixture(router){
 test('lobby defaults to 4 seats, updates the full 2–8 roster, and starts solo through the scene manager',async()=>{
   const x=fixture();x.begin();await wait();
   assert.equal(x.scene.view().mode,'solo');assert.equal(x.scene.view().seats,4);
+  assert.equal(x.scene.view().configOpen,false);
+  assert.equal(x.zone('seats-4'),undefined);
+  x.tap('lobby-audio');
+  assert.equal(x.audio.muted,true);
+  assert.equal(require('../minigame/platform/audio.js').createAudio(x.adapter).muted,true);
+  x.tap('lobby-audio');assert.equal(x.audio.muted,false);
+  x.tap('solo-config');x.scene.render();
+  assert.equal(x.scene.view().configOpen,true);
   for(let i=2;i<=8;i++){x.tap('seats-'+i);x.scene.render();
     assert.equal(x.scene.view().button,'开始 '+i+' 人局');assert.equal(x.scene.view().roster.length,i);}
   x.tap('start-solo');
@@ -95,7 +104,8 @@ test('cold and hot room invites route to waiting lobby without restarting a matc
 function overlap(a,b){return a.x<b.x+b.width-.01&&b.x<a.x+a.width-.01&&a.y<b.y+b.height-.01&&b.y<a.y+a.height-.01;}
 for(const metric of [sizeA,sizeB])test('all main lobby controls fit and avoid overlapping at '+metric.width+'×'+metric.height,()=>{
   const x=fixture();x.begin();x.scene.resize(metric);x.scene.render();
-  const expected=['mode-solo','mode-online','seats-2','seats-3','seats-4','seats-5','seats-6','seats-7','seats-8','start-solo','open-codex','open-guide'];
+  x.tap('solo-config');x.scene.render();
+  const expected=['lobby-audio','solo-config','mode-solo','mode-online','seats-2','seats-3','seats-4','seats-5','seats-6','seats-7','seats-8','start-solo','open-codex','open-guide'];
   const zones=x.scene.view().controls.filter(z=>expected.includes(z.id));
   assert.equal(zones.length,expected.length);
   const safe=computeLayout(metric).safe;
@@ -167,4 +177,35 @@ test('redraw keeps a valid touch but a codex view swap rejects an old close gest
   router.start({...down,time:down.time+50});x.scene.render();
   router.end({...down,time:down.time+70});
   assert.equal(x.scene.view().modal,null);
+});
+
+test('online lobby reveals join controls only after tapping the secondary action',()=>{
+  const x=fixture();x.begin();x.tap('mode-online');x.scene.render();
+  assert.ok(x.zone('nickname')&&x.zone('create-room'));
+  assert.equal(x.zone('room-code'),undefined);
+  x.tap('join-toggle');x.scene.render();
+  assert.ok(x.zone('room-code')&&x.zone('join-room'));
+});
+
+test('all detail notes, combo rules and guide steps fit above their footer on small and tall screens',()=>{
+  for(const safe of [{x:0,y:56,width:320,height:512},computeLayout(sizeB).modalSafe]){
+    const ctx=canvasMock(),codex=createCodexModal(),paint=[];
+    ctx.measureText=v=>({width:Array.from(v).length*parseFloat(ctx.font.split(' ')[1])});
+    ctx.fillText=(value,x,y)=>paint.push({value:String(value),y,font:ctx.font});
+    for(const type of engine.keys){
+      paint.length=0;
+      codex.open(type);
+      const frame=codex.render(ctx,safe,null,[]);
+      const lines=paint.filter(p=>p.font.includes('15px')&&p.font.startsWith('600 '));
+      const full=lines.map(p=>p.value).join('');
+      assert.ok(full.includes(engine.C[type].note),type);
+      if(engine.cats.includes(type)||type==='wild')assert.ok(full.includes('对子：')&&full.includes('三张：'));
+      assert.ok(lines.every(p=>p.y+8<frame.footer.y),type);
+    }
+    paint.length=0;
+    const guide=createGuideModal(),frame=guide.render(ctx,safe,null,[]);
+    const body=paint.filter(p=>p.font.includes('14px'));
+    assert.ok(body.every(p=>p.y+7<frame.footer.y));
+    assert.equal(body.map(p=>p.value).join(''),guide.steps.map(s=>s.body).join(''));
+  }
 });

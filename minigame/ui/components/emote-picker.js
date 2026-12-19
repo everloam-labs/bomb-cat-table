@@ -1,7 +1,7 @@
 'use strict';
 
 
-const { box, text, imageContain } = require('../theme.js');
+const { clearShadow, box, text, imageContain } = require('../theme.js');
 const { rect } = require('../layout.js');
 const brain = require('../../core/ai-personas.js');
 
@@ -13,8 +13,8 @@ function createEmotePicker({ onPick, onClose } = {}) {
     const panel=rect(safe.x+9,Math.max(safe.y,(anchor??safe.y+safe.height*.68)-h-6),w,h);
     zones.push({id:'emote-backdrop',rect:safe,onTap:()=>onClose?.()});
     zones.push({id:'emote-panel',rect:panel,onTap:()=>{}});
-    ctx.save();ctx.shadowBlur=24;ctx.shadowColor='#100906bb';ctx.shadowOffsetY=6;
-    box(ctx,panel,'#2b1c17f2',null,16);ctx.restore();
+    ctx.save();ctx.shadowBlur=24;ctx.shadowColor='rgba(16, 9, 6, 0.733)';ctx.shadowOffsetY=6;
+    box(ctx,panel,'rgba(43, 28, 23, 0.949)',null,16);ctx.restore();clearShadow(ctx);
     const body=rect(panel.x+7,panel.y+6,w-14,h-12);
     const cols = 3, rows = 3, gap = 2;
     const cw = Math.floor((body.width - gap * (cols - 1)) / cols);

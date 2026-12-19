@@ -1,6 +1,6 @@
 'use strict';
 
-const { theme, box, text, roundedRect, clamp } = require('../theme.js');
+const { clearShadow, theme, box, text, roundedRect, clamp } = require('../theme.js');
 const { inset, rect, contains } = require('../layout.js');
 const BUTTONS = Object.freeze({
   primary: ['#ffc657','#a55918','#ffe69a',theme.ink],
@@ -20,11 +20,13 @@ function drawButton(ctx, area, options = {}) {
   if (disabled) ctx.globalAlpha *= 0.48;
   const grad = ctx.createLinearGradient?.(0,face.y,0,face.y+face.height);
   if (grad) { grad.addColorStop(0,tone[2]); grad.addColorStop(1,tone[0]); }
-  ctx.shadowColor='#11080488'; ctx.shadowBlur=7; ctx.shadowOffsetY=3;
+  ctx.save();
+  ctx.shadowColor='rgba(17, 8, 4, 0.533)'; ctx.shadowBlur=7; ctx.shadowOffsetY=3;
   box(ctx, area, tone[1], '#1c100d', radius);
-  ctx.shadowBlur=ctx.shadowOffsetY=0;
+  ctx.restore();
+  clearShadow(ctx);
   box(ctx, face, grad || tone[0], selected ? '#fff0bd' : '#281912', radius, selected ? 2 : 1.5);
-  box(ctx, inset(face,1), null, '#ffda922e', radius-1, 1);
+  box(ctx, inset(face,1), null, 'rgba(255, 218, 146, 0.18)', radius-1, 1);
   const cy = face.y + face.height * 0.53;
   if (variant === 'toggle') {
     const labelWidth = Math.max(1, face.width - 51);

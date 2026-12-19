@@ -1,6 +1,6 @@
 'use strict';
 
-const { theme, box, text, clamp, roundedRect } = require('../theme.js');
+const { clearShadow, theme, box, text, clamp, roundedRect } = require('../theme.js');
 const { rect, right, bottom, contains, MIN_TOUCH } = require('../layout.js');
 const { drawButton } = require('./button.js');
 
@@ -21,11 +21,13 @@ function modalLayout(host, options = {}) {
 function drawModal(ctx, host, options = {}) {
   const m = modalLayout(host, options);
   ctx.save();
-  ctx.fillStyle = '#100e20a6';
+  ctx.fillStyle = 'rgba(16, 14, 32, 0.651)';
   ctx.fillRect(0,0,ctx.canvas?.width||host.x+host.width,ctx.canvas?.height||host.y+host.height);
-  ctx.shadowColor='#110904bd';ctx.shadowBlur=25;ctx.shadowOffsetY=9;
+  ctx.save();
+  ctx.shadowColor='rgba(17, 9, 4, 0.741)';ctx.shadowBlur=25;ctx.shadowOffsetY=9;
   box(ctx,{...m.panel,y:m.panel.y+6},'#643719','#170c09',23);
-  ctx.shadowBlur=ctx.shadowOffsetY=0;
+  ctx.restore();
+  clearShadow(ctx);
   box(ctx,m.panel,'#1b3b2f','#c89352',22,2);
   roundedRect(ctx,m.panel,22);ctx.clip();
   const grad=ctx.createLinearGradient?.(0,m.header.y,0,m.body.y);

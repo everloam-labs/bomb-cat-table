@@ -5,12 +5,16 @@ const { CARD_STOCKS, cardKind } = require('../core/card-meta.js');
 const theme = Object.freeze({
   ink: '#231917', text: '#fff4d8', muted: '#d9cba4', gold: '#ffd86d',
   wood: '#89553a', woodHigh: '#b98357', woodLow: '#5a3426',
-  felt: '#194e40', feltDeep: '#13352d', shadow: '#091e1880',
-  cream: '#fff2cf', highlight: '#fff8de80', danger: '#cc594a',
+  felt: '#194e40', feltDeep: '#13352d', shadow: 'rgba(9, 30, 24, 0.502)',
+  cream: '#fff2cf', highlight: 'rgba(255, 248, 222, 0.502)', danger: '#cc594a',
   primary: '#ffda77', primaryHigh: '#fff0af', primaryLow: '#a9742e',
   font: '"PingFang SC", -apple-system, sans-serif', fontLabel: 15, fontSmall: 12, fontTitle: 22,
+  paper: {
+    cat: ['#fffefb', '#f4efe4'], action: ['#fff9e6', '#f4e2b8'],
+    defuse: ['#dcf6e6', '#bce2cc'], bomb: ['#302c2f', '#1b191c']
+  },
   radius: 13, minTouch: 44, cardStocks: CARD_STOCKS,
-  cardBack: Object.freeze({ faceStock: '#13352d', cutEdge: '#113526', cardShadow: '#091e1880', cutDepth: 2 }),
+  cardBack: Object.freeze({ faceStock: '#13352d', cutEdge: '#113526', cardShadow: 'rgba(9, 30, 24, 0.502)', cutDepth: 2 }),
 });
 
 function clamp(value, low, high) { return Math.max(low, Math.min(high, value)); }
@@ -60,4 +64,10 @@ function imageContain(ctx, image, rect) {
 }
 
 function stockFor(type) { return CARD_STOCKS[cardKind(type)]; }
-module.exports = { theme, clamp, roundedRect, box, text, imageContain, stockFor };
+function clearShadow(ctx) {
+  ctx.shadowColor = 'rgba(0, 0, 0, 0)';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 0;
+}
+module.exports = { clearShadow, theme, clamp, roundedRect, box, text, imageContain, stockFor };
