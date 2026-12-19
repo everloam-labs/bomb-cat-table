@@ -1,12 +1,14 @@
 'use strict';
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const SFX_DIR = path.join(ROOT, 'minigame/assets/sfx');
 const MANIFEST_PATH = path.join(ROOT, 'minigame/assets/manifest.json');
+const MANIFEST_JS_PATH = path.join(ROOT, 'minigame/assets/manifest.js');
 const SAMPLE_RATE = 16000;
 
 function hasFfmpeg() {
@@ -189,7 +191,7 @@ function writeAudioFile(stem, samples, useMp3) {
   fs.mkdirSync(SFX_DIR, { recursive: true });
   const wavBuf = encodeWav(samples);
   if (useMp3) {
-    const tmpWav = path.join(SFX_DIR, '.' + stem + '.tmp.wav');
+    const tmpWav = path.join(os.tmpdir(), 'miao-' + stem + '-' + process.pid + '.wav');
     const outMp3 = path.join(SFX_DIR, stem + '.mp3');
     fs.writeFileSync(tmpWav, wavBuf);
     const res = spawnSync('ffmpeg', ['-y', '-i', tmpWav, '-ar', String(SAMPLE_RATE), '-ac', '1', '-b:a', stem === 'bgm' ? '48k' : '32k', outMp3], { stdio: 'ignore' });
@@ -230,7 +232,9 @@ function buildAudio() {
     manifest.foley[name] = { path: out.rel, bytes: out.bytes };
     added += out.bytes;
   }
-  fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + '\n');
+  const jsonText = JSON.stringify(manifest, null, 2) + '\n';
+  fs.writeFileSync(MANIFEST_PATH, jsonText);
+  fs.writeFileSync(MANIFEST_JS_PATH, "'use strict';\nmodule.exports = " + jsonText.trimEnd() + ';\n');
   return { bgm: bgm.rel, foleyCount: Object.keys(FOLEY_SPECS).length, addedBytes: added, format: useMp3 ? 'mp3' : 'wav' };
 }
 

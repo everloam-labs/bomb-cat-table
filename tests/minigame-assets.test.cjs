@@ -156,9 +156,27 @@ test('the asset tree is fully represented in the manifest and fits its 2.8 MiB b
     ...Object.values(manifest.emotes), ...Object.values(manifest.sfx),
     ...(manifest.bgm ? [manifest.bgm] : []), ...Object.values(manifest.foley || {}),
     manifest.back, manifest.bgLobby, manifest.bgTable];
-  const expected = ['assets/manifest.json', ...entries.map(info => info.path)].sort();
+  const expected = ['assets/manifest.js', 'assets/manifest.json', ...entries.map(info => info.path)].sort();
   const all = walk(ASSETS);
   assert.deepEqual(all.map(file => path.relative(MINIGAME, file).split(path.sep).join('/')).sort(), expected);
   const bytes = all.reduce((sum, file) => sum + fs.statSync(file).size, 0);
   assert.ok(bytes <= 2.8 * 1024 * 1024, bytes + ' bytes');
+});
+
+test('minigame runtime JS never uses require() on .json files (unsupported in WeChat Mini Games)', () => {
+  function walkJs(dir) {
+    return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) return walkJs(full);
+      return entry.name.endsWith('.js') ? [full] : [];
+    });
+  }
+  const offenders = [];
+  for (const file of walkJs(MINIGAME)) {
+    const src = fs.readFileSync(file, 'utf8');
+    if (/require\s*\(\s*['"][^'"]+\.json['"]\s*\)/.test(src)) {
+      offenders.push(path.relative(ROOT, file));
+    }
+  }
+  assert.deepEqual(offenders, [], 'WeChat Mini Game runtime cannot require() .json modules');
 });

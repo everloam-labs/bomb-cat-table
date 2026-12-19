@@ -1,5 +1,16 @@
 'use strict';
 
+// Defensive ES2022 polyfills for older WeChat iOS/Android base libraries.
+if (typeof Object.hasOwn !== 'function') {
+  Object.hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(Object(obj), key);
+}
+if (typeof Array.prototype.at !== 'function') {
+  Array.prototype.at = function at(n) {
+    const i = Math.trunc(n) || 0;
+    return this[i < 0 ? this.length + i : i];
+  };
+}
+
 const { createAdapter } = require('./platform/adapter.js');
 const { createAudio } = require('./platform/audio.js');
 const { createOnlineClient } = require('./net/online-client.js');
@@ -121,6 +132,23 @@ function boot() {
   return app;
 }
 
-if (typeof wx !== 'undefined') boot();
+if (typeof wx !== 'undefined') {
+  try {
+    boot();
+  } catch (err) {
+    console.error('[minigame boot error]', err);
+    try {
+      const c = wx.createCanvas?.();
+      const g = c?.getContext?.('2d');
+      if (g) {
+        g.fillStyle = '#3b1111';
+        g.fillRect(0, 0, c.width || 375, c.height || 667);
+        g.fillStyle = '#ffe29b';
+        g.font = '14px sans-serif';
+        g.fillText('启动失败: ' + String(err?.message || err).slice(0, 60), 16, 120);
+      }
+    } catch {}
+  }
+}
 
 module.exports = { SceneManager, createGame, boot };

@@ -328,7 +328,7 @@ function createTableScene(context,deps={}){
   };
   const {drawCard,drawButton,drawModal,drawAvatar,drawToast}=components;
   const {createAssetPool}=deps.assets??require('../ui/assets.js');
-  const manifest=deps.manifest??require('../assets/manifest.json');
+  const manifest=deps.manifest??require('../assets/manifest.js');
   const now=deps.now??Date.now;
   const media=services.assets??services.media??createAssetPool({manifest,createImage:()=>adapter.createImage?.()??canvas?.createImage?.(),onChange:invalidate});
   let disposed=false,subscribers=[],canvas,ctx,bounds,metrics,zones=[],plane={},overlay=null,overlayScroll=0,handScroll=0;

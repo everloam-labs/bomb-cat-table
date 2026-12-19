@@ -3,6 +3,7 @@
   "projectname": "亮境工坊",
   "compileType": "game",
   "setting": {
-    "es6": true
+    "es6": true,
+    "enhance": true
   }
 }

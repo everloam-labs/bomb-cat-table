@@ -22,7 +22,7 @@ function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'asset
   try { adapter.setInnerAudioOption?.({ obeyMuteSwitch: false, mixWithOther: true }); } catch {}
   let assetsManifest = manifest;
   if (!assetsManifest) {
-    try { assetsManifest = require('../assets/manifest.json'); } catch { assetsManifest = {}; }
+    try { assetsManifest = require('../assets/manifest.js'); } catch { assetsManifest = {}; }
   }
   const readTrack = (name) => {
     const [mKey, vKey, defVol] = KEYS[name];

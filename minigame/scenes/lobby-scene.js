@@ -343,15 +343,16 @@ function installLobby(app) {
   const {manager,adapter,services}=app;
   const paint=()=>manager.invalidate();
   services.input=createInput({invalidate:paint});
-  services.assets=createAssetPool({createImage:()=>adapter.createImage(),manifest:require('../assets/manifest.json'),onChange:paint});
+  services.assets=createAssetPool({createImage:()=>adapter.createImage(),manifest:require('../assets/manifest.js'),onChange:paint});
   let lastCanvasMetrics='';
   services.prepareCanvas=metrics=>{
     if(!services.canvas||!services.ctx)return;
     const {width,height,dpr}=computeLayout(metrics),Density=dpr||1;
     const key=width+'x'+height+'@'+Density;
-    if(key===lastCanvasMetrics)return;
-    lastCanvasMetrics=key;
-    services.canvas.width=Math.round(width*Density);services.canvas.height=Math.round(height*Density);
+    if(key!==lastCanvasMetrics){
+      lastCanvasMetrics=key;
+      services.canvas.width=Math.round(width*Density);services.canvas.height=Math.round(height*Density);
+    }
     services.ctx.setTransform?.(Density,0,0,Density,0,0);
   };
   function touch(kind,event){
