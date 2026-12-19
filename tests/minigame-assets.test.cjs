@@ -6,6 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { inflateSync } = require('node:zlib');
 const engine = require('../dist/engine.js');
+const { faces } = require('../dist/ai-personas.js');
 const manifest = require('../minigame/assets/manifest.json');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -106,6 +107,18 @@ test('all playable and remaining original art is discoverable at full PNG qualit
   for (const id of source) checkImage(manifest.cards[id], 'cards/' + id + '.png', pngDimensions, 256, 320);
 });
 
+test('every card has a transparent 64px Web role glyph, not one generic action mark', () => {
+  assert.deepEqual(Object.keys(manifest.cardIcons), engine.keys);
+  for (const type of engine.keys) {
+    const filename = 'card-icons/' + type + '.png';
+    checkImage(manifest.cardIcons[type], filename, pngDimensions, 64, 64);
+    const bytes = bytesFor(manifest.cardIcons[type], filename);
+    assert.equal(bytes[25], 6, filename + ' should use RGBA');
+  }
+  assert.notDeepEqual(bytesFor(manifest.cardIcons.shuffle, 'card-icons/shuffle.png'),
+    bytesFor(manifest.cardIcons.swap_tb, 'card-icons/swap_tb.png'), 'same ink but different Web SVG shapes');
+});
+
 test('avatars, expressions and card back match the source inventory', () => {
   const names = fs.readdirSync(ARTDIR);
   const avatars = names.filter(name => /^avatar\d+\.svg$/.test(name)).map(name => name.slice(6, -4)).sort();
@@ -114,6 +127,7 @@ test('avatars, expressions and card back match the source inventory', () => {
   assert.ok(emotes.length >= 9, 'less than nine source stickers');
   assert.deepEqual(Object.keys(manifest.avatars).sort(), avatars);
   assert.deepEqual(Object.keys(manifest.emotes).sort(), emotes);
+  assert.deepEqual(emotes, Object.keys(faces).sort(), 'native emote IDs are exactly the original Web IDs');
   for (const id of avatars) checkImage(manifest.avatars[id], 'avatars/avatar' + id + '.png', pngDimensions, 120, 128);
   for (const name of emotes) checkImage(manifest.emotes[name], 'emotes/emote-' + name + '.png', pngDimensions, 120, 128);
   checkImage(manifest.back, 'back.png', pngDimensions, 210, 320);
@@ -143,6 +157,18 @@ test('all existing MP3 tracks are copied byte-for-byte', () => {
   }
 });
 
+test('native CommonJS manifest matches the JSON tooling manifest', () => {
+  const native = require('../minigame/assets/manifest.js');
+  assert.deepEqual(native, manifest);
+  for (const scene of ['lobby-scene.js', 'table-scene.js']) {
+    const scenePath = path.join(MINIGAME, 'scenes', scene);
+    if (!fs.existsSync(scenePath)) continue; // The asset pipeline can run before scene delivery.
+    const code = fs.readFileSync(scenePath, 'utf8');
+    assert.doesNotMatch(code, /require\s*\(\s*['"][^'"]*\.json['"]\s*\)/, scene);
+    assert.match(code, /require\s*\(\s*['"]\.\.\/assets\/manifest\.js['"]\s*\)/, scene);
+  }
+});
+
 test('the asset tree is fully represented in the manifest and fits its 2.8 MiB budget', () => {
   function walk(dir) {
     return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
@@ -152,9 +178,9 @@ test('the asset tree is fully represented in the manifest and fits its 2.8 MiB b
       return [full];
     });
   }
-  const entries = [...Object.values(manifest.cards), ...Object.values(manifest.avatars),
+  const entries = [...Object.values(manifest.cards), ...Object.values(manifest.cardIcons), ...Object.values(manifest.avatars),
     ...Object.values(manifest.emotes), ...Object.values(manifest.sfx), manifest.back, manifest.bgLobby, manifest.bgTable];
-  const expected = ['assets/manifest.json', ...entries.map(info => info.path)].sort();
+  const expected = ['assets/manifest.json', 'assets/manifest.js', ...entries.map(info => info.path)].sort();
   const all = walk(ASSETS);
   assert.deepEqual(all.map(file => path.relative(MINIGAME, file).split(path.sep).join('/')).sort(), expected);
   const bytes = all.reduce((sum, file) => sum + fs.statSync(file).size, 0);

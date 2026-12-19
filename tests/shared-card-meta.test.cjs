@@ -86,12 +86,13 @@ test('UMD module dynamically includes a future skill and a future regular cat', 
   assert.equal(QUIPS.new_cat, '新猫描述');
 });
 
-test('the five generated modules load from the minigame package without Web imports', () => {
+test('all generated modules load from the minigame package without Web imports', () => {
   const miniEngine = require('../minigame/core/engine.js');
   assert.deepEqual(miniEngine.keys, engine.keys);
   assert.equal(typeof require('../minigame/core/ai-personas.js').assign, 'function');
   assert.equal(typeof require('../minigame/core/session.js').resume, 'function');
   assert.equal(typeof require('../minigame/core/opening.js').plan, 'function');
+  assert.equal(typeof require('../minigame/core/motion-plan.js').handThrow, 'function');
   const generatedMeta = require('../minigame/core/card-meta.js');
   assert.deepEqual(generatedMeta.QUIPS, meta.QUIPS);
   assert.equal(generatedMeta.deckCountSummary('swap_hand'), meta.deckCountSummary('swap_hand'));
@@ -106,7 +107,7 @@ test('the five generated modules load from the minigame package without Web impo
 test('sync detects missing or changed bytes without repairing them in check mode', t => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'bombcat-core-'));
   t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
-  const inputs = ['dist/engine.js', 'dist/ai-personas.js', 'dist/session.js', 'dist/opening.js',
+  const inputs = ['dist/engine.js', 'dist/ai-personas.js', 'dist/session.js', 'dist/opening.js', 'dist/motion.js',
     'shared/card-meta.js', 'tools/sync-minigame-core.cjs'];
   for (const file of inputs) {
     const target = path.join(fixture, file);

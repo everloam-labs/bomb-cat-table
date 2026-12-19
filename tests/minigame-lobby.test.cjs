@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const engine=require('../minigame/core/engine.js');
-const {createLobbyScene}=require('../minigame/scenes/lobby-scene.js');
+const {createLobbyScene,lobbyGeometry}=require('../minigame/scenes/lobby-scene.js');
 const {createCodexModal}=require('../minigame/scenes/codex-modal.js');
 const {createGuideModal}=require('../minigame/scenes/guide-modal.js');
 const {computeLayout}=require('../minigame/ui/layout.js');
@@ -62,10 +62,11 @@ test('codex lists every engine card, the six-cat category and uninterrupted deta
 });
 test('guide models all three real game stages and its footer opens the full codex',()=>{
   const x=fixture();x.begin();x.tap('open-guide');x.scene.render();
-  assert.deepEqual(x.scene.getGuide().steps.map(s=>s.title.match(/^\d{2}/)[0]),['01','02','03']);
-  assert.match(x.scene.getGuide().steps[0].body,/摸一张/);
-  assert.match(x.scene.getGuide().steps[1].body,/自动消耗/);
-  assert.match(x.scene.getGuide().steps[2].body,/五种不同牌/);
+  assert.deepEqual(x.scene.getGuide().steps.map(s=>s.title.match(/^\d/)[0]),['1','2','3']);
+  assert.deepEqual(x.scene.getGuide().steps.map(s=>engine.C[s.type].art),[2,0,12]);
+  assert.match(x.scene.getGuide().steps[0].body,/摸牌结束回合/);
+  assert.match(x.scene.getGuide().steps[1].body,/自动耗泻火/);
+  assert.match(x.scene.getGuide().steps[2].body,/五张不同牌/);
   x.tap('guide-codex');assert.equal(x.scene.view().modal,'codex');
   assert.equal(x.scene.getCodex().view().types.length,engine.keys.length);
 });
@@ -167,4 +168,57 @@ test('redraw keeps a valid touch but a codex view swap rejects an old close gest
   router.start({...down,time:down.time+50});x.scene.render();
   router.end({...down,time:down.time+70});
   assert.equal(x.scene.view().modal,null);
+});
+
+for(const metric of [sizeA,sizeB])test('reference fan precedes the wood tray, dock fits, and all painted lanterns remain tappable at '+metric.width+'×'+metric.height,()=>{
+  const g=lobbyGeometry(metric);const x=fixture();x.begin();x.scene.resize(metric);x.scene.render();
+  assert.ok(g.hero.y+g.hero.height<g.tray.y);
+  assert.ok(g.title.y>g.tray.y);
+  assert.ok(g.tabs.y>g.title.y+g.title.height);
+  assert.ok(g.dock.y>g.panel.y+g.panel.height);
+  assert.ok(g.dock.y+g.dock.height<g.tray.y+g.tray.height);
+  assert.ok(g.tray.y+g.tray.height<=g.safe.y+g.safe.height);
+  for(let i=0;i<3;i++){
+    const zone=x.zone('lantern-'+i);assert.ok(zone);
+    assert.equal(zone.rect.width,44);assert.equal(zone.rect.height,44);
+    assert.ok(!overlap(zone.rect,g.capsule));
+  }
+});
+test('waiting-room controls follow the Web order without reintroducing its WebRTC controls',async()=>{
+  const x=fixture();x.begin();x.tap('mode-online');x.scene.render();
+  await x.tap('create-room');x.emit(x.room);x.scene.render();
+  assert.ok(x.zone('share-room').rect.y<x.zone('room-seats-4').rect.y);
+  assert.ok(x.zone('room-seats-4').rect.y<x.zone('room-ai')?.rect.y || !x.zone('room-ai'));
+  assert.ok(x.zone('room-seats-4').rect.y<x.zone('start-room').rect.y);
+  assert.equal(x.zone('open-guide'),undefined);
+  assert.ok(!x.scene.view().controls.some(z=>/mic/.test(z.id)));
+});
+
+test('390 portrait lifts only the live fan and caption, without moving the tray or 375 layout',()=>{
+  const tall=lobbyGeometry(sizeB),compact=lobbyGeometry(sizeA),x=fixture();x.begin();x.scene.resize(sizeB);x.scene.render();
+  assert.equal(tall.tray.y-(tall.hero.y+tall.hero.height),38);
+  assert.equal(compact.tray.y-(compact.hero.y+compact.hero.height),10);
+  assert.equal(tall.tabs.y,tall.tray.y+82);
+  assert.equal(tall.dock.y,tall.panel.y+195);
+  assert.ok(tall.hero.y>tall.capsule.y+tall.capsule.height);
+  for(let i=1;i<=4;i++){
+    const r=x.zone('hero-'+i).rect;
+    assert.ok(!overlap(r,tall.capsule),'fan touches capsule');
+    assert.ok(!overlap(r,tall.tray),'fan touches tray');
+  }
+  const waiting=lobbyGeometry(sizeB,true);
+  assert.equal(waiting.tray.y-(waiting.hero.y+waiting.hero.height),10);
+});
+test('plainLabel removes the shared face icon only on explicit request',()=>{
+  const {drawCard}=require('../minigame/ui/components/card-view.js');
+  const art={width:320,height:320},icon={width:64,height:64};
+  const labels=[],images=[], ctx=canvasMock();ctx.drawImage=(...args)=>images.push(args[0]);
+  ctx.fillText=(label,...rest)=>labels.push(label);
+  const rect={x:0,y:0,width:80,height:118};
+  drawCard(ctx,rect,{type:'bomb',image:art,icon});
+  assert.ok(images.includes(icon));assert.ok(labels.includes(engine.name('bomb')));
+  images.length=0;labels.length=0;
+  drawCard(ctx,rect,{type:'bomb',image:art,icon,plainLabel:true});
+  assert.equal(images.includes(icon),false);
+  assert.ok(images.includes(art));assert.ok(labels.includes(engine.name('bomb')));
 });
