@@ -8,7 +8,7 @@ const theme = Object.freeze({
   felt: '#194e40', feltDeep: '#13352d', shadow: '#091e1880',
   cream: '#fff2cf', highlight: '#fff8de80', danger: '#cc594a',
   primary: '#ffda77', primaryHigh: '#fff0af', primaryLow: '#a9742e',
-  font: 'sans-serif', fontLabel: 15, fontSmall: 12, fontTitle: 22,
+  font: '"PingFang SC", -apple-system, sans-serif', fontLabel: 15, fontSmall: 12, fontTitle: 22,
   radius: 13, minTouch: 44, cardStocks: CARD_STOCKS,
   cardBack: Object.freeze({ faceStock: '#13352d', cutEdge: '#113526', cardShadow: '#091e1880', cutDepth: 2 }),
 });

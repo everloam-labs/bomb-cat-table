@@ -23,14 +23,20 @@ function drawCard(ctx, area, options = {}) {
   ctx.save();
   ctx.translate(cx, cy);
   if (angle) ctx.rotate(angle);
-  ctx.shadowColor="#130b0980";ctx.shadowBlur=w*.12;ctx.shadowOffsetY=3;
   const depth = stock.cutDepth || 2;
   if (selected && !back) {
-    box(ctx, rect(local.x - 2.5, local.y - 2.5, w + 5, h + 5), null, '#ffd278', r + 2, 2.6);
+    ctx.shadowColor = 'rgba(255, 207, 80, 0.45)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 1;
+    box(ctx, rect(local.x - 2, local.y - 2, w + 4, h + 4), null, '#ffdc71', r + 1.5, 2.6);
+    ctx.shadowOffsetY = ctx.shadowBlur = 0;
+  } else {
+    ctx.shadowColor = 'rgba(18, 32, 25, 0.36)';
+    ctx.shadowBlur = 7;
+    ctx.shadowOffsetY = 3.5;
   }
-  box(ctx, rect(local.x + 0.6, local.y + depth + 2, w, h), stock.cardShadow || theme.shadow, null, r);
-  box(ctx, rect(local.x, local.y + depth, w, h), stock.cutEdge, theme.ink, r, 1);
-  ctx.shadowOffsetY=ctx.shadowBlur=0;
+  box(ctx, rect(local.x, local.y + depth, w, h), stock.cutEdge, null, r, 0);
+  ctx.shadowOffsetY = ctx.shadowBlur = 0;
   box(ctx, local, stock.faceStock, theme.ink, r, 2);
   roundedRect(ctx, rect(local.x + 1, local.y + 1, w - 2, h - 2), r - 1);
   ctx.clip();
@@ -72,7 +78,7 @@ function drawCard(ctx, area, options = {}) {
       const glyph=kind==='cat'?0:size*1.18;
       const y=local.y+strip/2;
       if(glyph)icon(ctx,type,center-title.length*size/2,y,size,tint);
-      text(ctx,title,center+glyph/2,y,{color:ink,size,weight:900,maxWidth:Math.max(1,visible-glyph-3)});
+      text(ctx,title,center+glyph/2,y,{color:ink,size,weight:700,maxWidth:Math.max(1,visible-glyph-3)});
       ctx.save();
       roundedRect(ctx, picture, r - 1); ctx.clip();
       if (!imageContain(ctx, image, picture)) {
