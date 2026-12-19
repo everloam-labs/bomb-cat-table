@@ -16,6 +16,15 @@ function decisionPayload(data) {
   return result;
 }
 
+// The backend records recommendations, not committed engine events. Even its
+// "decision" field can contain a secret placement or a candidate hand. Expose
+// only a fixed countable marker for normal turns; skip all private phases.
+function projectTrace(entries) {
+  if (!Array.isArray(entries)) return [];
+  return entries.slice(-30).filter(entry => entry?.phase === 'turn')
+    .map(() => ({ event: 'ai-turn' }));
+}
+
 function createAiClient(adapter, { apiBase = API_BASE, normalMs = 4800, fastMs = 2600 } = {}) {
   async function status() {
     try {
@@ -41,10 +50,9 @@ function createAiClient(adapter, { apiBase = API_BASE, normalMs = 4800, fastMs =
       if (value?.fallback) return value.reason === 'round_budget' ? { fallback: true, reason: 'round_budget' } : FALLBACK;
       const actionIndex = value?.actionIndex;
       if (!Number.isInteger(actionIndex) || actions[actionIndex]?.index !== actionIndex) return FALLBACK;
-      return {
-        actionIndex,
-        quip: typeof value.quip === 'string' ? value.quip.replace(/[<>\r\n]/g, '').slice(0, 64) : '',
-      };
+      // The model sees the acting seat's hidden view. Its freeform text is
+      // not safe to display, even though its allowlisted action index is.
+      return { actionIndex, quip: '' };
     } catch { return FALLBACK; }
   }
 
@@ -57,9 +65,7 @@ function createAiClient(adapter, { apiBase = API_BASE, normalMs = 4800, fastMs =
         url: apiBase + '/api/ai-trace?roundId=' + encodeURIComponent(roundId),
         headers: { 'X-Final-Seats': order, 'Cache-Control': 'no-store' }, timeout: 3000,
       });
-      // Reuse the existing bounded action-summary endpoint. No additional
-      // model traces or reasoning data are requested.
-      if (result.status === 200 && Array.isArray(result.data?.aiTrace)) return result.data.aiTrace.slice(-30);
+      if (result.status === 200) return projectTrace(result.data?.aiTrace);
     } catch { /* Expired traces and offline play are expected. */ }
     return [];
   }
@@ -67,4 +73,4 @@ function createAiClient(adapter, { apiBase = API_BASE, normalMs = 4800, fastMs =
   return { status, decide, trace };
 }
 
-module.exports = { createAiClient };
+module.exports = { createAiClient, projectTrace };

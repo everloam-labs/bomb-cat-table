@@ -233,18 +233,27 @@ test('AI status, legitimate selection, trace headers and offline/HTTP/timeout/in
   const m = makeWx(), adapter = createAdapter(m.wxHost);
   const ai = createAiClient(adapter, {normalMs: 30, fastMs: 10});
   const payload = { legalActions: [{index: 0, desc: '摸牌'}], phase: 'turn' };
-  const trace = [{seatName: '乌龙', thought: '先留住保命牌', decision: '摸牌'}];
+  const trace = [
+    {phase: 'turn', seatName: '乌龙', thought: 'PRIVATE RANK', decision: 'PRIVATE CANDIDATE COMBO',
+      quip: 'PRIVATE MODEL TEXT', ms: 37, nested: {detail: 'PRIVATE NESTED'}},
+    {phase: 'defuse', decision: 'PRIVATE BOMB POSITION'},
+    {phase: 'reaction', decision: 'PRIVATE PASSED VETO'},
+    {phase: 'emote_reply', decision: 'PRIVATE EMOTE MODEL TEXT'},
+    {phase: 'unrecognized', event: 'injected field'},
+  ];
   m.fixture(req => {
     const data = req.url.endsWith('/api/ai-status') ? {available: true, models: ['mock']}
       : req.url.includes('/api/ai-trace?') ? {aiTrace: trace} : {actionIndex: 0, quip: '摸牌'};
     req.success({statusCode: 200, data});
   });
   assert.deepEqual(await ai.status(), {available: true, models: ['mock']});
-  assert.deepEqual(await ai.decide(payload), {actionIndex: 0, quip: '摸牌'});
+  assert.deepEqual(await ai.decide(payload), {actionIndex: 0, quip: ''});
   assert.equal(m.requests.at(-1).timeout, 30);
   await ai.decide({...payload, privateFixture: ['must not be sent']});
   assert.equal(Object.hasOwn(m.requests.at(-1).data, 'privateFixture'), false);
-  assert.deepEqual(await ai.trace('sample-round', [1, 0]), trace);
+  assert.deepEqual(await ai.trace('sample-round', [1, 0]), [{event: 'ai-turn'}]);
+  m.fixture(req => req.success({statusCode: 200, data: {aiTrace: new Array(50).fill(trace[0])}}));
+  assert.deepEqual(await ai.trace('sample-round', [1, 0]), new Array(30).fill({event: 'ai-turn'}));
   assert.equal(m.requests.at(-1).header['X-Final-Seats'], '10');
   assert.deepEqual(await ai.trace('sample-round', [1, 1]), []);
   m.fixture(req => req.success({statusCode: 200, data: {actionIndex: 5}}));
@@ -258,6 +267,31 @@ test('AI status, legitimate selection, trace headers and offline/HTTP/timeout/in
   assert.deepEqual(await ai.decide({...payload, phase: 'reaction'}), {fallback: true});
   assert.equal(m.requests.at(-1).timeout, 10);
   assert.equal(aborts, 1);
+});
+
+test('room callbacks and latest snapshot never expose raw model trace or speech', () => {
+  const m = makeWx(), clock = timers(), seen = [];
+  const client = createOnlineClient(createAdapter(m.wxHost), {timers: clock});
+  client.connect({code: 'ABCD', onRoom: msg => seen.push(msg)});
+  const socket = m.sockets[0];
+  socket.emit('open');
+  socket.receive({type: 'joined', code: 'ABCD', token: Buffer.from('fixture-only').toString('hex')});
+  const input = {type: 'room', code: 'ABCD', phase: 'play', state: {
+    phase: 'turn', turn: 4, log: ['public action'],
+    speech: {thinking: false, text: 'PRIVATE hand', seat: 1},
+    aiTrace: [{phase: 'turn', decision: 'PRIVATE option', thought: 'PRIVATE hidden hand', quip: 'PRIVATE model'}],
+  }};
+  socket.receive(input);
+  assert.deepEqual(seen[0].state, {phase: 'turn', turn: 4, log: ['public action']});
+  assert.deepEqual(client.getSnapshot(), seen[0]);
+  input.state.phase = 'end';
+  input.state.aiTrace.push({phase: 'defuse', decision: 'PRIVATE bomb slot'});
+  socket.receive(input);
+  assert.deepEqual(seen[1].state, {phase: 'end', turn: 4, log: ['public action'], aiTrace: [{event:'ai-turn'}]});
+  assert.deepEqual(client.getSnapshot(), seen[1]);
+  assert.equal(JSON.stringify(seen).includes('PRIVATE'), false);
+  assert.equal(input.state.speech.text, 'PRIVATE hand');
+  client.disconnect();
 });
 
 test('audio persists mute and volume; one live voice, quick-repeat cooldown, priority and defuse completion', async () => {
