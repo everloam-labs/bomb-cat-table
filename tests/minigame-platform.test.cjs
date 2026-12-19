@@ -247,13 +247,18 @@ test('AI status, legitimate selection, trace headers and offline/HTTP/timeout/in
     req.success({statusCode: 200, data});
   });
   assert.deepEqual(await ai.status(), {available: true, models: ['mock']});
-  assert.deepEqual(await ai.decide(payload), {actionIndex: 0, quip: ''});
+  assert.deepEqual(await ai.decide(payload), {actionIndex: 0, quip: '摸牌'});
   assert.equal(m.requests.at(-1).timeout, 30);
   await ai.decide({...payload, privateFixture: ['must not be sent']});
   assert.equal(Object.hasOwn(m.requests.at(-1).data, 'privateFixture'), false);
-  assert.deepEqual(await ai.trace('sample-round', [1, 0]), [{event: 'ai-turn'}]);
+  const projected = await ai.trace('sample-round', [1, 0]);
+  assert.equal(projected.length, 4);
+  assert.equal(projected[0].seatName, '乌龙');
+  assert.equal(projected[0].thought, 'PRIVATE RANK');
+  assert.equal(projected[0].ms, 37);
+  assert.equal(Object.hasOwn(projected[0], 'nested'), false);
   m.fixture(req => req.success({statusCode: 200, data: {aiTrace: new Array(50).fill(trace[0])}}));
-  assert.deepEqual(await ai.trace('sample-round', [1, 0]), new Array(30).fill({event: 'ai-turn'}));
+  assert.equal((await ai.trace('sample-round', [1, 0])).length, 40);
   assert.equal(m.requests.at(-1).header['X-Final-Seats'], '10');
   assert.deepEqual(await ai.trace('sample-round', [1, 1]), []);
   m.fixture(req => req.success({statusCode: 200, data: {actionIndex: 5}}));
@@ -269,7 +274,7 @@ test('AI status, legitimate selection, trace headers and offline/HTTP/timeout/in
   assert.equal(aborts, 1);
 });
 
-test('room callbacks and latest snapshot never expose raw model trace or speech', () => {
+test('room callbacks keep sanitized speech and expose post-game AI trace only at settlement', () => {
   const m = makeWx(), clock = timers(), seen = [];
   const client = createOnlineClient(createAdapter(m.wxHost), {timers: clock});
   client.connect({code: 'ABCD', onRoom: msg => seen.push(msg)});
@@ -278,19 +283,23 @@ test('room callbacks and latest snapshot never expose raw model trace or speech'
   socket.receive({type: 'joined', code: 'ABCD', token: Buffer.from('fixture-only').toString('hex')});
   const input = {type: 'room', code: 'ABCD', phase: 'play', state: {
     phase: 'turn', turn: 4, log: ['public action'],
-    speech: {thinking: false, text: 'PRIVATE hand', seat: 1},
-    aiTrace: [{phase: 'turn', decision: 'PRIVATE option', thought: 'PRIVATE hidden hand', quip: 'PRIVATE model'}],
+    speech: {id: 7, thinking: false, text: '下家自求多福！', seat: 1},
+    aiTrace: [{phase: 'turn', seatName: '团子', decision: '摸牌', thought: '前期安全先囤牌', quip: '下家自求多福！', ms: 120}],
   }};
   socket.receive(input);
-  assert.deepEqual(seen[0].state, {phase: 'turn', turn: 4, log: ['public action']});
+  assert.deepEqual(seen[0].state, {
+    phase: 'turn', turn: 4, log: ['public action'],
+    speech: {id: 7, seat: 1, text: '下家自求多福！', thinking: false},
+  });
+  assert.equal(Object.hasOwn(seen[0].state, 'aiTrace'), false);
   assert.deepEqual(client.getSnapshot(), seen[0]);
   input.state.phase = 'end';
-  input.state.aiTrace.push({phase: 'defuse', decision: 'PRIVATE bomb slot'});
+  input.state.aiTrace.push({phase: 'defuse', seatName: '团子', decision: '埋牌顶', thought: '单挑直接坑下家', quip: '', ms: 90});
   socket.receive(input);
-  assert.deepEqual(seen[1].state, {phase: 'end', turn: 4, log: ['public action'], aiTrace: [{event:'ai-turn'}]});
+  assert.equal(seen[1].state.aiTrace.length, 2);
+  assert.equal(seen[1].state.aiTrace[0].thought, '前期安全先囤牌');
+  assert.equal(seen[1].state.aiTrace[1].decision, '埋牌顶');
   assert.deepEqual(client.getSnapshot(), seen[1]);
-  assert.equal(JSON.stringify(seen).includes('PRIVATE'), false);
-  assert.equal(input.state.speech.text, 'PRIVATE hand');
   client.disconnect();
 });
 

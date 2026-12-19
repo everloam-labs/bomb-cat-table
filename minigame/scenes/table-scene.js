@@ -49,11 +49,12 @@ function projectRoom(snapshot){
     if(src.phase==='alter')pending={top:src.actor===0?cards(q.top):[]};
     if(src.phase==='reclaim')pending={paid:(q.paid??[]).filter(Number.isInteger)};
   }
-  const {roundId,reactionId,actor,dir,due,turn,serial,winner,serverNow,canReact,reactionEndsAt,openingHand,fiveEnabled}=src;
+  const {roundId,reactionId,actor,dir,due,turn,serial,winner,serverNow,canReact,reactionEndsAt,openingHand,fiveEnabled,speech,aiTrace}=src;
   const state={roundId,reactionId,actor,dir,due,turn,serial,winner,serverNow,canReact,reactionEndsAt,openingHand,fiveEnabled,
     deck:Array.from({length:src.deck?.length??0},()=>null),phase:src.phase,n:players.length,p:players,pending,discard:cards(src.discard),
     stamps:(src.stamps??[]).filter(k=>Object.hasOwn(STAMPS,k)),dead:(src.dead??[]).filter(Number.isInteger),event:event(src.event),
-    face:event(src.face),log:(src.log??[]).slice(0,160).map(event).filter(Boolean)};
+    face:event(src.face),log:(src.log??[]).slice(0,160).map(event).filter(Boolean),
+    ...(speech?{speech}:{}),...(src.phase==='end'&&Array.isArray(aiTrace)?{aiTrace}:{})};
   return {code,phase,isHost,maxSeats,fillBots,roster,state};
 }
 
@@ -66,7 +67,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
   let mode='solo',solo=null,room=null,state=null,epoch=0,timer=null,openingDeal=null,viewReady=false,visible=true,paused=false;
   let serial=null,onlineUnsub=null,roundId='',model='',remaining=0,status='idle',offset=0,locked=false;
   let selected=[],target=null,ordering=[],requested=null,emote=null,dealShown=null,missedRound=false;
-  let chat=brain.createChat(),lastEmoteAt=-Infinity;
+  let chat=brain.createChat(),lastEmoteAt=-Infinity,soloTrace=[],traceFetched='',onlineSpeechId=null;
   function announce(kind='state',detail){onChange(kind,detail)}
   function cancelBot(){if(timer!==null)disarm(timer);timer=null;epoch++}
   function save(){if(mode==='solo'&&solo)store(SAVE,solo.snapshot())}
@@ -106,12 +107,10 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
       const usedModel=modelPick&&solo.aiChoice(modelPick.index);
       const ok=usedModel||solo.advanceBots();
       if(!ok)return;
-      // Display only authored public reactions, not unconstrained text
-      // that could disclose this computer's private view or traces.
       if(usedModel){
-        const line=publicQuip(state.event?.mode);
+        const line=brain.clean(modelPick?.quip||'')||publicQuip(state.event?.mode);
         const message=chat.say(who,state.p[who].name,state.event?.mode,line,now());
-        if(message)emote={seat:who,text:message,until:now()+2300};
+        if(message)emote={seat:who,text:message,until:now()+2600};
       }
       refresh();
     }
@@ -129,6 +128,17 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
         announce('event',e);
       }
       serial=state.serial;
+    }
+    if(mode==='online'&&state.speech&&state.speech.id!==onlineSpeechId&&state.speech.text){
+      onlineSpeechId=state.speech.id;
+      emote={seat:state.speech.seat,text:state.speech.text,until:now()+2600};
+    }
+    if(mode==='solo'&&state.phase==='end'&&prefs.ai&&ai?.trace&&roundId&&traceFetched!==roundId){
+      traceFetched=roundId;
+      const curRound=roundId,seats=[...state.dead,state.winner];
+      Promise.resolve().then(()=>ai.trace(curRound,seats)).then(rows=>{
+        if(curRound===roundId&&Array.isArray(rows)&&rows.length){soloTrace=rows;announce('trace');}
+      }).catch(()=>{});
     }
     save();announce();schedule();
   }
@@ -156,7 +166,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
   }
   function enter(params={}){
     leave();visible=true;paused=false;locked=false;clearChoice();serial=null;room=null;state=null;solo=null;dealShown=null;emote=null;missedRound=false;
-    chat=brain.createChat();lastEmoteAt=-Infinity;
+    chat=brain.createChat();lastEmoteAt=-Infinity;soloTrace=[];traceFetched='';onlineSpeechId=null;
     const hasRoom=params.mode==='online'||params.online===true||params.room;
     mode=hasRoom?'online':'solo';
     if(hasRoom){
@@ -272,7 +282,9 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
   return {enter,leave,receive,act,canAct,applyPrefs,clearChoice(){clearChoice();announce()},setVisible,pause(v){paused=!!v;schedule()},
     canResume:()=>!!session.resume(read(SAVE)),skipDeal(){openingDeal?.finish('skip')},
     toggle,order,selectionKey,allowedTargets,reclaimOptions,playSelection,pickTarget,pickWanted,useEmote,reactionLeft,getView,finalAction,
-    recap(){return eventRows(state,{bots:true})},history(){return eventRows(state)}};
+    recap(){return eventRows(state,{bots:true})},
+    aiTrace(){return state?.phase==='end'?(mode==='online'?(state.aiTrace??[]):soloTrace):[]},
+    history(){return eventRows(state)}};
 }
 function publicQuip(mode){
   return ({attack:'下家接好了！',defuse:'差点炸飞！',play:'这张我先出！',draw:'摸一张试试。',out:'这局够热闹！',catomic:'小心牌顶！'})[mode]??'';
@@ -579,8 +591,17 @@ function createTableScene(context,deps={}){
       listButtons(body,defs,{columns:2});
       buttonsIn(footerRow,[['home',view.mode==='online'?'离开房间':'返回大厅',()=>lobby(view)],['continue','继续牌局',()=>open(null),{variant:'primary'}]]);
     }else if(name==='history'||name==='recap'){
-      const rows=(name==='history'?table.history():table.recap()).map(e=>'第 '+e.turn+' 回合 · '+e.seat+' · '+e.action+(e.cards?.length?' · '+e.cards.join('、'):'')+(e.effect?' · '+e.effect:''));
-      textList(body,name==='recap'?['仅显示公开行动，不显示手牌、藏雷点或模型内部推理。',...(rows.length?rows:['本局尚无可复盘的公开电脑行动。'])]:rows);
+      const trace=name==='recap'?table.aiTrace():[];
+      const phases={turn:'出牌',defuse:'藏雷',reaction:'拦截',emote_reply:'接话'};
+      const lines=name==='recap'&&trace.length
+        ? trace.flatMap((step,i)=>[
+            (i+1)+' · '+step.seatName+(step.personaTitle?' · '+step.personaTitle:'')+'（'+(phases[step.phase]||'行动')+' · '+step.ms+'ms）',
+            '🧠 盘算：'+(step.thought||'没留下盘算'),
+            '🃏 决策：'+(step.decision||'无'),
+            ...(step.quip?['💬 嘴炮：'+step.quip]:[])
+          ])
+        : (name==='history'?table.history():table.recap()).map(e=>'第 '+e.turn+' 回合 · '+e.seat+' · '+e.action+(e.cards?.length?' · '+e.cards.join('、'):'')+(e.effect?' · '+e.effect:''));
+      textList(body,lines.length?lines:['本局暂无可复盘的电脑行动。']);
       buttonsIn(footerRow,[['close',name==='recap'?'返回结算':'返回牌桌',()=>open(name==='recap'?'result':null)]]);
     }else if(name==='target'){
       const targets=table.allowedTargets(table.selectionKey()).map(i=>({i,label:label(s,i)+' · '+s.p[i].h.length+' 张'}));

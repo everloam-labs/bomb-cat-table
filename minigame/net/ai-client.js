@@ -1,6 +1,7 @@
 'use strict';
 
 const { API_BASE } = require('../config.js');
+const { clean } = require('../core/ai-personas.js');
 
 const FALLBACK = Object.freeze({ fallback: true });
 // Match the public/acting-seat projection produced by ai-personas.payload.
@@ -16,13 +17,19 @@ function decisionPayload(data) {
   return result;
 }
 
-// The backend records recommendations, not committed engine events. Even its
-// "decision" field can contain a secret placement or a candidate hand. Expose
-// only a fixed countable marker for normal turns; skip all private phases.
+const TRACE_PHASES = new Set(['turn', 'defuse', 'reaction', 'emote_reply']);
+const text = (v, cap = 96) => typeof v === 'string' ? v.trim().slice(0, cap) : '';
 function projectTrace(entries) {
   if (!Array.isArray(entries)) return [];
-  return entries.slice(-30).filter(entry => entry?.phase === 'turn')
-    .map(() => ({ event: 'ai-turn' }));
+  return entries.slice(-40).filter(entry => entry && TRACE_PHASES.has(entry.phase)).map(entry => ({
+    seatName: text(entry.seatName, 24),
+    personaTitle: text(entry.personaTitle, 24),
+    phase: entry.phase,
+    thought: text(entry.thought, 96),
+    decision: text(entry.decision, 96),
+    quip: clean(entry.quip || ''),
+    ms: Number.isFinite(entry.ms) ? Math.max(0, Math.round(entry.ms)) : 0,
+  }));
 }
 
 function createAiClient(adapter, { apiBase = API_BASE, normalMs = 4800, fastMs = 2600 } = {}) {
@@ -50,9 +57,7 @@ function createAiClient(adapter, { apiBase = API_BASE, normalMs = 4800, fastMs =
       if (value?.fallback) return value.reason === 'round_budget' ? { fallback: true, reason: 'round_budget' } : FALLBACK;
       const actionIndex = value?.actionIndex;
       if (!Number.isInteger(actionIndex) || actions[actionIndex]?.index !== actionIndex) return FALLBACK;
-      // The model sees the acting seat's hidden view. Its freeform text is
-      // not safe to display, even though its allowlisted action index is.
-      return { actionIndex, quip: '' };
+      return { actionIndex, quip: clean(value?.quip || '') };
     } catch { return FALLBACK; }
   }
 

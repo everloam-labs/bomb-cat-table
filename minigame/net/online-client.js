@@ -2,6 +2,7 @@
 
 const { API_BASE, WS_BASE } = require('../config.js');
 const { normalizeRoomCode } = require('../platform/adapter.js');
+const { clean } = require('../core/ai-personas.js');
 const { projectTrace } = require('./ai-client.js');
 
 const ACTIONS = new Set(['play', 'draw', 'react', 'give', 'reorder', 'hide', 'reclaim']);
@@ -10,9 +11,11 @@ const TOKEN_PREFIX = 'bombcat.room.token:';
 function projectRoomAi(msg) {
   if (!msg.state || typeof msg.state !== 'object') return msg;
   if (!Object.hasOwn(msg.state, 'aiTrace') && !Object.hasOwn(msg.state, 'speech')) return msg;
-  // Snapshot speech can be generated from a computer seat's private view.
-  // UI voice/chat must instead use committed public events or safe local copy.
   const { aiTrace, speech, ...state } = msg.state;
+  if (speech && typeof speech === 'object' && Number.isInteger(speech.seat)) {
+    const line = speech.thinking ? String(speech.text || '').trim().slice(0, 24) : clean(speech.text || '');
+    if (line) state.speech = { id: speech.id, seat: speech.seat, text: line, thinking: !!speech.thinking };
+  }
   if (state.phase === 'end' && Array.isArray(aiTrace)) state.aiTrace = projectTrace(aiTrace);
   return { ...msg, state };
 }
