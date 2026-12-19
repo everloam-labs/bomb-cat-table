@@ -2,9 +2,20 @@
 
 const { API_BASE, WS_BASE } = require('../config.js');
 const { normalizeRoomCode } = require('../platform/adapter.js');
+const { projectTrace } = require('./ai-client.js');
 
 const ACTIONS = new Set(['play', 'draw', 'react', 'give', 'reorder', 'hide', 'reclaim']);
 const TOKEN_PREFIX = 'bombcat.room.token:';
+
+function projectRoomAi(msg) {
+  if (!msg.state || typeof msg.state !== 'object') return msg;
+  if (!Object.hasOwn(msg.state, 'aiTrace') && !Object.hasOwn(msg.state, 'speech')) return msg;
+  // Snapshot speech can be generated from a computer seat's private view.
+  // UI voice/chat must instead use committed public events or safe local copy.
+  const { aiTrace, speech, ...state } = msg.state;
+  if (state.phase === 'end' && Array.isArray(aiTrace)) state.aiTrace = projectTrace(aiTrace);
+  return { ...msg, state };
+}
 
 function createOnlineClient(adapter, { apiBase = API_BASE, wsBase = WS_BASE, timers = globalThis } = {}) {
   let code = '', name = '', token = '', epoch = 0, retries = 0;
@@ -138,8 +149,8 @@ function createOnlineClient(adapter, { apiBase = API_BASE, wsBase = WS_BASE, tim
       } else if (msg.type === 'error') {
         emit('onError', typeof msg.message === 'string' ? msg.message : '联机操作失败');
       } else if (joined && msg.type === 'room' && msg.code === code) {
-        snapshot = msg;
-        emit('onRoom', msg);
+        snapshot = projectRoomAi(msg);
+        emit('onRoom', snapshot);
       } else if (joined && msg.type === 'emote') {
         emit('onEmote', msg);
       }
