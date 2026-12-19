@@ -1,0 +1,8 @@
+{
+  "appid": "touristappid",
+  "projectname": "炸弹猫",
+  "compileType": "game",
+  "setting": {
+    "es6": true
+  }
+}
