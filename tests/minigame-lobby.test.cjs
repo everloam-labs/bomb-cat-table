@@ -209,3 +209,107 @@ test('all detail notes, combo rules and guide steps fit above their footer on sm
     assert.equal(body.map(p=>p.value).join(''),guide.steps.map(s=>s.body).join(''));
   }
 });
+
+test('lobby hero fan animates with lift/rebound, top z-order, center re-tap pulse, press sink and outer edge hitboxes',()=>{
+  const {createInput}=require('../minigame/ui/input.js');
+  let clock=1000;
+  const router=createInput({now:()=>clock});
+  const drawn=[], strokes=[];
+  const baseCtx=canvasMock();
+  let curTx=0,curTy=0,curRot=0;
+  const stack=[];
+  const ctx=new Proxy(baseCtx,{
+    get(target,k){
+      if(k==='save')return ()=>{stack.push([curTx,curTy,curRot]);};
+      if(k==='restore')return ()=>{[curTx,curTy,curRot]=stack.pop()||[0,0,0];};
+      if(k==='translate')return (x,y)=>{curTx+=x;curTy+=y;};
+      if(k==='rotate')return a=>{curRot+=a;};
+      if(k==='stroke')return ()=>{strokes.push({tx:curTx,ty:curTy,rot:curRot,color:target.strokeStyle});};
+      if(k==='fillRect')return (x,y,w,h)=>{if(w>20&&h>20&&curTy>60&&curTy<260)drawn.push({tx:curTx,ty:curTy,rot:curRot,w,h});};
+      return target[k];
+    },
+    set(target,k,v){target[k]=v;return true;}
+  });
+  const items=new Map(), adapter={storage:{get:k=>items.get(k),set:(k,v)=>items.set(k,v)}};
+  let sfxCalls=[];
+  const audio={muted:false,unlock(){},playSfx(name){sfxCalls.push(name);}};
+  const scene=createLobbyScene({adapter,manager:{go(){}},services:{ctx,audio,input:router,now:()=>clock,ai:{status:()=>({available:false})}}});
+  scene.enter();scene.resize(sizeB);
+  assert.equal(scene.render(),false,'idle lobby should not request extra animation frames');
+  assert.equal(scene.view().fan,2);assert.equal(scene.view().fanTouched,false);
+
+  const heroZones=()=>scene.view().controls.filter(z=>z.id.startsWith('hero-'));
+  const byId=id=>heroZones().find(z=>z.id===id);
+  const {lobby,safe}=computeLayout(sizeB), mid=lobby.masthead.x+lobby.masthead.width/2;
+  const gap=lobby.hero.height<115?29:48, h=Math.max(32,Math.min(128,(lobby.hero.height-gap)/1.24)), pitch=h*.39;
+
+  // Outer exposed edges of card 0 and card 4 (beyond old pitch/2) must be tappable.
+  const z0=byId('hero-0'), z4=byId('hero-4');
+  assert.ok(z0.rect.x < (mid-2*pitch-pitch/2)-8,'left outer card hitbox extends over exposed rotated edge');
+  assert.ok(z4.rect.x+z4.rect.width > (mid+2*pitch+pitch/2)+8,'right outer card hitbox extends over exposed rotated edge');
+  for(const z of heroZones()){
+    assert.ok(z.rect.x>=safe.x&&z.rect.x+z.rect.width<=safe.x+safe.width,z.id+' inside safe width');
+    assert.ok(!overlap(z.rect,sizeB.menuButton),z.id+' does not overlap WeChat capsule');
+    assert.ok(!overlap(z.rect,scene.view().controls.find(c=>c.id==='lobby-audio').rect),z.id+' does not overlap audio button');
+  }
+
+  // Tap outer left exposed edge via real input router: press sinks, release lifts and brings to front.
+  const leftEdgeX=z0.rect.x+5, leftEdgeY=z0.rect.y+z0.rect.height/2;
+  router.start({id:1,x:leftEdgeX,y:leftEdgeY,time:clock});
+  assert.equal(router.state.pressedId,'hero-0');
+  drawn.length=0; scene.render();
+  const pressedTop=byId('hero-0').rect.y;
+  clock+=30;
+  router.end({id:1,x:leftEdgeX,y:leftEdgeY,time:clock});
+  assert.equal(scene.view().fan,0);assert.equal(scene.view().fanTouched,true);
+  assert.equal(sfxCalls.at(-1),'lift');
+
+  // Peak rebound frame (+95ms) keeps animating and lifts higher than settled rest.
+  clock+=95;
+  strokes.length=0;
+  assert.equal(scene.render(),true,'mid-transition must continue animation loop');
+  assert.equal(heroZones().at(-1).id,'hero-0','selected side card moves to top z-order');
+  assert.ok(strokes.some(s=>s.color==='#ffdc71'),'selected card renders golden highlight ring');
+  const peakY0=byId('hero-0').rect.y, peakW0=byId('hero-0').rect.width;
+
+  // Settled frame (+220ms more) stops animation loop and settles slightly lower than overshoot peak, still lifted vs initial.
+  clock+=220;
+  assert.equal(scene.render(),false,'animation stops once settled');
+  const restY0=byId('hero-0').rect.y, restW0=byId('hero-0').rect.width;
+  assert.ok(peakY0 < restY0 && restY0 < pressedTop-6,'side card overshoots at peak then rebounds to lifted rest');
+  assert.ok(peakW0 > restW0,'side card subtly pulses scale at peak');
+
+  // Tap outer right exposed edge -> switches to card 4 and moves it on top.
+  const rightEdgeX=byId('hero-4').rect.x+byId('hero-4').rect.width-5;
+  const rightEdgeY=byId('hero-4').rect.y+byId('hero-4').rect.height/2;
+  router.start({id:2,x:rightEdgeX,y:rightEdgeY,time:clock});
+  clock+=25;
+  router.end({id:2,x:rightEdgeX,y:rightEdgeY,time:clock});
+  assert.equal(scene.view().fan,4);
+  clock+=80;
+  assert.equal(scene.render(),true);
+  assert.equal(heroZones().at(-1).id,'hero-4');
+  clock+=240;
+  assert.equal(scene.render(),false);
+
+  // Tap center bomb card twice: both first tap and repeated tap animate pulse and settle cleanly.
+  const z2=byId('hero-2');
+  const cx=z2.rect.x+z2.rect.width/2, cy=z2.rect.y+z2.rect.height/2;
+  router.start({id:3,x:cx,y:cy,time:clock});clock+=20;router.end({id:3,x:cx,y:cy,time:clock});
+  assert.equal(scene.view().fan,2);
+  clock+=90;
+  assert.equal(scene.render(),true,'center bomb animates on selection');
+  const bombPeakW=byId('hero-2').rect.width;
+  clock+=220;
+  assert.equal(scene.render(),false);
+  const bombRestW=byId('hero-2').rect.width;
+  assert.ok(bombPeakW > bombRestW,'center bomb scales up at pulse peak then rebounds');
+
+  // Repeat tap on already-selected center card triggers fresh pulse.
+  router.start({id:4,x:cx,y:cy,time:clock});clock+=20;router.end({id:4,x:cx,y:cy,time:clock});
+  clock+=90;
+  assert.equal(scene.render(),true,'re-tapping selected center card triggers pulse');
+  assert.ok(byId('hero-2').rect.width > bombRestW,'re-tap visibly pulses center card again');
+  clock+=200;
+  assert.equal(scene.render(),false);
+});

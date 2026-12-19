@@ -6,7 +6,7 @@ const session=require('../core/session.js');
 const {createInput}=require('../ui/input.js');
 const {createAssetPool}=require('../ui/assets.js');
 const {computeLayout}=require('../ui/layout.js');
-const {box,theme}=require('../ui/theme.js');
+const {box,theme,clamp,clearShadow}=require('../ui/theme.js');
 const {drawCard}=require('../ui/components/card-view.js');
 const {drawAvatar}=require('../ui/components/avatar.js');
 const {drawToast}=require('../ui/components/toast.js');
@@ -16,6 +16,10 @@ const {createGuideModal}=require('./guide-modal.js');
 const ROOM=/^[A-Z0-9]{4,6}$/;
 const STORE_NICK='miao.lobby.nick',STORE_AI='miao.lobby.ai';
 const HERO=[null,'defuse','bomb','nope','attack']; // curated cover, not a card catalogue
+const FAN_ORDER=[0,4,1,3,2];
+const FAN_MOVE_MS=260,FAN_PULSE_MS=220;
+const easeOutCubic=t=>1-Math.pow(1-t,3);
+const easeOutBack=t=>{const u=t-1;return 1+3.1*u*u*u+2.1*u*u;};
 const nSeats=Math.max(2,Math.min(8,engine.names.length));
 const roomCode=value=>String(value??'').trim().toUpperCase();
 
@@ -29,10 +33,11 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
   const {online,ai,input,assets,ctx}=services;
   const state={mode:'solo',configOpen:false,joinOpen:false,seats:4,nickname:pull(adapter.storage,STORE_NICK,'玩家'),code:'',room:null,
     available:false,preferAI:pull(adapter.storage,STORE_AI,true)!==false,roomAI:false,modal:null,
-    message:'',messageUntil:0,fan:2,lanterns:[0,0,0],busy:false,pendingStart:false};
+    message:'',messageUntil:0,fan:2,fanTouched:false,fanPrev:-1,
+    fanAnim:HERO.map(()=>({from:0,to:0,at:0,pulseAt:0})),lanterns:[0,0,0],busy:false,pendingStart:false};
   let metrics=null,unsubscribe=null,offKeyboard=null,active=false,sequence=0,lifetime=0,painted=[];
   let codex=null,guide=null;
-  const time=()=>Date.now();
+  const time=()=>services.now?services.now():Date.now();
   let cachedSave,cachedHasSave=false;
   const touched=()=>invalidate();
   const show=(message,ms=2300)=>{
@@ -52,7 +57,7 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
   function soloAIEnabled(){return state.available&&state.preferAI;}
   function soloRoster(){return Array.from({length:state.seats},(_,i)=>({name:engine.names[i],avatar:i}));}
   function view(){return {configOpen:state.configOpen,mode:state.mode,seats:state.seats,room:state.room,modal:state.modal,nickname:state.nickname,
-    code:state.code,busy:state.busy,available:state.available,soloAI:soloAIEnabled(),roomAI:state.roomAI,
+    code:state.code,busy:state.busy,available:state.available,soloAI:soloAIEnabled(),roomAI:state.roomAI,fan:state.fan,fanTouched:state.fanTouched,
     button:'开始 '+state.seats+' 人局',roster:soloRoster(),controls:painted.map(({id,rect})=>({id,rect:{...rect}}))};}
   function startSolo(){if(state.mode!=='solo'||state.busy||state.room)return false;
     manager.go('table',{mode:'solo',seats:state.seats,aiEnabled:soloAIEnabled()});return true;}
@@ -185,8 +190,35 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
     if(ROOM.test(code)&&code!==state.room?.code&&!(state.busy&&state.code===code))join(code,{supersede:true});
   }
   function onHide(){offKeyboard?.();offKeyboard=null;input?.cancel?.();}
+  function fanFocus(i,now){
+    const a=state.fanAnim[i];
+    if(!a.at)return a.to;
+    const p=clamp((now-a.at)/FAN_MOVE_MS,0,1);
+    if(p>=1)return a.to;
+    const k=a.to>a.from?easeOutBack(p):easeOutCubic(p);
+    return a.from+(a.to-a.from)*k;
+  }
+  function fanPulse(i,now){
+    const at=state.fanAnim[i].pulseAt;
+    if(!at||now<at||now-at>=FAN_PULSE_MS)return 0;
+    const p=(now-at)/FAN_PULSE_MS;
+    return Math.sin(p*Math.PI)*(1-.3*p);
+  }
+  function fanBusy(now){
+    return state.fanAnim.some(a=>(a.at>0&&now-a.at<FAN_MOVE_MS)||(a.pulseAt>0&&now-a.pulseAt<FAN_PULSE_MS));
+  }
   function flash(i){state.lanterns[i]=time()+360;services.audio?.unlock?.();services.audio?.playSfx?.('tap');touched();}
-  function fan(i){state.fan=i;services.audio?.unlock?.();services.audio?.playSfx?.('lift');touched();}
+  function fan(i){
+    const now=time();
+    if(state.fanTouched&&state.fan!==i)state.fanPrev=state.fan;
+    state.fan=i;state.fanTouched=true;
+    state.fanAnim.forEach((a,k)=>{
+      const cur=fanFocus(k,now),target=k===i?1:0;
+      if(Math.abs(cur-target)>.001||a.to!==target){a.from=cur;a.to=target;a.at=now;}
+    });
+    state.fanAnim[i].pulseAt=now;
+    services.audio?.unlock?.();services.audio?.playSfx?.('lift');touched();
+  }
   function toggleConfig(open=!state.configOpen){
     state.configOpen=!!open;
     touched();
@@ -269,7 +301,7 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
   }
   function render(){
     if(!metrics||!ctx)return false;
-    const animated=input?.tick?.(Date.now())===true;
+    const animated=input?.tick?.(time())===true;
     const {safe,width,height,lobby,modalSafe,header}=computeLayout(metrics),{masthead,hero,tabs,panel,dock}=lobby;
     const now=time(),zones=[];
     for(const region of [masthead,tabs,panel,dock]){
@@ -326,7 +358,7 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
     const surface=state.room?'room:'+state.room.code:state.busy?'connecting:'+state.mode+':'+state.code:state.mode;
     const overlay=state.modal==='codex'?'codex:'+codex.inputScope():state.modal||'base';
     painted=zones;input?.setZones?.(zones,'lobby:'+surface+':'+overlay);
-    return animated||state.lanterns.some(x=>x>now)||state.messageUntil>now;
+    return animated||fanBusy(now)||state.lanterns.some(x=>x>now)||state.messageUntil>now;
   }
   function paintTitle(ctx, masthead, hero, now, zones){
     const mid=masthead.x+masthead.width/2, top=masthead.y;
@@ -343,12 +375,45 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
       rect:R(hero.x+hero.width*off-22,hero.y,44,44),onTap:()=>flash(i)}));
     const base=hero.y+hero.height, gap=hero.height<115?29:48;
     const h=Math.max(32,Math.min(128,(hero.height-gap)/1.24)),pitch=h*.39;
-    for(const i of [0,4,1,3,2]){
-      const id=HERO[i], d=i-2, scale=1-Math.abs(d)*.11, w=h*.69*scale;
-      const x=mid+d*pitch,y=base-gap-h*1.24+Math.abs(d)*h*.24;
-      drawCard(ctx,R(x-w/2,y-(state.fan===i&&i!==2?5:0),w,h*scale),
-        {type:id,image:id?cardImage(assets,id):assets?.imageFor('back'),back:!id,angle:d*.205});
-      zones.push({id:'hero-'+i,rect:R(x-pitch/2,y,pitch,h*scale),onTap:()=>fan(i)});
+    const order=FAN_ORDER.slice();
+    if(state.fanTouched){
+      if(state.fanPrev>=0&&state.fanPrev!==state.fan&&fanFocus(state.fanPrev,now)>.01){
+        order.splice(order.indexOf(state.fanPrev),1);order.push(state.fanPrev);
+      }
+      order.splice(order.indexOf(state.fan),1);order.push(state.fan);
+    }
+    for(const i of order){
+      const id=HERO[i], d=i-2, scale=1-Math.abs(d)*.11, baseW=h*.69*scale, baseH=h*scale;
+      const focus=fanFocus(i,now), pulse=fanPulse(i,now), glow=clamp(focus,0,1);
+      const lift=i===2?focus*3+pulse*4.5:focus*10+pulse*5;
+      const zoom=1+(i===2?focus*.03+pulse*.06:focus*.045+pulse*.035);
+      const cw=baseW*zoom, ch=baseH*zoom;
+      const x=mid+d*pitch, baseY=base-gap-h*1.24+Math.abs(d)*h*.24;
+      const cardY=baseY-lift-(ch-baseH)/2;
+      const pulseP=state.fanAnim[i].pulseAt?clamp((now-state.fanAnim[i].pulseAt)/FAN_PULSE_MS,0,1):1;
+      const wobble=i===2&&pulseP<1?Math.sin(pulseP*Math.PI*2)*(1-pulseP)*.045:0;
+      const angle=d*.205*(1-glow*.28)+wobble;
+      const pressed=zones.pressedId==='hero-'+i;
+      if(glow>.02){
+        const r=clamp(cw*.08,3,13);
+        ctx.save();
+        ctx.translate(x,cardY+ch/2+(pressed?1.5:0));
+        if(angle)ctx.rotate(angle);
+        ctx.globalAlpha=glow;
+        ctx.shadowColor='rgba(255, 212, 102, 0.55)';ctx.shadowBlur=12;ctx.shadowOffsetY=1;
+        box(ctx,R(-cw/2-2,-ch/2-2,cw+4,ch+4),null,'#ffdc71',r+1.5,2.2);
+        clearShadow(ctx);ctx.restore();
+      }
+      drawCard(ctx,R(x-cw/2,cardY,cw,ch),
+        {type:id,image:id?cardImage(assets,id):assets?.imageFor('back'),back:!id,angle,pressed});
+      const absA=Math.abs(angle), cosA=Math.cos(absA), sinA=Math.sin(absA);
+      const rotHalf=cw*.5*cosA+ch*.5*sinA, rotHalfH=ch*.5*cosA+cw*.5*sinA;
+      const hitLeft=i===0?Math.max(hero.x,x-rotHalf):x-cw/2;
+      const hitRight=i===HERO.length-1?Math.min(hero.x+hero.width,x+rotHalf):x+cw/2;
+      const cy=cardY+ch/2, maxBottom=base-gap+4;
+      const hitBottom=Math.min(maxBottom,cy+rotHalfH);
+      const hitTop=Math.max(hero.y,Math.min(cy-rotHalfH,hitBottom-44));
+      zones.push({id:'hero-'+i,rect:R(hitLeft,hitTop,hitRight-hitLeft,Math.max(44,hitBottom-hitTop)),onTap:()=>fan(i)});
     }
     const id=HERO[state.fan],line=id?meta.QUIPS[id]:'夜市开张，下一张牌是谁的？';
     text(ctx,'“'+line+'”',mid,base-gap/2,{align:'center',size:13,fill:'#ffe5be',maxWidth:hero.width-8});
