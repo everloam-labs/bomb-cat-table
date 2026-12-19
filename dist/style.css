@@ -603,7 +603,7 @@ dialog{max-width:calc(100vw - max(var(--cut-left),var(--cut-right))*2 - 14px)}
   border-color:var(--stock-border);
   box-shadow:inset 0 1px 0 var(--laminate),0 var(--cut-depth) 0 var(--cut-edge),0 4px 7px var(--card-shadow);
 }
-.card:is([data-type=skip],[data-type=attack],[data-type=target],[data-type=favor],[data-type=shuffle],[data-type=future],[data-type=alter],[data-type=bottom],[data-type=nope]){
+.card[data-kind=action]{
   --stock-hi:#fff6da;
   --face-stock:#fff0c4;
   --stock-low:#f4df9e;

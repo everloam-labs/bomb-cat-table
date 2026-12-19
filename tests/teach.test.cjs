@@ -13,6 +13,13 @@ t('lobby exposes full art codex and quick guide without cluttering the start scr
   const grid=h.dom.nodes.get('paper').innerHTML;
   const cards=grid.match(/data-act="codexCard"/g)||[];
   a.equal(cards.length,21);
+  for(const type of ['reverse','swap_tb','swap_hand','catomic','skip','nope']){
+   a.match(grid,new RegExp('data-type="'+type+'" data-kind="action"'));
+  }
+  for(const type of ['wild','fish','leaf','soda','ramen','moon']){
+   a.match(grid,new RegExp('data-type="'+type+'" data-kind="cat"'));
+  }
+  a.match(fs.readFileSync(__dirname+'/../dist/style.css','utf8'),/\.card\[data-kind=action\]/);
   const catTab=h.dom.nodes.get('paper').querySelector('[data-tab="cats"]');
   a.ok(catTab);h.click(catTab);
   a.equal((h.dom.nodes.get('paper').innerHTML.match(/data-act="codexCard"/g)||[]).length,6);

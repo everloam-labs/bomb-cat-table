@@ -108,10 +108,14 @@ function cardFace(type,handCard,chosen=false){
   const c=C[type],glyph=roleIcon(type);
   return img(c.art,'',true)+'<span class="artWaiting" aria-hidden="true">'+icon('paw')+'</span><span class="strip" aria-hidden="true">'+icon(glyph)+'<span>'+c.name+'</span></span>'+(chosen?'<span class="choice">'+icon('check')+'</span>':'');
 }
+function cardKind(type){
+  if(type==='bomb'||type==='defuse')return type;
+  return type==='wild'||cats.includes(type)?'cat':'action';
+}
 function card(type,{id,act,chosen=false,label,cls='',disabled=false}={}){
   const c=C[type],tag=act?'button':'span';
   const attrib=act?'type="button" data-act="'+act+'" '+(id===undefined?'':'data-id="'+id+'" ')+(disabled?'disabled ':'')+(id===undefined?'':'aria-pressed="'+chosen+'" '):'role="img" ';
-  return '<'+tag+' class="card '+cls+(chosen?' chosen':'')+'" '+attrib+'data-type="'+type+'" data-length="'+c.name.length+'" aria-label="'+(label||c.name+'，'+c.hint)+'" style="--tone:'+c.color+'">'+cardFace(type,act==='pick',chosen)+'</'+tag+'>';
+  return '<'+tag+' class="card '+cls+(chosen?' chosen':'')+'" '+attrib+'data-type="'+type+'" data-kind="'+cardKind(type)+'" data-length="'+c.name.length+'" aria-label="'+(label||c.name+'，'+c.hint)+'" style="--tone:'+c.color+'">'+cardFace(type,act==='pick',chosen)+'</'+tag+'>';
 }
 const storage={read:(k,d)=>{try{return JSON.parse(localStorage.getItem('miaoyu.3.'+k))??d}catch{return d}},write:(k,v)=>{try{localStorage.setItem('miaoyu.3.'+k,JSON.stringify(v))}catch{}}};
 const PACE=Object.freeze([.5,1,2,4]);
@@ -950,7 +954,7 @@ function showCenter(){
   const badge=$('playedBy');
   const highlight=face&&face.num===s.event.num&&(
     ['nope','defuse','out','attack'].includes(face.mode)||
-    face.mode==='play'&&([2,3].includes(types.length)||types[0]==='attack'));
+    face.mode==='play'&&([2,3].includes(types.length)||['attack','target','catomic','swap_hand'].includes(types[0])));
   if(highlight){
     if(badge.dataset.event!==String(face.num)){
       clearTimeout(badgeTimer);
