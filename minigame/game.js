@@ -5,9 +5,12 @@ const { createAudio } = require('./platform/audio.js');
 const { createOnlineClient } = require('./net/online-client.js');
 const { createAiClient } = require('./net/ai-client.js');
 
-const requestDefault = typeof requestAnimationFrame === 'function' ? requestAnimationFrame
-  : fn => setTimeout(() => fn(Date.now()), 16);
-const cancelDefault = typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : clearTimeout;
+const requestDefault = fn => (typeof requestAnimationFrame === 'function'
+  ? requestAnimationFrame(fn)
+  : setTimeout(() => fn(Date.now()), 16));
+const cancelDefault = id => (typeof cancelAnimationFrame === 'function'
+  ? cancelAnimationFrame(id)
+  : clearTimeout(id));
 
 class SceneManager {
   constructor({ adapter = createAdapter(), services = {}, requestFrame = requestDefault, cancelFrame = cancelDefault } = {}) {

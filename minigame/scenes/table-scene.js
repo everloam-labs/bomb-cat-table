@@ -512,8 +512,9 @@ function createTableScene(context,deps={}){
         ['play','出牌',()=>attempt(),{variant:'primary',disabled:!selected}],['draw','摸牌',()=>table.act('draw')]]);
     }else if(s.phase==='end')buttonsIn(bar,[['result','结算',()=>open('result'),{variant:'primary'}]]);
     else buttonsIn(bar,[['faces','表情',()=>open('emote'),{disabled:!s.p[0].alive}],['wait',playhead(view,s),()=>{}, {disabled:true}]]);
-    if(action.height>=62)write(ctx,view.selected.length?(selected?rules.name(selected)+' · '+(rules.C[selected]?.hint??rules.combos[selected]?.hint??''):five?'请选择五种不同牌':'当前组合不能出'):playhead(view,s),
-      R(action.x,bar.y+bar.height,action.width,17),{size:11});
+    const subHint=view.selected.length?(selected?rules.name(selected)+' · '+(rules.C[selected]?.hint??rules.combos[selected]?.hint??''):five?'请选择五种不同牌':'当前组合不能出'):
+      view.viewReady&&can&&s.phase==='turn'?'点选或上滑手牌出牌 · 点牌库摸牌':'';
+    if(action.height>=62&&subHint)write(ctx,subHint,R(action.x,bar.y+bar.height,action.width,17),{size:11});
     drawHand(view,hand,s);
   }
   function textList(body,lines){

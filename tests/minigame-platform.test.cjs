@@ -370,3 +370,34 @@ test('SceneManager cold launch, enter/exit/resize/show/hide and frame cleanup wi
   assert.equal(clock.count(), 0);
   assert.equal(app.manager.go('lobby'), false);
 });
+
+test('SceneManager wraps native requestAnimationFrame and cancelAnimationFrame without Illegal invocation', () => {
+  const prevReq = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  const scheduled = [];
+  const cancelled = [];
+  globalThis.requestAnimationFrame = function(fn) {
+    if (this !== globalThis && this !== undefined) throw new TypeError('Illegal invocation');
+    scheduled.push(fn);
+    return 99;
+  };
+  globalThis.cancelAnimationFrame = function(id) {
+    if (this !== globalThis && this !== undefined) throw new TypeError('Illegal invocation');
+    cancelled.push(id);
+  };
+  try {
+    delete require.cache[require.resolve('../minigame/game.js')];
+    const { SceneManager } = require('../minigame/game.js');
+    const manager = new SceneManager();
+    manager.register('demo', { render() {} });
+    manager.go('demo');
+    assert.equal(scheduled.length, 1);
+    manager.onHide();
+    assert.deepEqual(cancelled, [99]);
+    manager.destroy();
+  } finally {
+    if (prevReq === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = prevReq;
+    if (prevCancel === undefined) delete globalThis.cancelAnimationFrame; else globalThis.cancelAnimationFrame = prevCancel;
+    delete require.cache[require.resolve('../minigame/game.js')];
+  }
+});

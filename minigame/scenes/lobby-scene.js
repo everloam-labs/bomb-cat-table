@@ -275,9 +275,9 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
     return animated||state.lanterns.some(x=>x>now)||state.messageUntil>now;
   }
   function paintTitle(ctx, masthead, hero, now, zones){
-    const center=masthead.x+masthead.width/2, ty=masthead.y+Math.max(23,masthead.height*.65);
-    ctx.save();ctx.translate(center,ty);ctx.rotate(-.075);ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.font='900 '+Math.max(26,Math.min(44,masthead.width*.13))+'px sans-serif';ctx.lineWidth=6;
+    const center=masthead.x+masthead.width/2, ty=masthead.y+Math.max(18,masthead.height*.42);
+    ctx.save();ctx.translate(center,ty);ctx.rotate(-.055);ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font='900 '+Math.max(24,Math.min(36,masthead.height*.72))+'px sans-serif';ctx.lineWidth=6;
     ctx.strokeStyle='#231917';ctx.strokeText('炸弹猫',0,0);ctx.fillStyle='#ffe29b';ctx.fillText('炸弹猫',0,0);ctx.restore();
     const skipForTitle=[.095,.5,.905];
     skipForTitle.forEach((off,i)=>{
@@ -292,8 +292,8 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
       ctx.beginPath();ctx.moveTo(cx-5,y-5);ctx.lineTo(cx-4,y-10);ctx.lineTo(cx-1,y-7);ctx.moveTo(cx+5,y-5);ctx.lineTo(cx+4,y-10);ctx.lineTo(cx+1,y-7);ctx.stroke();ctx.restore();
       zones.push({id:'lantern-'+i,rect:q,onTap:()=>flash(i)});
     });
-    const h=Math.max(42,Math.min(127,hero.height-26)),w=h*.72, centers=hero.x+hero.width/2;
-    const pitch=Math.min(w*.78,(hero.width-w-23)/4),y=hero.y+3;
+    const h=Math.max(42,Math.min(116,hero.height-32)),w=h*.72, centers=hero.x+hero.width/2;
+    const pitch=Math.min(w*.78,(hero.width-w-23)/4),y=hero.y+9;
     HERO.forEach((id,i)=>{
       const left=centers+(i-2)*pitch-w/2, card=R(left,y+Math.abs(i-2)*5,w,h);
       const active=i===state.fan, pic=id?cardImage(assets,id):assets?.imageFor('back');
