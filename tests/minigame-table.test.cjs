@@ -199,7 +199,7 @@ test('actual #12 game shell boots #14 lobby and real #13 components into #15 tab
     const app=boot();
     try{
       assert.equal(app.manager.currentName,'lobby');assert.equal(startCount,1);
-      app.manager.render(Date.now());assert.ok(labels.includes('亮境工坊'));
+      app.manager.render(Date.now());assert.ok(labels.includes('亮境工坊 · 炸弹猫'));
       assert.ok(app.manager.go('table',{mode:'solo',seats:4,noOpening:true,seed:15}));
       app.manager.render(Date.now());
       assert.equal(startCount,1,'table reuses the sole app-level touch router');
