@@ -146,6 +146,134 @@
       "height": 320
     }
   },
+  "cardIcons": {
+    "bomb": {
+      "path": "assets/card-icons/bomb.png",
+      "bytes": 2034,
+      "width": 64,
+      "height": 64
+    },
+    "defuse": {
+      "path": "assets/card-icons/defuse.png",
+      "bytes": 2521,
+      "width": 64,
+      "height": 64
+    },
+    "skip": {
+      "path": "assets/card-icons/skip.png",
+      "bytes": 1045,
+      "width": 64,
+      "height": 64
+    },
+    "attack": {
+      "path": "assets/card-icons/attack.png",
+      "bytes": 1851,
+      "width": 64,
+      "height": 64
+    },
+    "target": {
+      "path": "assets/card-icons/target.png",
+      "bytes": 2560,
+      "width": 64,
+      "height": 64
+    },
+    "favor": {
+      "path": "assets/card-icons/favor.png",
+      "bytes": 2357,
+      "width": 64,
+      "height": 64
+    },
+    "shuffle": {
+      "path": "assets/card-icons/shuffle.png",
+      "bytes": 1945,
+      "width": 64,
+      "height": 64
+    },
+    "future": {
+      "path": "assets/card-icons/future.png",
+      "bytes": 2589,
+      "width": 64,
+      "height": 64
+    },
+    "alter": {
+      "path": "assets/card-icons/alter.png",
+      "bytes": 1237,
+      "width": 64,
+      "height": 64
+    },
+    "bottom": {
+      "path": "assets/card-icons/bottom.png",
+      "bytes": 1371,
+      "width": 64,
+      "height": 64
+    },
+    "nope": {
+      "path": "assets/card-icons/nope.png",
+      "bytes": 1294,
+      "width": 64,
+      "height": 64
+    },
+    "wild": {
+      "path": "assets/card-icons/wild.png",
+      "bytes": 1953,
+      "width": 64,
+      "height": 64
+    },
+    "fish": {
+      "path": "assets/card-icons/fish.png",
+      "bytes": 1248,
+      "width": 64,
+      "height": 64
+    },
+    "leaf": {
+      "path": "assets/card-icons/leaf.png",
+      "bytes": 902,
+      "width": 64,
+      "height": 64
+    },
+    "soda": {
+      "path": "assets/card-icons/soda.png",
+      "bytes": 1521,
+      "width": 64,
+      "height": 64
+    },
+    "ramen": {
+      "path": "assets/card-icons/ramen.png",
+      "bytes": 1478,
+      "width": 64,
+      "height": 64
+    },
+    "moon": {
+      "path": "assets/card-icons/moon.png",
+      "bytes": 1597,
+      "width": 64,
+      "height": 64
+    },
+    "reverse": {
+      "path": "assets/card-icons/reverse.png",
+      "bytes": 1953,
+      "width": 64,
+      "height": 64
+    },
+    "swap_tb": {
+      "path": "assets/card-icons/swap_tb.png",
+      "bytes": 1227,
+      "width": 64,
+      "height": 64
+    },
+    "swap_hand": {
+      "path": "assets/card-icons/swap_hand.png",
+      "bytes": 2428,
+      "width": 64,
+      "height": 64
+    },
+    "catomic": {
+      "path": "assets/card-icons/catomic.png",
+      "bytes": 2090,
+      "width": 64,
+      "height": 64
+    }
+  },
   "avatars": {
     "0": {
       "path": "assets/avatars/avatar0.png",

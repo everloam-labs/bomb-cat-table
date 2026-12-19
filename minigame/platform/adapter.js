@@ -114,7 +114,9 @@ function createAdapter(host = typeof wx === 'undefined' ? null : wx, { shareImag
     const native = call('getMenuButtonBoundingClientRect');
     const menuButton = native && native.width > 0 && native.height > 0 ? native : null;
     const pixelRatio = +info.pixelRatio || 1;
-    return { width, height, pixelRatio, devicePixelRatio: pixelRatio, safeArea: info.safeArea || null, menuButton };
+    const nativeMenuExpected = typeof host.getMenuButtonBoundingClientRect === 'function' ||
+      ['devtools','ios','android'].includes(String(info.platform || '').toLowerCase());
+    return { width, height, pixelRatio, devicePixelRatio: pixelRatio, safeArea: info.safeArea || null, menuButton, nativeMenuExpected };
   }
 
   return {

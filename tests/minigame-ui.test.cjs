@@ -8,10 +8,10 @@ const { computeLayout, rect, right, bottom, intersects, buttonRow, MIN_TOUCH } =
 const { createInput, LONG_PRESS_MS } = require('../minigame/ui/input.js');
 const { createAssetPool } = require('../minigame/ui/assets.js');
 const { theme } = require('../minigame/ui/theme.js');
-const { drawCard } = require('../minigame/ui/components/card-view.js');
+const { drawCard, drawArtTile, cardFaceLayout, cardHeight } = require('../minigame/ui/components/card-view.js');
 const { drawButton } = require('../minigame/ui/components/button.js');
 const { drawModal, modalLayout } = require('../minigame/ui/components/modal.js');
-const { drawAvatar } = require('../minigame/ui/components/avatar.js');
+const { drawAvatar, drawEmote, portraitFor } = require('../minigame/ui/components/avatar.js');
 const { drawToast } = require('../minigame/ui/components/toast.js');
 
 function recordingContext() {
@@ -73,7 +73,7 @@ test('card-view paints all engine cards using shared tokens, not a second color 
     assert(ctx.calls.some(call => call[0] === 'fill' && call[1] === result.stock.faceStock), type);
     assert(ctx.calls.some(call => call[0] === 'fillText' && call[1] === engine.name(type)), type);
     assert(ctx.calls.some(call => call[0] === 'drawImage' && call[1] === image), type);
-    assert(ctx.calls.some(call => call[0] === 'stroke' && call[1] === theme.ink && call[2] === 2), type);
+    assert(ctx.calls.some(call => call[0] === 'stroke' && call[1] === (kind==='bomb' ? '#141013' : theme.ink) && call[2] === 2), type);
     assert.equal(ctx.styleStack.length, 0);
   }
   assert.deepEqual([...kinds].sort(), ['action','bomb','cat','defuse']);
@@ -127,7 +127,7 @@ test('shared components render and keep full hit rect when a CTA compresses', ()
   modal.zones[1].onTap({});
   assert.equal(closed, 2);
   drawAvatar(ctx, rect(0, 0, 56, 66), { label: '团子', count: 4, bombs: 1,
-    due: 2, active: true, bubble: '来出牌！', pulse: 0.25, emote: { width: 128, height: 128 } });
+    due: 2, active: true, bubble: '来出牌！', pulse: 0.25 });
   assert(ctx.calls.some(call => call[0] === 'fillText' && call[1] === '来出牌！'));
   assert.equal(drawToast(ctx, area, { message: '发牌完成', variant: 'success' }).interactive, false);
   assert.equal(ctx.styleStack.length, 0);
@@ -267,4 +267,63 @@ test('input rejects release after swapping modal default-scoped repeated close c
   input.start(pointer(x + 2, y + 2, 30));
   input.end(pointer(x + 2, y + 2, 45));
   assert.equal(closed, 1);
+});
+
+test('web card calibration: 154:224 face, 21%/76% art, centered exact icon, measured exposure', () => {
+  const w = 92, h = cardHeight(w);
+  assert.equal(h / w, 224 / 154);
+  const wide = cardFaceLayout(w,h,'攻击');
+  assert.equal(wide.art.x, 2 + (w - 4) * .02);
+  assert.equal(wide.art.y, 2 + (h - 4) * .21);
+  assert.equal(wide.art.width, (w - 4) * .96);
+  assert.equal(wide.art.height,(h - 4) * .76);
+  assert.equal(wide.corner.y, .06 * h);
+  assert.equal(wide.iconSize, (w - 4) * .15);
+  const five = cardFaceLayout(w,h,'暗吻九命猫',38);
+  assert.equal(five.twoRows,true);
+  assert.equal(cardFaceLayout(w,h,'聚雷术',34).showIcon,false);
+  assert(wide.fontSize > cardFaceLayout(w,h,'暗吻九命猫').fontSize);
+  const icon = {width:64,height:64}, art = {width:256,height:256};
+  const ctx = recordingContext();
+  ctx.measureText = title => ({width:Array.from(title).length * 14});
+  const draw = drawCard(ctx,rect(0,40,w,h),{type:'attack',icon,image:art,selected:true,lift:17,pivot:.85});
+  assert.equal(draw.rect.y,23);
+  const tip = ctx.calls.find(c=>c[0]==='drawImage'&&c[1]===icon);
+  const title = ctx.calls.find(c=>c[0]==='fillText'&&c[1]==='攻击');
+  assert(tip && title && tip[2]<title[2]);
+  assert(Math.abs((tip[2] + title[2] + 28)/2 - w/2)<.01, 'glyph plus label are centered as a group');
+  assert(ctx.calls.some(c=>c[0]==='stroke'&&c[1]==='#ffdc71'&&c[2]===3));
+  drawArtTile(ctx,rect(10,10,56,56),{image:art});
+  assert(ctx.calls.some(c=>c[0]==='drawImage'&&c[1]===art&&c[4]===50&&c[5]===50));
+});
+test('web pine, wood and three actionable palettes preserve gradient stops and ink lip', () => {
+  const ctx = recordingContext();
+  const gradients = [];
+  ctx.createLinearGradient = (...xy) => {
+    const stops = []; gradients.push({xy,stops}); return {addColorStop:(at,color)=>stops.push([at,color])};
+  };
+  const area = rect(10,10,180,46);
+  [
+    ['primary','#ffe59a','#ffc04e'],['cool','#b8f5cd','#76d6ab'],['hot','#ff9072','#ef5145'],
+    ['secondary','#503528','#322019'],['dockArt','#335b4c','#1b392e']
+  ].forEach(([variant,top,bottom])=>{
+    drawButton(ctx,area,{label:'查看',subtitle:variant==='dockArt'?'夜市猫团':undefined,variant});
+    assert.deepEqual(gradients.at(-1).stops,[[0,top],[1,bottom]]);
+  });
+  drawModal(ctx,rect(0,0,375,667),{title:'玩法速览',closable:false});
+  assert(gradients.some(g=>JSON.stringify(g.stops)===JSON.stringify([[0,'#274a3b'],[1,'#15291f']])));
+  assert(ctx.calls.some(c=>c[0]==='fill'&&c[1]==='#d2954c'));
+  assert(ctx.calls.some(c=>c[0]==='fillText'&&c[1]==='玩法速览'));
+});
+test('web seat portraits and emoticons use measured portrait, 44px sticker and speech priority', () => {
+  const ctx = recordingContext(), art = {width:128,height:128};
+  assert.equal(portraitFor(390,844),42.9);
+  assert.equal(portraitFor(390,844,true),34.32);
+  drawEmote(ctx,{x:85,y:30},{image:art,label:'好耶'});
+  assert(ctx.calls.some(c=>c[0]==='drawImage'&&c[1]===art&&c[4]===44&&c[5]===44));
+  const seat=drawAvatar(ctx,rect(0,0,65,77),{image:art,portraitSize:42.9,label:'团子',active:true,
+    bubble:'这句不同时显示',emote:art,emoteLabel:'催牌',count:4,due:2});
+  assert.equal(seat.face.width,42.9);
+  assert(!ctx.calls.some(c=>c[0]==='fillText'&&c[1]==='这句不同时显示'));
+  assert(ctx.calls.some(c=>c[0]==='fillText'&&c[1]==='催牌'));
 });

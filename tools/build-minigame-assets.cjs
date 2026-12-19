@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const engine = require('../dist/engine.js');
+const { faces } = require('../dist/ai-personas.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const ART = path.join(ROOT, 'dist', 'art');
@@ -17,6 +18,7 @@ const BUDGET = Math.floor(2.8 * 1024 * 1024);
 const CARD_EDGE = 320;
 const ICON_EDGE = 128;
 const BACK_EDGE = 320;
+const CARD_ICON_EDGE = 64;
 const BG_WIDTH = 1120;
 const PNG_MAGIC = Buffer.from('89504e470d0a1a0a', 'hex');
 
@@ -48,6 +50,66 @@ function dimensions(svg, edge) {
   }
   const scale = edge / Math.max(w, h);
   return [Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale))];
+}
+
+// The approved Web glyphs are static SVG literals. Read only these bounded
+// declarations, not the Web code as an executable module. If its structure
+// changes, stop rather than silently substituting a different glyph.
+function staticMap(body, label) {
+  const values = Object.create(null);
+  let rest = body.trim();
+  while (rest) {
+    const found = /^([a-z_]\w*)\s*:\s*'([^'\\]*)'\s*(?:,|$)/i.exec(rest);
+    if (!found || Object.hasOwn(values, found[1])) throw new Error('无法读取 Web ' + label + ' 字面量');
+    values[found[1]] = found[2];
+    rest = rest.slice(found[0].length).trimStart();
+  }
+  return values;
+}
+
+function webGlyphs() {
+  const web = fs.readFileSync(path.join(ROOT, 'dist/table.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'dist/style.css'), 'utf8');
+  const icons = /^const icons=\{\s*([\s\S]*?)^\};/m.exec(web);
+  const role = /^const roleIcon=t=>\(\{([^}\r\n]+)\}\)\[t\]\|\|\(cats\.includes\(t\)\?'([^']+)'\+t:'([^']+)'\);$/m.exec(web);
+  const strip = /^\.card \.strip>\.icon\{([^}]+)\}/m.exec(css)?.[1];
+  const mix = /color-mix\(in srgb,var\(--tone\) (\d+(?:\.\d+)?)%,(#[a-f0-9]{6})\)/i.exec(strip || '');
+  const width = /(?:^|;)stroke-width:(\d+(?:\.\d+)?)(?:;|$)/.exec(strip || '')?.[1];
+  if (!icons || !role || !mix || !width) throw new Error('Web 标题栏图标或配色声明格式已变化');
+  const shapes = staticMap(icons[1], '图标');
+  const roles = staticMap(role[1], '卡牌角色');
+  const override = new Map([...css.matchAll(/^\.card\[data-type="([a-z0-9_]+)"\] \.strip>\.icon\{color:(#[a-f0-9]{6})\}/gim)]
+    .map(([, type, color]) => [type, color]));
+  const weight = Number(mix[1]) / 100;
+  const bases = color => [1, 3, 5].map(i => Number.parseInt(color.slice(i, i + 2), 16));
+  const neutral = bases(mix[2]);
+
+  function safeShape(value) {
+    if (!value) return false;
+    // Only static vector geometry and literal painting attributes go into a
+    // rasterizer. No event attributes, URL references, or external sources.
+    return value.replace(/<\/?(?:path|g|circle|rect|ellipse)\b((?:\s+[\w-]+="[^"]*")*)\s*\/?>/g, (tag, attr) => {
+      const safe = /^(?:[a-z]+|fill-rule|stroke-width)$/;
+      const allowed = new Set(['d', 'fill', 'stroke', 'fill-rule', 'stroke-width',
+        'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height']);
+      return [...attr.matchAll(/\s+([\w-]+)="([^"]*)"/g)]
+        .every(([, key, text]) => safe.test(key) && allowed.has(key) && /^[\w\s+.,-]+$/.test(text)) ? '' : tag;
+    }) === '';
+  }
+
+  return engine.keys.map(type => {
+    const name = roles[type] ?? (engine.cats.includes(type) ? role[2] + type : role[3]);
+    const vector = shapes[name];
+    const c = engine.C[type]?.color;
+    if (!/^[a-z0-9_]+$/.test(type) || !safeShape(vector) || !/^#[a-f0-9]{6}$/i.test(c || '')) {
+      throw new Error('缺少有效的 Web 卡牌图标：' + type + ' / ' + name);
+    }
+    const ink = override.get(type) || '#' + bases(c).map((n, i) =>
+      Math.round(n * weight + neutral[i] * (1 - weight)).toString(16).padStart(2, '0')).join('');
+    return [type, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" color="' + ink +
+      '" fill="none" stroke="' + ink + '" stroke-width="' + width +
+      '" stroke-linecap="round" stroke-linejoin="round">' + vector + '</svg>\n'];
+  });
 }
 
 function pngSize(buffer) {
@@ -95,6 +157,11 @@ function build() {
   const avatars = files(ART, /^avatar\d+\.svg$/);
   const emotes = files(ART, /^emote-[a-z0-9_-]+\.svg$/);
   const tracks = files(SFX, /^[a-z0-9_-]+\.mp3$/i);
+  const sceneEmotes = emotes.map(file => file.slice(6, -4));
+  if (JSON.stringify(sceneEmotes) !== JSON.stringify(Object.keys(faces).sort())) {
+    throw new Error('表情 PNG 的源文件必须与 Web 的快捷表情 ID 一致');
+  }
+  const glyphs = webGlyphs();
   fs.mkdirSync(MINIGAME, { recursive: true });
   const work = fs.mkdtempSync(path.join(MINIGAME, '.assets-stage-'));
   const stage = path.join(work, 'next');
@@ -146,10 +213,15 @@ function build() {
   }
 
   try {
-    const manifest = { version: 1, cards: Object.create(null), avatars: Object.create(null),
+    const manifest = { version: 1, cards: Object.create(null), cardIcons: Object.create(null), avatars: Object.create(null),
       emotes: Object.create(null), sfx: Object.create(null) };
     for (const id of [...ids].sort((a, b) => a - b)) {
       manifest.cards[id] = png(path.join(ART, id + '.svg'), 'cards/' + id + '.png', CARD_EDGE);
+    }
+    const source = path.join(work, 'web-card-icon.svg');
+    for (const [type, vector] of glyphs) {
+      fs.writeFileSync(source, vector);
+      manifest.cardIcons[type] = png(source, 'card-icons/' + type + '.png', CARD_ICON_EDGE);
     }
     for (const file of avatars) {
       const id = Number(file.match(/^avatar(\d+)\.svg$/)[1]);
@@ -167,10 +239,15 @@ function build() {
       manifest.sfx[file.slice(0, -4)] = item('sfx/' + file);
     }
     const json = JSON.stringify(manifest, null, 2) + '\n';
+    // Native WeChat CommonJS resolves local modules as JavaScript, not JSON.
+    // Emit both formats from one payload so external tooling keeps its JSON contract.
+    const nativeModule = "'use strict';\n// Generated by tools/build-minigame-assets.cjs. Do not edit.\nmodule.exports = " +
+      json.trimEnd() + ';\n';
     fs.writeFileSync(path.join(stage, 'manifest.json'), json);
-    const entries = [...Object.values(manifest.cards), ...Object.values(manifest.avatars),
+    fs.writeFileSync(path.join(stage, 'manifest.js'), nativeModule);
+    const entries = [...Object.values(manifest.cards), ...Object.values(manifest.cardIcons), ...Object.values(manifest.avatars),
       ...Object.values(manifest.emotes), ...Object.values(manifest.sfx), manifest.back, manifest.bgLobby, manifest.bgTable];
-    const total = entries.reduce((sum, info) => sum + info.bytes, Buffer.byteLength(json));
+    const total = entries.reduce((sum, info) => sum + info.bytes, Buffer.byteLength(json) + Buffer.byteLength(nativeModule));
     if (total > BUDGET) throw new Error('资源超出 2.8 MiB：' + total + ' > ' + BUDGET + ' 字节');
 
     // Generate to a clean directory first, so converter errors or budget failures
@@ -189,7 +266,7 @@ function build() {
       }
       throw error;
     }
-    console.log('资源构建成功：' + Object.keys(manifest.cards).length + ' 牌面 PNG、' + avatars.length +
+    console.log('资源构建成功：' + Object.keys(manifest.cards).length + ' 牌面 PNG、' + glyphs.length + ' Web 角色图标、' + avatars.length +
       ' 头像、' + emotes.length + ' 表情、1 牌背、2 背景、' + tracks.length +
       ' 音频；共 ' + total + ' / ' + BUDGET + ' 字节（含清单）');
     console.log('转换工具：' + raster + ' (SVG) / ' + jpeg + ' (JPEG)');
