@@ -130,15 +130,16 @@ test('authoritative room protocol: private selection, pending dedupe, reaction I
   listener.onRoom({...base,state:{...base.state,serial:3}});
   assert.equal(t.act('draw'),true);assert.deepEqual(sent.pop(),['draw',{}]);
   listener.onRoom({...base,state:{...base.state,serial:4,phase:'end',winner:0,dead:[1],
-    aiTrace:[{thought:'private reasoning',decision:'hidden hand',ms:1}],
+    aiTrace:[{phase:'turn',seatName:'猫友',thought:'稳一手先摸牌',decision:'摸牌',quip:'哈哈别炸我',ms:1}],
     deck:[{type:'bomb',id:88}],pending:{top:[{type:'bomb',id:79}]},
     p:[base.state.p[0],{name:'猫友',alive:true,h:[{id:74,type:'defuse'}],known:[{id:75,type:'bomb'}]}],
-    speech:{text:'private speech'},log:[{who:1,turn:3,mode:'draw',privateType:'defuse',text:'猫友摸了一张牌'}]}});
+    speech:{id:9,seat:1,text:'哈哈别炸我'},log:[{who:1,turn:3,mode:'draw',privateType:'defuse',text:'猫友摸了一张牌'}]}});
   assert.equal(t.finalAction('again'),true);assert.deepEqual(sent.pop(),{type:'start'});
   assert.equal(t.finalAction('lobby'),true);assert.deepEqual(sent.pop(),{type:'backToLobby'});
   assert.deepEqual(t.recap(),[{turn:3,seat:'猫友',action:'摸牌',effect:'摸牌结束当前一回合'}]);
+  assert.equal(t.aiTrace().length,1);assert.equal(t.aiTrace()[0].thought,'稳一手先摸牌');
   const cleaned=t.getView();
-  assert.equal(cleaned.state.aiTrace,undefined);assert.equal(cleaned.state.speech,undefined);
+  assert.equal(cleaned.state.speech.text,'哈哈别炸我');
   assert.deepEqual(cleaned.state.deck,[null]);
   assert.deepEqual(cleaned.state.p[1].h,[{type:'hidden'}]);assert.deepEqual(cleaned.state.p[1].known,[]);
   assert.equal(cleaned.state.log[0].privateType,undefined);
