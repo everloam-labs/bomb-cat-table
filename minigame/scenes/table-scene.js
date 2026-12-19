@@ -4,7 +4,7 @@ const rules=require('../core/engine.js');
 const brain=require('../core/ai-personas.js');
 const session=require('../core/session.js');
 const opening=require('../core/opening.js');
-const {createVfx}=require('../fx/vfx.js');
+const {createVfx,drawDiscardStack}=require('../fx/vfx.js');
 
 const SAVE='miao.table.v1', SETTINGS='miao.table.prefs.v1';
 const SPEEDS=[.5,1,2,4];
@@ -124,7 +124,10 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
       clearChoice();
       if(!silent&&state.event?.num>1){
         const e=state.event;
-        if(!prefs.muted&&SOUND[e.mode])audio?.play?.(SOUND[e.mode],prefs.speed,1);
+        if(!prefs.muted){
+          audio?.playSfx?.(e.mode);
+          if(SOUND[e.mode])audio?.play?.(SOUND[e.mode],prefs.speed,1);
+        }
         announce('event',e);
       }
       serial=state.serial;
@@ -175,7 +178,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
         onRoom:receive,
         onStatus:next=>{status=String(next?.state??next??'');if(!['connected','open','joined'].includes(status))missedRound=true;announce()},
         onError:e=>{locked=false;announce('notice',e?.message??'暂未同步成功')},
-        onEmote:e=>{const text=brain.faces[e?.emoteId];if(text){emote={seat:e.seat,text,until:now()+2200};announce()}}
+        onEmote:e=>{const text=brain.faces[e?.emoteId];if(text){emote={seat:e.seat,id:e.emoteId,text,until:now()+2400};announce()}}
       });
       const snapshot=params.room?.state?params.room:online?.getSnapshot?.()??params.room;
       if(snapshot)receive(snapshot);
@@ -270,7 +273,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     lastEmoteAt=now();
     if(mode==='online')return online?.send?.({type:'emote',emoteId:id})!==false;
     chat.emote('你',id);
-    emote={seat:0,text:brain.faces[id],until:now()+2200};announce();return true;
+    emote={seat:0,id,text:brain.faces[id],until:now()+2400};announce();return true;
   }
   function finalAction(action){
     if(!state||state.phase!=='end')return false;
@@ -340,6 +343,7 @@ function createTableScene(context,deps={}){
     if(kind==='round'){open(null);fx.clear();five=false;handScroll=0;flash=null;}
     if(kind==='prefs')fx.setReduced(table.getView().prefs.reduced);
     if(kind==='deal'&&plane.pile){
+      if(!table.getView().prefs.muted)services.audio?.playSfx?.('deal');
       const seat=plane.seats?.[data.seat]??plane.hand;
       fx.emit('deal',now(),{from:plane.pile,to:centered(seat,27,39),back:true,duration:data.duration});
     }
@@ -347,7 +351,7 @@ function createTableScene(context,deps={}){
       const {state}=table.getView();
       if(!state)return;
       if(data.mode==='play'){open(null);five=false}
-      if(state.phase==='end'){open('result');if(state.winner===0&&!table.getView().prefs.muted)services.audio?.play?.('win',1,1)}
+      if(state.phase==='end'){open('result');if(state.winner===0&&!table.getView().prefs.muted){services.audio?.playSfx?.('win');services.audio?.play?.('win',1,1)}}
       else if(data.mode==='peek'&&data.who===0)open('peek');
       if(data.mode==='play'){
         if(plane.pile&&plane.seats?.[data.who]){
@@ -357,6 +361,17 @@ function createTableScene(context,deps={}){
       }
       if(data.mode==='draw'&&plane.pile&&plane.seats?.[data.who])fx.emit('draw',now(),{from:plane.pile,to:centered(plane.seats[data.who],42,59),back:true});
       if(['out','defuse','nope','shuffle','peek','insert','catomic'].includes(data.mode)&&plane.arena)fx.emit(data.mode,now(),{rect:centered(plane.arena,105,81)});
+      if(data.mode==='defuse'&&plane.arena)fx.emit('bombSplash',now(),{rect:R(plane.arena.x+10,plane.arena.y+Math.max(12,plane.arena.height*.18),plane.arena.width-20,62),title:'💥 摸到炸弹！',sub:data.who===0?'被迫消耗 1 张泻火 · 快把它藏回去':label(state,data.who)+' 消耗 1 张泻火化险为夷'});
+      if(data.mode==='out'&&plane.arena)fx.emit('outStrip',now(),{rect:R(plane.arena.x+8,plane.arena.y+8,plane.arena.width-16,34),text:'💥 '+label(state,data.who)+' 触雷出局！'});
+      if(data.mode==='nope'&&plane.arena){
+        const chain=Math.max(1,state.pending?.chain?.length||1);
+        fx.emit('nopeSeal',now(),{rect:centered(plane.arena,110,44),text:chain>1?'否决 ×'+chain:'否决！'});
+      }
+      if((data.mode==='steal'||data.mode==='gift')&&data.who>0&&plane.hand){
+        const lostType=data.faces?.[0];
+        const art=lostType&&rules.C[lostType]?.art;
+        fx.emit('stolenGhost',now(),{rect:R(plane.hand.x+plane.hand.width*.38,plane.hand.y+8,62,82),image:typeof art==='number'?media.imageFor('cards',art):null,text:'被抢走'});
+      }
       if(data.mode==='defuse'&&state.actor===0)insertAt=Math.floor(state.deck.length/2);
       if(data.mode==='out'&&data.who===0)toast={message:'你已出局，可以继续观战。',until:now()+3000};
       if(data.mode==='draw'&&state.face?.faces?.includes('bottom')&&plane.pile)fx.emit('bottom',now(),{rect:plane.pile});
@@ -423,6 +438,21 @@ function createTableScene(context,deps={}){
     if(view.mode==='online')services.online?.disconnect?.({explicit:true});
     manager.go('lobby',{mode:view.mode});
   }
+  function dragUnplayableReason(view, s, cards) {
+    if (!view.canAct || s.phase !== 'turn') return '当前还不能出牌';
+    if (!cards.length) return '请选择要出的牌';
+    if (cards.length === 1) {
+      const t = cards[0].type;
+      if (t === 'defuse') return '泻火不能主动出 · 摸到炸弹自动救命';
+      if (t === 'nope') return '否决不能主动出 · 别人出牌时拦截';
+      if (t === 'wild' || rules.cats.includes(t)) return '单张猫牌不能出 · 需凑同名对子或三张';
+    }
+    const key = rules.classify(cards);
+    if (!key) return five ? '请选择五张不同牌名的牌' : '这些牌不能直接组合打出';
+    if (key === 'five' && !table.reclaimOptions().length) return '弃牌堆暂无可回收的牌';
+    if (rules.needsTarget(key) && !table.allowedTargets(key).length) return '当前没有可选择的对手目标';
+    return '';
+  }
   function drawHand(view,r,s){
     const hand=s.p[0]?.h??[];
     if(!hand.length)return;
@@ -433,35 +463,72 @@ function createTableScene(context,deps={}){
     const max=Math.max(0,content-maxWidth);
     handScroll=Math.min(max,Math.max(0,handScroll));
     const left=r.x+8+Math.max(0,(maxWidth-content)/2);
-    ctx.save();ctx.beginPath();ctx.rect(r.x,r.y-14,r.width,r.height+14);ctx.clip();
+    const crowded=hand.length>=6&&step<w*.62;
+    ctx.save();ctx.beginPath();ctx.rect(r.x,r.y-16,r.width,r.height+16);ctx.clip();
     let drag;
     hand.slice(0,n).forEach((c,i)=>{
       const hit=R(left+i*step-handScroll,r.y+Math.max(2,r.height-h-4),w,h);
-      const chosen=view.selected.includes(c.id),angle=(i-(hand.length-1)/2)*.025;
-      const drawn={...hit,y:hit.y-(chosen?13:0)+Math.abs(i-(hand.length-1)/2)*1.2};
+      const chosen=view.selected.includes(c.id),angle=(i-(hand.length-1)/2)*.032;
+      const drawn={...hit,y:hit.y-(chosen?16:0)+Math.abs(i-(hand.length-1)/2)*1.6};
       if(drawn.x+drawn.width<r.x||drawn.x>r.x+r.width)return;
       const visual=input.state.drag;
-      if(visual?.id==='hand-'+c.id)drag={rect:{...drawn,x:drawn.x+visual.dx,y:drawn.y+visual.dy},card:c,angle:visual.angle};
-      else card(drawn,c,{angle,selected:chosen,pressed:input.state.pressedId==='hand-'+c.id});
-      add(R(Math.max(r.x,hit.x),Math.max(r.y-10,drawn.y),
+      if(visual?.id==='hand-'+c.id){
+        ctx.save();ctx.globalAlpha=.26;card(drawn,c,{angle,selected:false});ctx.restore();
+        const scale=visual.released?1:1.08;
+        const dw=drawn.width*scale,dh=drawn.height*scale;
+        drag={rect:R(drawn.x+visual.dx-(dw-drawn.width)/2,drawn.y+visual.dy-(dh-drawn.height)/2,dw,dh),card:c,angle:visual.angle,visual};
+      } else {
+        const tucked=crowded&&i<n-1&&!chosen;
+        card(drawn,c,{angle,selected:chosen,indexOnly:tucked&&step<38,pressed:input.state.pressedId==='hand-'+c.id});
+      }
+      add(R(Math.max(r.x,hit.x),Math.max(r.y-12,drawn.y),
         Math.min(r.x+r.width,hit.x+hit.width)-Math.max(r.x,hit.x),Math.max(44,Math.min(r.y+r.height,drawn.y+h)-drawn.y)),
       'hand-'+c.id,()=>{
+        services.audio?.unlock?.();
+        if(!view.prefs.muted)services.audio?.playSfx?.(chosen?'snap':'lift');
         if(view.canAct&&s.phase==='favor'){table.act('give',{cardId:c.id});return}
         table.toggle(c.id,{five});
       },{
         kind:'card',axis:'x',scrollOffset:()=>handScroll,scrollMax:()=>max,onScroll:v=>{handScroll=v;invalidate()},
         onLongPress:()=>show(c.type),
         onSwipe:e=>{
+          services.audio?.unlock?.();
           if(!view.canAct||s.phase!=='turn'||!inside(plane.arena,e.x,e.y))return view.prefs.reduced?true:false;
+          const trial=view.selected.includes(c.id)?hand.filter(x=>view.selected.includes(x.id)):[c];
+          const reason=dragUnplayableReason(view,s,trial);
+          if(reason){toast={message:reason,until:now()+2200};if(!view.prefs.muted)services.audio?.playSfx?.('snap');return view.prefs.reduced?true:false;}
           if(!view.selected.includes(c.id))table.toggle(c.id,{five});
-          if(attempt())return true;
+          if(attempt()){if(!view.prefs.muted)services.audio?.playSfx?.('play');return true;}
           return view.prefs.reduced?true:false;
         }
       });
     });
     ctx.restore();
-    if(drag)card(drag.rect,drag.card,{selected:true,angle:drag.angle});
-    if(view.emote?.seat===0&&view.emote.until>now())write(ctx,view.emote.text,R(r.x+8,r.y-18,r.width-16,20),{size:12});
+    if(drag){
+      if(!drag.visual.released&&plane.arena){
+        const trial=view.selected.includes(drag.card.id)?hand.filter(x=>view.selected.includes(x.id)):[drag.card];
+        const reason=dragUnplayableReason(view,s,trial);
+        const key=rules.classify(trial);
+        const over=inside(plane.arena,drag.visual.x,drag.visual.y)||drag.visual.overThreshold;
+        const cue=R(plane.arena.x+16,plane.arena.y+plane.arena.height*.34,plane.arena.width-32,44);
+        ctx.save();
+        ctx.fillStyle=reason?'#5c1c1ce6':over?'#4b3413e8':'#143328d4';
+        ctx.strokeStyle=reason?'#ff7864':over?'#ffd978':'#9fd6be99';
+        ctx.lineWidth=2;ctx.setLineDash?.([6,4]);
+        ctx.fillRect(cue.x,cue.y,cue.width,cue.height);ctx.strokeRect(cue.x,cue.y,cue.width,cue.height);
+        ctx.setLineDash?.([]);ctx.restore();
+        write(ctx,reason||(over?'松手打出 · '+rules.name(key):'继续上滑到桌心出牌'),cue,{size:13,color:reason?'#ffd2c6':'#ffebb0'});
+      }
+      card(drag.rect,drag.card,{selected:true,angle:drag.angle});
+    }
+    if(view.emote?.seat===0&&view.emote.until>now()){
+      const selfImg=view.emote.id?media.imageFor('emotes',view.emote.id):null;
+      const chip=R(r.x+r.width/2-82,r.y-34,164,30);
+      ctx.save();ctx.fillStyle='#fff1cc';ctx.strokeStyle='#231917';ctx.lineWidth=1.8;
+      ctx.fillRect(chip.x,chip.y,chip.width,chip.height);ctx.strokeRect(chip.x,chip.y,chip.width,chip.height);ctx.restore();
+      if(selfImg){try{ctx.drawImage(selfImg,chip.x+4,chip.y+2,26,26);}catch{}}
+      write(ctx,view.emote.text,R(chip.x+(selfImg?32:6),chip.y,chip.width-(selfImg?36:12),chip.height),{size:12,color:'#342019'});
+    }
     if(max>0)btn(R(r.x+r.width-60,r.y-48,56,44),'expand','全手牌',()=>open('hand'));
   }
   function playhead(view,s,stateText){
@@ -487,6 +554,8 @@ function createTableScene(context,deps={}){
     else labels.push(['speed',view.prefs.speed+'×',()=>open('speed')]);
     buttonsIn(R(head.x,head.y,Math.min(head.width,280),Math.max(head.height,44)),labels);
     if(!s){write(ctx,'正在同步房间牌局…',area,{size:16});return}
+    const shake=fx.getShakeOffset(now());
+    ctx.save();if(shake.x||shake.y)ctx.translate(shake.x,shake.y);
     const seats=[hand];
     const active=s.phase==='favor'?s.pending.target:s.actor;
     const others=s.p.slice(1),w=Math.min(54,(op.width-12)/Math.max(1,others.length)),h=52;
@@ -494,26 +563,35 @@ function createTableScene(context,deps={}){
       const step=op.width/others.length,left=op.x+step*(i+.5)-w/2;
       const bow=Math.round(Math.abs(i-(others.length-1)/2)*Math.min(4,14/others.length));
       const r=R(left,op.y+bow,w,h);seats[i+1]=r;
-      const bubble=view.emote?.seat===i+1&&view.emote.until>now()?view.emote.text:null;
+      const activeEmote=view.emote?.seat===i+1&&view.emote.until>now()?view.emote:null;
+      const bubble=activeEmote?activeEmote.text:null;
+      const emoteImage=activeEmote?.id?media.imageFor('emotes',activeEmote.id):null;
       drawAvatar(ctx,r,{image:media.imageFor('avatars',p.avatar??i+1),label:p.name,count:view.dealShown?.[i+1]??p.h.length,
-        bombs:p.defusedCount||0,active:p.alive&&active===i+1,bubble,emote:bubble,dead:!p.alive});
+        bombs:p.defusedCount||0,active:p.alive&&active===i+1,bubble,emoteImage,dead:!p.alive});
       if(p.alive&&active===i+1&&s.due>1)write(ctx,'欠 '+s.due,R(r.x,r.y+h-3,r.width,14),{color:'#ffd06b',size:11});
     });
     const pile=centered(R(area.x,area.y+17,area.width*.47,area.height-30),Math.min(74,area.width*.26),Math.min(100,area.height*.59));
     plane={arena:area,pile,seats,hand};
-    card(pile,null,{back:true});
-    if(view.canAct&&s.phase==='turn')add(pile,'pile',()=>table.act('draw'));
     const count=s.deck.length,bombs=Math.max(0,s.p.filter(x=>x.alive).length-1-Number(s.phase==='defuse'));
     const pct=count?Math.round(100*bombs/count):0,heat=pct>=30?3:pct>=15?2:pct>0?1:0;
-    write(ctx,'炸弹比例 '+pct+'% · '+count+' 张',R(pile.x-15,pile.y-29,pile.width+30,16),{size:11});
-    for(let i=0;i<3;i++){ctx.fillStyle=i<heat?'#ffc568':'#252f28';ctx.fillRect(pile.x+i*(pile.width/3),pile.y-10,pile.width/3-3,3)}
+    if(heat===3&&!view.prefs.reduced){
+      const pulse=.22+.14*Math.sin(now()/280);
+      ctx.save();ctx.strokeStyle='rgba(244,66,48,'+pulse.toFixed(2)+')';ctx.lineWidth=10;
+      ctx.strokeRect(area.x+4,area.y+4,area.width-8,area.height-8);ctx.restore();
+    }
+    card(pile,null,{back:true});
+    if(view.canAct&&s.phase==='turn')add(pile,'pile',()=>{services.audio?.unlock?.();table.act('draw')});
+    write(ctx,'炸弹比例 '+pct+'% · '+count+' 张',R(pile.x-15,pile.y-29,pile.width+30,16),{size:11,color:heat===3?'#ffae96':'#f6e2af'});
+    for(let i=0;i<3;i++){ctx.fillStyle=i<heat?(heat===3?'#ff543d':heat===2?'#ffb347':'#5ee8ab'):'#252f28';ctx.fillRect(pile.x+i*(pile.width/3),pile.y-10,pile.width/3-3,3)}
     const discardR=centered(R(area.x+area.width*.54,area.y+20,area.width*.4,area.height-35),Math.min(63,area.width*.22),Math.min(88,area.height*.55));
-    if(s.discard.length)card(discardR,s.discard.at(-1));else write(ctx,'弃牌堆',discardR,{size:13});
+    if(s.discard.length)drawDiscardStack(ctx,discardR,s.discard,(dr,dc,ang)=>card(dr,dc,{angle:ang}));
+    else write(ctx,'弃牌堆',discardR,{size:13});
     if(s.face?.faces?.length){
       const center=centered(area,44,62);
       s.face.faces.slice(0,5).forEach((type,j)=>card({...center,x:center.x+(j-(s.face.faces.length-1)/2)*11,y:center.y+j*3},{type},{angle:(j-1)*.09}));
     }
     write(ctx,flash?.until>now()?flash.text:playhead(view,s),R(area.x,area.y+area.height-22,area.width,22),{size:12});
+    ctx.restore();
     const selected=table.selectionKey(),can=view.canAct,bar=R(action.x,action.y,action.width,Math.max(44,Math.min(52,action.height-16)));
     if(!view.viewReady)buttonsIn(bar,[['skip-deal','跳过发牌',()=>table.skipDeal()]]);
     else if(s.phase==='reaction'&&can){
@@ -559,13 +637,19 @@ function createTableScene(context,deps={}){
   }
   function paintModal(view,name){
     const {state:s}=view,safe=bounds.safe, hand=s.p[0].h;
-    if(name==='codex'||name==='guide'){
+    if(name==='codex'||name==='guide'||name==='audio'||name==='emote'){
       if(!overview){
-        const common={onClose:()=>open('menu'),invalidate};
-        overview=name==='codex'?(deps.codex??require('./codex-modal.js')).createCodexModal(common):
-          (deps.guide??require('./guide-modal.js')).createGuideModal({...common,onCodex:()=>open('codex')});
+        const common={onClose:()=>open(name==='emote'?null:'menu'),invalidate};
+        if(name==='codex')overview=(deps.codex??require('./codex-modal.js')).createCodexModal(common);
+        else if(name==='guide')overview=(deps.guide??require('./guide-modal.js')).createGuideModal({...common,onCodex:()=>open('codex')});
+        else if(name==='audio')overview=(deps.audioModal??require('./audio-modal.js')).createAudioModal({audio:services.audio,...common});
+        else overview=(deps.emotePicker??require('../ui/components/emote-picker.js')).createEmotePicker({
+          onPick:id=>{services.audio?.unlock?.();services.audio?.playSfx?.('tap');table.useEmote(id);open(null)},
+          onClose:()=>open(null),
+        });
       }
-      overview.render(ctx,safe,media,zones);
+      if(name==='audio')overview.render(ctx,safe,zones);
+      else overview.render(ctx,safe,media,zones);
       return;
     }
     const title={menu:'牌桌菜单',history:'本局牌谱',recap:'偷看 AI 心路复盘',peek:'你知道的牌顶',alter:'重排牌顶',defuse:'把炸弹藏回去',
@@ -582,7 +666,7 @@ function createTableScene(context,deps={}){
     if(name==='menu'){
       const defs=[{label:'卡牌图鉴',run:()=>open('codex')},{label:'玩法速览',run:()=>open('guide')},
         {label:'本局牌谱',run:()=>open('history')},
-        {label:view.prefs.muted?'打开音效':'关闭音效',run:()=>table.applyPrefs({muted:!view.prefs.muted})},
+        {label:'音频设置（三轨）',run:()=>open('audio')},
         {label:view.prefs.reduced?'恢复动效':'减弱动效',run:()=>table.applyPrefs({reduced:!view.prefs.reduced})}];
       if(view.mode==='solo'){
         defs.push({label:'电脑速度 '+view.prefs.speed+'×',run:()=>open('speed')},

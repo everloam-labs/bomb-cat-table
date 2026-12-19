@@ -4,7 +4,7 @@ const { theme, box, roundedRect, text, imageContain, clamp } = require('../theme
 const { rect, right, bottom } = require('../layout.js');
 
 function drawAvatar(ctx, area, options = {}) {
-  const { image, label, count, bombs, active, bubble, emote, pulse = 0, due } = options;
+  const { image, label, count, bombs, active, bubble, emote, emoteImage, pulse = 0, due } = options;
   const size = Math.min(area.width, Math.max(0, area.height - (label ? 16 : 0)));
   const face = rect(area.x + (area.width - size) / 2, area.y, size, size);
   const radius = Math.max(0, size / 2);
@@ -33,18 +33,38 @@ function drawAvatar(ctx, area, options = {}) {
     text(ctx, value, x, y + 0.5, { size: 11, weight: 800 });
   };
   if (count != null) badge(count, right(face) - 3, bottom(face) - 4, theme.felt);
-  if (bombs > 0) badge('⚠' + bombs, face.x + 4, bottom(face) - 4, theme.danger);
+  if (bombs > 0) badge('💣' + bombs, face.x + 4, bottom(face) - 4, theme.danger);
   if (due > 1) badge('×' + due, right(face) - 3, face.y + 5, theme.wood);
-  if (emote) {
-    const w = Math.min(32, size * 0.77);
-    imageContain(ctx, emote, rect(right(face) - w / 3, face.y - 7, w, w));
+
+  const stickerImg = emoteImage || (emote && typeof emote === 'object' ? emote : null);
+  if (stickerImg && !bubble) {
+    const w = Math.min(34, size * 0.8);
+    imageContain(ctx, stickerImg, rect(right(face) - w / 3, face.y - 7, w, w));
   }
   if (bubble) {
-    const w = Math.max(area.width, Math.min(126, String(bubble).length * 12 + 14));
-    const chip = rect(area.x + (area.width - w) / 2, bottom(face) + (label ? 17 : 2), w, 23);
-    box(ctx, chip, theme.cream, theme.ink, 9, 1.5);
-    text(ctx, bubble, chip.x + chip.width / 2, chip.y + chip.height / 2,
-      { size: 11, color: theme.ink, maxWidth: Math.max(1, chip.width - 8) });
+    const hasSticker = !!stickerImg;
+    const stickerW = hasSticker ? 28 : 0;
+    const textW = Math.min(108, String(bubble).length * 11 + 14);
+    const w = Math.max(area.width + (hasSticker ? 20 : 0), textW + stickerW + (hasSticker ? 8 : 0));
+    const h = hasSticker ? 34 : 24;
+    const chip = rect(area.x + (area.width - w) / 2, bottom(face) + (label ? 17 : 3), w, h);
+    box(ctx, chip, '#fff1cc', theme.ink, 11, 1.8);
+    // Speech pointer triangle
+    const tx = area.x + area.width / 2;
+    ctx.save();
+    ctx.fillStyle = '#fff1cc'; ctx.strokeStyle = theme.ink; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(tx - 5, chip.y + 1); ctx.lineTo(tx, chip.y - 5); ctx.lineTo(tx + 5, chip.y + 1);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    if (hasSticker) {
+      imageContain(ctx, stickerImg, rect(chip.x + 4, chip.y + 3, 28, 28));
+      text(ctx, bubble, chip.x + 34 + (chip.width - 38) / 2, chip.y + chip.height / 2,
+        { size: 11, color: '#342019', weight: 800, maxWidth: Math.max(1, chip.width - 38) });
+    } else {
+      text(ctx, bubble, chip.x + chip.width / 2, chip.y + chip.height / 2,
+        { size: 11, color: '#342019', weight: 800, maxWidth: Math.max(1, chip.width - 10) });
+    }
   }
   ctx.restore();
   return { rect: area, face };

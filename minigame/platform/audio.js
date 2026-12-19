@@ -4,15 +4,45 @@ const PRIORITY = Object.freeze({
   boom: 1, win: 1, nope: 1, defuse: 1, attack: 2, alter: 2,
   insert: 2, skip: 3, peek: 3, steal: 3,
 });
-const MUTE_KEY = 'miao.voice';
-const VOLUME_KEY = 'miao.voiceVol';
+const FOLEY_ALIAS = Object.freeze({
+  tap: 'tap', lift: 'lift', snap: 'snap', deal: 'deal', shuffle: 'shuffle',
+  catomic: 'shuffle', swap_tb: 'shuffle', draw: 'draw', insert: 'draw',
+  steal: 'draw', gift: 'draw', play: 'play', throw: 'play', nope: 'nope',
+  defuse: 'defuse', out: 'boom', boom: 'boom', attack: 'attack',
+  target: 'attack', peek: 'peek', arranged: 'peek', win: 'win', skip: 'tap', reverse: 'tap',
+});
 
-function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'assets/sfx/' } = {}) {
-  let enabled = adapter.storage.get(MUTE_KEY) !== 'off';
-  const savedVolume = adapter.storage.get(VOLUME_KEY);
-  let volume = savedVolume === undefined || !Number.isFinite(+savedVolume) ? .85 : Math.max(0, Math.min(1, +savedVolume));
+const KEYS = Object.freeze({
+  voice: ['miao.voice', 'miao.voiceVol', 0.85],
+  sound: ['miao.sound', 'miao.soundVol', 0.85],
+  bgm: ['miao.bgm', 'miao.bgmVol', 0.35],
+});
+
+function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'assets/sfx/', manifest = null } = {}) {
+  let assetsManifest = manifest;
+  if (!assetsManifest) {
+    try { assetsManifest = require('../assets/manifest.json'); } catch { assetsManifest = {}; }
+  }
+  const readTrack = (name) => {
+    const [mKey, vKey, defVol] = KEYS[name];
+    const on = adapter.storage.get(mKey) !== 'off';
+    const raw = adapter.storage.get(vKey);
+    const vol = raw === undefined || !Number.isFinite(+raw) ? defVol : Math.max(0, Math.min(1, +raw));
+    return { enabled: on, volume: vol };
+  };
+  const tracks = { voice: readTrack('voice'), sound: readTrack('sound'), bgm: readTrack('bgm') };
+
+  // --- Voice channel (14 emotion clips, priority + cooldown) ---
   let active = null, insertAfterDefuse = false, previousBoom = 0;
   const played = new Map();
+
+  // --- Foley channel (low-latency polyphonic short cues) ---
+  const foleyActive = new Set();
+  const foleyPlayed = new Map();
+
+  // --- BGM channel (8-bar night-market loop) ---
+  let bgmCtx = null, bgmUnlocked = false, bgmPaused = false, bgmPlaying = false;
+
   function dispose(entry) {
     if (!entry?.audio) return;
     try { entry.audio.offEnded?.(entry.done); } catch {}
@@ -21,31 +51,145 @@ function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'asset
     try { entry.audio.destroy(); } catch {}
     entry.audio = null;
   }
-  function stop() {
+
+  function stopVoice() {
     const old = active;
     active = null;
     insertAfterDefuse = false;
     dispose(old);
   }
-  function silence() { stop(); played.clear(); }
-  function setVolume(value) {
-    if (!Number.isFinite(value)) return;
-    volume = Math.max(0, Math.min(1, value));
-    adapter.storage.set(VOLUME_KEY, String(volume));
-    if (active?.audio) {
-      try { active.audio.volume = volume; } catch { /* Native volume unavailable. */ }
+
+  function stopFoley() {
+    for (const entry of [...foleyActive]) dispose(entry);
+    foleyActive.clear();
+  }
+
+  function bgmSrc() {
+    const entry = assetsManifest?.bgm;
+    return (typeof entry === 'string' ? entry : entry?.path) || (base + 'bgm.mp3');
+  }
+
+  function foleySrc(key) {
+    const entry = assetsManifest?.foley?.[key];
+    if (entry) return typeof entry === 'string' ? entry : entry.path;
+    return base + 'f-' + key + '.mp3';
+  }
+
+  function syncBgm() {
+    const audible = bgmUnlocked && tracks.bgm.enabled && tracks.bgm.volume > 0 && !bgmPaused;
+    if (!audible) {
+      if (bgmCtx && bgmPlaying) {
+        try { bgmCtx.pause?.(); } catch { try { bgmCtx.stop?.(); } catch {} }
+        bgmPlaying = false;
+      }
+      return false;
+    }
+    if (!bgmCtx) {
+      const ctx = adapter.createAudioContext?.() ?? adapter.createInnerAudioContext?.();
+      if (!ctx) return false;
+      bgmCtx = ctx;
+      try {
+        ctx.loop = true;
+        ctx.src = bgmSrc();
+        ctx.volume = tracks.bgm.volume;
+      } catch {}
+    } else {
+      try { bgmCtx.volume = tracks.bgm.volume; } catch {}
+    }
+    if (!bgmPlaying) {
+      try { bgmCtx.play(); bgmPlaying = true; } catch { bgmPlaying = false; }
+    }
+    return bgmPlaying;
+  }
+
+  function unlock() {
+    bgmUnlocked = true;
+    return syncBgm();
+  }
+
+  function startBgm() { return unlock(); }
+  function pauseBgm() { bgmPaused = true; syncBgm(); }
+  function resumeBgm() { bgmPaused = false; syncBgm(); }
+
+  function pauseAll() {
+    stopVoice();
+    stopFoley();
+    pauseBgm();
+  }
+
+  function resumeAll() {
+    resumeBgm();
+  }
+
+  function stop() { stopVoice(); }
+
+  function silence() {
+    stopVoice();
+    stopFoley();
+    played.clear();
+    foleyPlayed.clear();
+  }
+
+  function setTrackVolume(track, value) {
+    if (!tracks[track] || !Number.isFinite(value)) return;
+    const v = Math.max(0, Math.min(1, value));
+    tracks[track].volume = v;
+    adapter.storage.set(KEYS[track][1], String(v));
+    if (track === 'voice' && active?.audio) {
+      try { active.audio.volume = v; } catch {}
+    } else if (track === 'bgm') {
+      syncBgm();
     }
   }
-  function toggle() {
-    enabled = !enabled;
-    if (!enabled) stop();
-    adapter.storage.set(MUTE_KEY, enabled ? 'on' : 'off');
-    return enabled;
+
+  function toggleTrack(track) {
+    if (!tracks[track]) return false;
+    tracks[track].enabled = !tracks[track].enabled;
+    adapter.storage.set(KEYS[track][0], tracks[track].enabled ? 'on' : 'off');
+    if (track === 'voice' && !tracks.voice.enabled) stopVoice();
+    if (track === 'sound' && !tracks.sound.enabled) stopFoley();
+    if (track === 'bgm') syncBgm();
+    return tracks[track].enabled;
+  }
+
+  // Backward-compatible shortcuts for voice track
+  function setVolume(value) { setTrackVolume('voice', value); }
+  function toggle() { return toggleTrack('voice'); }
+
+  function playSfx(kind) {
+    if (!tracks.sound.enabled || tracks.sound.volume <= 0) return false;
+    const stem = FOLEY_ALIAS[kind];
+    if (!stem) return false;
+    const time = now();
+    const minGap = stem === 'tap' ? 45 : 70;
+    if (time - (foleyPlayed.get(stem) ?? -Infinity) < minGap) return false;
+    foleyPlayed.set(stem, time);
+    if (foleyActive.size >= 6) {
+      const oldest = foleyActive.values().next().value;
+      foleyActive.delete(oldest);
+      dispose(oldest);
+    }
+    const audio = adapter.createAudioContext?.() ?? adapter.createInnerAudioContext?.();
+    if (!audio) return false;
+    const entry = { audio, done: null };
+    entry.done = () => { foleyActive.delete(entry); dispose(entry); };
+    foleyActive.add(entry);
+    try {
+      audio.volume = tracks.sound.volume;
+      audio.src = foleySrc(stem);
+      audio.onEnded?.(entry.done);
+      audio.onError?.(entry.done);
+      audio.play();
+      return true;
+    } catch {
+      entry.done();
+      return false;
+    }
   }
 
   function play(kind, speed = 1, count = 1) {
     const tier = PRIORITY[kind];
-    if (!enabled || !tier || tier === 3 && speed >= 2) return false;
+    if (!tracks.voice.enabled || !tier || (tier === 3 && speed >= 2)) return false;
     if (kind === 'insert' && active?.kind === 'defuse') {
       insertAfterDefuse = true;
       return true;
@@ -57,45 +201,51 @@ function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'asset
     if (time - (played.get(stem) ?? -Infinity) < 320) return false;
     played.set(stem, time);
     if (kind === 'boom') {
-      previousBoom = previousBoom ? (previousBoom + Math.floor(rng() * 2)) % 3 + 1 : Math.floor(rng() * 3) + 1;
-      stem += '-' + previousBoom;
+      const choices = [1, 2, 3].filter(index => index !== previousBoom);
+      previousBoom = choices[Math.min(choices.length - 1, Math.floor(rng() * choices.length))];
+      stem = 'boom-' + previousBoom;
     }
-    const interrupted = active !== null;
-    stop();
-    const entry = { kind, audio: null, done: null };
-    active = entry;
+    const audio = adapter.createAudioContext?.() ?? adapter.createInnerAudioContext?.();
+    if (!audio) return false;
+    stopVoice();
+    const entry = { kind, audio, done: null };
     entry.done = () => {
       if (active !== entry) return;
-      const next = insertAfterDefuse;
-      stop();
-      if (next) play('insert');
+      const chain = insertAfterDefuse;
+      stopVoice();
+      if (chain) play('insert', speed, 1);
     };
-    function start() {
-      if (active !== entry || !enabled) return false;
-      try {
-        const audio = entry.audio = adapter.createAudioContext();
-        if (!audio) { entry.done(); return false; }
-        audio.autoplay = false;
-        audio.volume = volume;
-        audio.onEnded?.(entry.done);
-        audio.onError?.(entry.done);
-        audio.src = base + 'v-' + stem + '.mp3';
-        audio.play();
-        return true;
-      } catch { entry.done(); return false; }
+    active = entry;
+    try {
+      audio.volume = tracks.voice.volume;
+      audio.src = base + 'v-' + stem + '.mp3';
+      audio.onEnded?.(entry.done);
+      audio.onError?.(entry.done);
+      audio.play();
+      return true;
+    } catch {
+      stopVoice();
+      return false;
     }
-    // Dispose the interrupted source before replacing it. A stale native
-    // callback belongs to the disposed entry, never the new single channel.
-    if (interrupted) { Promise.resolve().then(start); return true; }
-    return start();
+  }
+
+  function getAudioState() {
+    return {
+      sound: { ...tracks.sound },
+      voice: { ...tracks.voice },
+      bgm: { ...tracks.bgm },
+      bgmPlaying,
+    };
   }
 
   return {
-    play, stop, silence, toggle, setVolume,
-    unlock: () => enabled,
-    get enabled() { return enabled; },
-    get volume() { return volume; },
+    play, playSfx, unlock, startBgm, pauseBgm, resumeBgm, pauseAll, resumeAll,
+    stop, silence, toggle, setVolume, toggleTrack, setTrackVolume, getAudioState,
+    get enabled() { return tracks.voice.enabled; },
+    get volume() { return tracks.voice.volume; },
+    get bgmEnabled() { return tracks.bgm.enabled; },
+    get soundEnabled() { return tracks.sound.enabled; },
   };
 }
 
-module.exports = { createAudio };
+module.exports = { createAudio, PRIORITY, FOLEY_ALIAS };

@@ -48,7 +48,9 @@ function createInput(options = {}) {
   }
   function updateDrag(a, released = false) {
     const dx = a.x - a.startX, dy = a.y - a.startY;
-    state.drag = { id: a.zone.id, dx, dy, angle: limit(dx * 0.008, -0.2, 0.2), released };
+    const vx = finite(a.vx, 0);
+    const angle = limit(dx * 0.0045 + vx * 0.14, -0.26, 0.26);
+    state.drag = { id: a.zone.id, x: a.x, y: a.y, dx, dy, vx, angle, released, overThreshold: dy <= -SWIPE_PX };
   }
   function resetPress() {
     stopTimer();
@@ -73,7 +75,7 @@ function createInput(options = {}) {
     if (!zone) return false;
     resetMotion();
     state.scroll = null;
-    active = { ...pt, zone, startX: pt.x, startY: pt.y, moved: false, mode: 'pending',
+    active = { ...pt, zone, startX: pt.x, startY: pt.y, prevX: pt.x, vx: 0, moved: false, mode: 'pending',
       baseScroll: read(zone.scrollOffset), moveTime: pt.time, lastScroll: read(zone.scrollOffset), speed: 0 };
     state.pressedId = zone.id;
     if (zone.onLongPress && options.autoLongPress !== false) {
@@ -87,6 +89,9 @@ function createInput(options = {}) {
     const pt = point(p);
     const a = active;
     if (!a || pt.id !== a.id) return false;
+    const dt = Math.max(8, pt.time - a.moveTime);
+    a.vx = limit((pt.x - finite(a.prevX, pt.x)) / dt, -2.5, 2.5);
+    a.prevX = pt.x;
     a.x = pt.x; a.y = pt.y;
     const dx = a.x - a.startX, dy = a.y - a.startY;
     if (a.mode === 'pending' && Math.max(Math.abs(dx), Math.abs(dy)) >= MOVE_PX) {

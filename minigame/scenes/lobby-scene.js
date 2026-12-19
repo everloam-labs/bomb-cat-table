@@ -6,6 +6,7 @@ const session=require('../core/session.js');
 const {createInput}=require('../ui/input.js');
 const {createAssetPool}=require('../ui/assets.js');
 const {computeLayout}=require('../ui/layout.js');
+const {box}=require('../ui/theme.js');
 const {drawCard}=require('../ui/components/card-view.js');
 const {drawAvatar}=require('../ui/components/avatar.js');
 const {drawToast}=require('../ui/components/toast.js');
@@ -261,11 +262,31 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
       paintWaiting(ctx,R(safe.x+(safe.width-width)/2,masthead.y+8,width, safe.height-16),zones);
     } else {
       paintTitle(ctx,masthead,hero,now,zones);
-      rectButton(ctx,zones,'mode-solo',distributed(tabs,0,2),'单机牌桌',()=>setMode('solo'),{variant:'tab',selected:state.mode==='solo',disabled:state.busy});
-      rectButton(ctx,zones,'mode-online',distributed(tabs,1,2),'好友开房',()=>setMode('online'),{variant:'tab',selected:state.mode==='online',disabled:state.busy});
+      const cTop=tabs.y-7,cBot=dock.y+dock.height+7;
+      const bodyCard=R(tabs.x-4,cTop,tabs.width+8,Math.max(80,cBot-cTop));
+      ctx.save();
+      const grad=ctx.createLinearGradient?.(bodyCard.x,bodyCard.y,bodyCard.x+bodyCard.width*.35,bodyCard.y+bodyCard.height);
+      if(grad){grad.addColorStop(0,'#412619eb');grad.addColorStop(1,'#211613f2');}
+      box(ctx,bodyCard,grad||'#2a1a14f0','#231917',20,2.2);
+      box(ctx,R(bodyCard.x+3,bodyCard.y+3,bodyCard.width-6,bodyCard.height-6),null,'#d99950cc',17,1.4);
+      box(ctx,R(bodyCard.x+6,bodyCard.y+6,bodyCard.width-12,bodyCard.height-12),null,'#69361daa',14,1.2);
+      ctx.restore();
+      const tapSound=()=>{services.audio?.unlock?.();services.audio?.playSfx?.('tap');};
+      rectButton(ctx,zones,'mode-solo',distributed(tabs,0,2),'单机牌桌',()=>{tapSound();setMode('solo')},{variant:'tab',selected:state.mode==='solo',disabled:state.busy});
+      rectButton(ctx,zones,'mode-online',distributed(tabs,1,2),'好友开房',()=>{tapSound();setMode('online')},{variant:'tab',selected:state.mode==='online',disabled:state.busy});
       if(state.mode==='solo')paintSolo(ctx,panel,zones);else paintJoin(ctx,panel,zones);
-      rectButton(ctx,zones,'open-codex',distributed(dock,0,2),'卡牌图鉴 · '+engine.keys.length+' 张',openCodex,{variant:'secondary'});
-      rectButton(ctx,zones,'open-guide',distributed(dock,1,2),'玩法速览 · 30 秒',openGuide,{variant:'secondary'});
+      const codexR=distributed(dock,0,2),guideR=distributed(dock,1,2);
+      rectButton(ctx,zones,'open-codex',codexR,'    卡牌图鉴 · '+engine.keys.length,()=>{tapSound();openCodex()},{variant:'secondary'});
+      rectButton(ctx,zones,'open-guide',guideR,'    玩法速览 · 30秒',()=>{tapSound();openGuide()},{variant:'secondary'});
+      if(codexR.width>92){
+        drawCard(ctx,R(codexR.x+8,codexR.y+8,17,24),{type:'bomb',image:cardImage(assets,'bomb'),angle:-.15});
+        drawCard(ctx,R(codexR.x+16,codexR.y+9,17,24),{type:'defuse',image:cardImage(assets,'defuse'),angle:.14});
+      }
+      if(guideR.width>92){
+        const gR=R(guideR.x+10,guideR.y+(guideR.height-22)/2,22,22);
+        box(ctx,gR,'#ffd879','#231917',11,1.5);
+        text(ctx,'?',gR.x+11,gR.y+11.5,{align:'center',size:13,weight:900,fill:'#2c180a'});
+      }
     }
     if(state.modal){zones.length=0;(state.modal==='codex'?codex:guide).render(ctx,safe,assets,zones);}
     if(state.message&&state.messageUntil>now)drawToast(ctx,R(safe.x+10,safe.y+safe.height-46,safe.width-20,36),{message:state.message});

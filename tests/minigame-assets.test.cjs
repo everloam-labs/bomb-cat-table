@@ -153,7 +153,9 @@ test('the asset tree is fully represented in the manifest and fits its 2.8 MiB b
     });
   }
   const entries = [...Object.values(manifest.cards), ...Object.values(manifest.avatars),
-    ...Object.values(manifest.emotes), ...Object.values(manifest.sfx), manifest.back, manifest.bgLobby, manifest.bgTable];
+    ...Object.values(manifest.emotes), ...Object.values(manifest.sfx),
+    ...(manifest.bgm ? [manifest.bgm] : []), ...Object.values(manifest.foley || {}),
+    manifest.back, manifest.bgLobby, manifest.bgTable];
   const expected = ['assets/manifest.json', ...entries.map(info => info.path)].sort();
   const all = walk(ASSETS);
   assert.deepEqual(all.map(file => path.relative(MINIGAME, file).split(path.sep).join('/')).sort(), expected);

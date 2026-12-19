@@ -327,5 +327,63 @@
     "bytes": 134144,
     "width": 1120,
     "height": 746
+  },
+  "bgm": {
+    "path": "assets/sfx/bgm.mp3",
+    "bytes": 144764
+  },
+  "foley": {
+    "tap": {
+      "path": "assets/sfx/f-tap.mp3",
+      "bytes": 944
+    },
+    "lift": {
+      "path": "assets/sfx/f-lift.mp3",
+      "bytes": 944
+    },
+    "snap": {
+      "path": "assets/sfx/f-snap.mp3",
+      "bytes": 944
+    },
+    "deal": {
+      "path": "assets/sfx/f-deal.mp3",
+      "bytes": 1808
+    },
+    "shuffle": {
+      "path": "assets/sfx/f-shuffle.mp3",
+      "bytes": 1952
+    },
+    "draw": {
+      "path": "assets/sfx/f-draw.mp3",
+      "bytes": 1232
+    },
+    "play": {
+      "path": "assets/sfx/f-play.mp3",
+      "bytes": 1520
+    },
+    "nope": {
+      "path": "assets/sfx/f-nope.mp3",
+      "bytes": 1520
+    },
+    "defuse": {
+      "path": "assets/sfx/f-defuse.mp3",
+      "bytes": 2384
+    },
+    "boom": {
+      "path": "assets/sfx/f-boom.mp3",
+      "bytes": 2096
+    },
+    "attack": {
+      "path": "assets/sfx/f-attack.mp3",
+      "bytes": 1520
+    },
+    "peek": {
+      "path": "assets/sfx/f-peek.mp3",
+      "bytes": 1664
+    },
+    "win": {
+      "path": "assets/sfx/f-win.mp3",
+      "bytes": 3248
+    }
   }
 }

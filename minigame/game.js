@@ -100,8 +100,8 @@ function createGame({ adapter = createAdapter(), scenes = {}, initialScene, serv
   Object.entries(scenes).forEach(([name, scene]) => manager.register(name, scene));
   const cleanup = [
     adapter.onResize?.(() => manager.resize()),
-    adapter.onShow?.(options => manager.onShow(options)),
-    adapter.onHide?.(options => { services.audio.silence?.(); manager.onHide(options); }),
+    adapter.onShow?.(options => { services.audio.resumeAll?.(); manager.onShow(options); }),
+    adapter.onHide?.(options => { services.audio.pauseAll?.(); services.audio.silence?.(); manager.onHide(options); }),
   ];
   function destroy() {
     manager.destroy();

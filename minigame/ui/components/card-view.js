@@ -47,6 +47,9 @@ function drawCard(ctx, area, options = {}) {
   ctx.translate(cx, cy);
   if (angle) ctx.rotate(angle);
   const depth = stock.cutDepth || 2;
+  if (selected && !back) {
+    box(ctx, rect(local.x - 2.5, local.y - 2.5, w + 5, h + 5), null, '#ffd278', r + 2, 2.6);
+  }
   box(ctx, rect(local.x + 0.6, local.y + depth + 2, w, h), stock.cardShadow || theme.shadow, null, r);
   box(ctx, rect(local.x, local.y + depth, w, h), stock.cutEdge, theme.ink, r, 1);
   box(ctx, local, stock.faceStock, theme.ink, r, 2);
@@ -73,7 +76,10 @@ function drawCard(ctx, area, options = {}) {
     ctx.fillRect(local.x + 1, local.y + 1, w - 2, 1);
     if (indexOnly) {
       mark(ctx, kind, local.x + w / 2, local.y + strip / 2, Math.min(11, w * 0.59), ink);
-      text(ctx, Array.from(title)[0], 0, local.y + strip + 11, { size: 11, color: ink, maxWidth: w - 3 });
+      const chars = Array.from(title).slice(0, 4);
+      chars.forEach((ch, idx) => {
+        text(ctx, ch, 0, local.y + strip + 10 + idx * 12, { size: 11, weight: 800, color: ink, maxWidth: w - 3 });
+      });
     } else {
       const inset = clamp(w * 0.055, 2, 6);
       const picture = rect(local.x + inset, local.y + strip + 1, w - 2 * inset, h - strip - inset - 1);
@@ -94,6 +100,18 @@ function drawCard(ctx, area, options = {}) {
     }
     ctx.fillStyle = stock.stockLow;
     ctx.fillRect(local.x + 1, local.y + h - 2, w - 2, 1);
+    // Subtle diagonal laminate sheen matching dist/style.css .card::after
+    ctx.save();
+    ctx.globalAlpha = selected ? 0.14 : 0.065;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(local.x + w * 0.12, local.y);
+    ctx.lineTo(local.x + w * 0.42, local.y);
+    ctx.lineTo(local.x + w * 0.08, local.y + h);
+    ctx.lineTo(local.x - w * 0.18, local.y + h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
   ctx.restore();
   return { rect: rect(area.x, area.y - lift, w, h), kind, stock };
