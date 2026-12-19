@@ -260,11 +260,15 @@ server.on('upgrade', (req, socket, head) => {
   if (!parsed) return socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
   const { url } = parsed;
   if (url.pathname !== '/ws') { socket.destroy(); return; }
-  // Browser requests must originate from this host. Native clients may omit Origin.
-  if (req.headers.origin !== undefined) {
+  // Same-host browsers and the exact WeChat runtime origin are allowed.
+  // Native clients may omit Origin; a present Origin must be a bare HTTP(S) origin.
+  const requestedOrigin = req.headers.origin;
+  if (requestedOrigin !== undefined) {
     let origin;
-    try { origin = new URL(req.headers.origin); } catch {}
-    if (!origin || !['http:', 'https:'].includes(origin.protocol) || origin.host !== req.headers.host) {
+    try { origin = new URL(requestedOrigin); } catch {}
+    const valid = origin && ['http:', 'https:'].includes(origin.protocol) &&
+      requestedOrigin.toLowerCase() === origin.origin;
+    if (!valid || (origin.host !== req.headers.host && requestedOrigin !== 'https://servicewechat.com')) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n', () => socket.destroy());
       return;
     }
