@@ -113,7 +113,7 @@ function createGame({ adapter = createAdapter(), scenes = {}, initialScene, serv
 function boot() {
   const app = createGame();
   require('./scenes/lobby-scene.js').installLobby(app);
-  // Table registration hook (#15).
+  app.manager.register('table', require('./scenes/table-scene.js').createTableScene);
   require('./scenes/lobby-scene.js').openInitialLobby(app);
   return app;
 }
