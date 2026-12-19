@@ -121,13 +121,13 @@ function renderCue(durationSec, build) {
 }
 
 const FOLEY_SPECS = {
-  tap: () => renderCue(0.08, ({ paper, tone }) => {
+  tap: () => renderCue(0.16, ({ paper, tone }) => {
     paper(0, 2500, 6200, 0.045, 0.14); tone(0, 650, 950, 0.048, 0.12);
   }),
-  lift: () => renderCue(0.09, ({ paper, tone }) => {
+  lift: () => renderCue(0.16, ({ paper, tone }) => {
     paper(0, 2100, 5400, 0.058, 0.16); tone(0, 480, 820, 0.055, 0.13);
   }),
-  snap: () => renderCue(0.10, ({ paper, tone }) => {
+  snap: () => renderCue(0.16, ({ paper, tone }) => {
     paper(0, 3200, 1400, 0.052, 0.16); tone(0, 520, 310, 0.064, 0.14, 'triangle');
   }),
   deal: () => renderCue(0.32, ({ paper, tone }) => {
@@ -205,15 +205,28 @@ function writeAudioFile(stem, samples, useMp3) {
   return { rel: 'assets/sfx/' + stem + '.wav', bytes: wavBuf.length };
 }
 
+function normalizePeak(samples, targetPeak) {
+  let max = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const a = Math.abs(samples[i]);
+    if (a > max) max = a;
+  }
+  if (max < 1e-6) return samples;
+  const gain = targetPeak / max;
+  const out = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) out[i] = Math.max(-1, Math.min(1, samples[i] * gain));
+  return out;
+}
+
 function buildAudio() {
   const useMp3 = hasFfmpeg();
   const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
-  const bgm = writeAudioFile('bgm', synthBgm(), useMp3);
+  const bgm = writeAudioFile('bgm', normalizePeak(synthBgm(), 0.72), useMp3);
   manifest.bgm = { path: bgm.rel, bytes: bgm.bytes };
   manifest.foley = {};
   let added = bgm.bytes;
   for (const [name, fn] of Object.entries(FOLEY_SPECS)) {
-    const out = writeAudioFile('f-' + name, fn(), useMp3);
+    const out = writeAudioFile('f-' + name, normalizePeak(fn(), 0.88), useMp3);
     manifest.foley[name] = { path: out.rel, bytes: out.bytes };
     added += out.bytes;
   }

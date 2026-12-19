@@ -185,25 +185,26 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
     if(ROOM.test(code)&&code!==state.room?.code&&!(state.busy&&state.code===code))join(code,{supersede:true});
   }
   function onHide(){offKeyboard?.();offKeyboard=null;input?.cancel?.();}
-  function flash(i){state.lanterns[i]=time()+360;touched();}
-  function fan(i){state.fan=i;touched();}
+  function flash(i){state.lanterns[i]=time()+360;services.audio?.unlock?.();services.audio?.playSfx?.('tap');touched();}
+  function fan(i){state.fan=i;services.audio?.unlock?.();services.audio?.playSfx?.('lift');touched();}
   function paintSolo(ctx,p,zones){
+    const tap=()=>{services.audio?.unlock?.();services.audio?.playSfx?.('tap');};
     const W=p.width,gap=3,head=R(p.x,p.y,W,44),seven=Array.from({length:nSeats-1},(_,i)=>i+2);
-    seven.forEach((n,i)=>rectButton(ctx,zones,'seats-'+n,distributed(head,i,seven.length,gap),n+'人',()=>setSeats(n),
+    seven.forEach((n,i)=>rectButton(ctx,zones,'seats-'+n,distributed(head,i,seven.length,gap),n+'人',()=>{tap();setSeats(n)},
       {variant:'tab',selected:state.seats===n}));
     const height=p.height, rosterY=p.y+48,rosterH=Math.max(27,Math.min(38,height-162));
     drawRoster(ctx,p,rosterY,rosterH,soloRoster());
     const footer=p.y+height-44;
     const aiW=Math.min(112,W*.36), aiRect=R(p.x+W-aiW,footer-48,aiW,44);
-    rectButton(ctx,zones,'solo-ai',aiRect,state.available?'AI 大脑':'普通电脑',toggleAI,
+    rectButton(ctx,zones,'solo-ai',aiRect,state.available?'AI 大脑':'普通电脑',()=>{tap();toggleAI()},
       {variant:'toggle',selected:soloAIEnabled(),disabled:!state.available});
     const noteW=W-aiW-8;
     const ruleX=p.x+3, y=Math.min(footer-35,rosterY+rosterH+10);
     text(ctx,'摸牌结束回合 · 有泻火能救命',ruleX,y,{size:Math.min(12,noteW/13.5)});
     text(ctx,'猫牌可组合 · '+(state.seats-1)+' 张炸弹',ruleX,y+17,{size:Math.min(12,noteW/11)});
     const restore=savedGame(),startW=restore?W*.62:W;
-    rectButton(ctx,zones,'start-solo',R(p.x,footer,startW,44),'开始 '+state.seats+' 人局',startSolo,{variant:'primary'});
-    if(restore)rectButton(ctx,zones,'resume-solo',R(p.x+startW+5,footer,W-startW-5,44),'继续上局',resumeGame,{variant:'secondary'});
+    rectButton(ctx,zones,'start-solo',R(p.x,footer,startW,44),'开始 '+state.seats+' 人局',()=>{tap();startSolo()},{variant:'primary'});
+    if(restore)rectButton(ctx,zones,'resume-solo',R(p.x+startW+5,footer,W-startW-5,44),'继续上局',()=>{tap();resumeGame()},{variant:'secondary'});
   }
   function drawRoster(ctx,p,y,h,roster){
     const each=p.width/Math.max(1,roster.length),w=Math.min(h,each-4);
@@ -365,7 +366,7 @@ function installLobby(app) {
     }
   }
   const offTouch=adapter.onTouch?.({
-    start:event=>touch('start',event),move:event=>touch('move',event),
+    start:event=>{services.audio?.unlock?.();touch('start',event)},move:event=>touch('move',event),
     end:event=>touch('end',event),cancel:event=>touch('cancel',event)
   });
   manager.register('lobby',createLobbyScene);

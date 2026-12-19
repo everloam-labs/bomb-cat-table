@@ -12,7 +12,7 @@ const METHODS={draw:'draw',play:'play',react:'react',give:'gift',reorder:'alter'
 const STAMPS={save:'泻火',counter:'反制',combo:'巧取',last:'守擂'};
 const EVENTS={play:'出牌',draw:'摸牌',out:'触雷出局',nope:'否决',defuse:'泻火',arranged:'改写牌顶',insert:'藏回炸弹',attack:'转嫁回合',peek:'预见未来',shuffle:'洗牌',gift:'给牌',steal:'拿牌',reverse:'反转',swap_tb:'交换顶底',swap_hand:'互换手牌',catomic:'聚雷术',reclaim:'收回弃牌'};
 const EFFECT_TEXT={attack:'让对手接额外回合',reverse:'改变轮转方向并免摸一次',peek:'先看顶部，再决定要不要摸',defuse:'消耗一张泻火继续留在桌上',nope:'打断当前行动',out:'触雷且无泻火',swap_hand:'交换出牌后余下的整手牌',catomic:'炸弹集中到牌顶',insert:'回插位置不公开',draw:'摸牌结束当前一回合',reclaim:'从公开弃牌堆回收一张'};
-const SOUND={out:'boom',nope:'nope',attack:'attack',arranged:'alter',insert:'insert',peek:'peek',reverse:'skip',defuse:'defuse',gift:'steal',steal:'steal'};
+const SOUND={out:'boom',nope:'nope',attack:'attack',arranged:'alter',insert:'insert',peek:'peek',skip:'skip',reverse:'skip',defuse:'defuse',gift:'steal',steal:'steal',swap_hand:'steal'};
 
 function label(s,i){return i===0?'你':s.p[i]?.name??'对手'}
 function eventRows(s,{bots=false}={}){
@@ -126,7 +126,8 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
         const e=state.event;
         if(!prefs.muted){
           audio?.playSfx?.(e.mode);
-          if(SOUND[e.mode])audio?.play?.(SOUND[e.mode],prefs.speed,1);
+          const count=e.mode==='nope'?Math.max(1,state.pending?.chain?.length||1):1;
+          if(SOUND[e.mode])audio?.play?.(SOUND[e.mode],prefs.speed,count);
         }
         announce('event',e);
       }
@@ -387,7 +388,7 @@ function createTableScene(context,deps={}){
   function add(rect,id,fn,extra={}){zones.push({rect,id,onTap:fn,...extra})}
   function btn(rect,id,label,fn,opts={}){
     drawButton(ctx,rect,{label,variant:opts.variant??'secondary',pressed:input.state.pressedId===id,...opts});
-    if(!opts.disabled)add(rect,id,fn);
+    if(!opts.disabled)add(rect,id,()=>{services.audio?.unlock?.();if(!table.getView().prefs.muted)services.audio?.playSfx?.('tap');return fn?.()});
   }
   function card(rect,card,{back=false,selected=false,angle=0,indexOnly=false,pressed=false}={}){
     const type=card?.type;

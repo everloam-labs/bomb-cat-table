@@ -335,15 +335,15 @@
   "foley": {
     "tap": {
       "path": "assets/sfx/f-tap.mp3",
-      "bytes": 944
+      "bytes": 1232
     },
     "lift": {
       "path": "assets/sfx/f-lift.mp3",
-      "bytes": 944
+      "bytes": 1232
     },
     "snap": {
       "path": "assets/sfx/f-snap.mp3",
-      "bytes": 944
+      "bytes": 1232
     },
     "deal": {
       "path": "assets/sfx/f-deal.mp3",

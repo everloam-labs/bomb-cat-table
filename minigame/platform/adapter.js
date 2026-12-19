@@ -139,6 +139,7 @@ function createAdapter(host = typeof wx === 'undefined' ? null : wx, { shareImag
     createImage: () => call('createImage'),
     createAudioContext: () => call('createInnerAudioContext'),
     createInnerAudioContext: () => call('createInnerAudioContext'),
+    setInnerAudioOption: (options = { obeyMuteSwitch: false, mixWithOther: true }) => call('setInnerAudioOption', options),
     vibrateShort: (type = 'light') => call('vibrateShort', { type }),
     setClipboardData: data => call('setClipboardData', { data: String(data ?? '') }),
   };

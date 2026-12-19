@@ -6,8 +6,8 @@ const PRIORITY = Object.freeze({
 });
 const FOLEY_ALIAS = Object.freeze({
   tap: 'tap', lift: 'lift', snap: 'snap', deal: 'deal', shuffle: 'shuffle',
-  catomic: 'shuffle', swap_tb: 'shuffle', draw: 'draw', insert: 'draw',
-  steal: 'draw', gift: 'draw', play: 'play', throw: 'play', nope: 'nope',
+  catomic: 'shuffle', swap_tb: 'shuffle', swap_hand: 'shuffle', draw: 'draw', insert: 'draw',
+  steal: 'draw', gift: 'draw', reclaim: 'draw', play: 'play', throw: 'play', nope: 'nope',
   defuse: 'defuse', out: 'boom', boom: 'boom', attack: 'attack',
   target: 'attack', peek: 'peek', arranged: 'peek', win: 'win', skip: 'tap', reverse: 'tap',
 });
@@ -15,10 +15,11 @@ const FOLEY_ALIAS = Object.freeze({
 const KEYS = Object.freeze({
   voice: ['miao.voice', 'miao.voiceVol', 0.85],
   sound: ['miao.sound', 'miao.soundVol', 0.85],
-  bgm: ['miao.bgm', 'miao.bgmVol', 0.35],
+  bgm: ['miao.bgm', 'miao.bgmVol', 0.45],
 });
 
 function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'assets/sfx/', manifest = null } = {}) {
+  try { adapter.setInnerAudioOption?.({ obeyMuteSwitch: false, mixWithOther: true }); } catch {}
   let assetsManifest = manifest;
   if (!assetsManifest) {
     try { assetsManifest = require('../assets/manifest.json'); } catch { assetsManifest = {}; }
@@ -103,6 +104,9 @@ function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'asset
   }
 
   function unlock() {
+    if (!bgmUnlocked) {
+      try { adapter.setInnerAudioOption?.({ obeyMuteSwitch: false, mixWithOther: true }); } catch {}
+    }
     bgmUnlocked = true;
     return syncBgm();
   }
