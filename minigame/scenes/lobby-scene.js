@@ -299,7 +299,7 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
     const center=masthead.x+masthead.width/2, ty=masthead.y+Math.max(18,masthead.height*.42);
     ctx.save();ctx.translate(center,ty);ctx.rotate(-.055);ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.font='900 '+Math.max(24,Math.min(36,masthead.height*.72))+'px sans-serif';ctx.lineWidth=6;
-    ctx.strokeStyle='#231917';ctx.strokeText('炸弹猫',0,0);ctx.fillStyle='#ffe29b';ctx.fillText('炸弹猫',0,0);ctx.restore();
+    ctx.strokeStyle='#231917';ctx.strokeText('亮境工坊',0,0);ctx.fillStyle='#ffe29b';ctx.fillText('亮境工坊',0,0);ctx.restore();
     const skipForTitle=[.095,.5,.905];
     skipForTitle.forEach((off,i)=>{
       const cx=masthead.x+masthead.width*off;
