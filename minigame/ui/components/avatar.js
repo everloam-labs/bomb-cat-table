@@ -7,13 +7,13 @@ function drawAvatar(ctx, area, options = {}) {
   const { image, label, count, bombs, active, bubble, emote, emoteImage, pulse = 0, due } = options;
   const size = Math.min(area.width, Math.max(0, area.height - (label ? 16 : 0)));
   const face = rect(area.x + (area.width - size) / 2, area.y, size, size);
-  const radius = Math.max(0, size / 2);
+  const radius = options.round ? size/2 : size*.26;
   ctx.save();
   if (active) {
     const aura = clamp(pulse, 0, 1) * 2 + 2;
     box(ctx, rect(face.x - aura, face.y - aura, size + 2 * aura, size + 2 * aura), null, theme.gold, radius + aura, 2);
   }
-  box(ctx, face, theme.woodLow, theme.ink, radius, 2);
+  box(ctx, face, options.bg || "#ffd5a1", theme.ink, radius, 2);
   if (size > 4) {
     ctx.save();
     roundedRect(ctx, rect(face.x + 2, face.y + 2, size - 4, size - 4), radius - 2); ctx.clip();
@@ -23,8 +23,10 @@ function drawAvatar(ctx, area, options = {}) {
     }
     ctx.restore();
   }
+  ctx.save();ctx.shadowBlur=4;ctx.shadowOffsetY=2;ctx.shadowColor='#130c09';
   text(ctx, label, area.x + area.width / 2, bottom(face) + 8,
     { size: 12, weight: 800, maxWidth: Math.max(1, area.width) });
+  ctx.restore();
   const badge = (value, x, y, fill) => {
     if (value == null) return;
     const w = String(value).length > 1 ? 28 : 22;
@@ -32,7 +34,15 @@ function drawAvatar(ctx, area, options = {}) {
     box(ctx, b, fill, theme.ink, 8, 1.3);
     text(ctx, value, x, y + 0.5, { size: 11, weight: 800 });
   };
-  if (count != null) badge(count, right(face) - 3, bottom(face) - 4, theme.felt);
+  if (count != null) {
+    const mid=area.x+area.width/2, y=bottom(face)+27;
+    for(let i=-1;i<=1;i++){
+      ctx.save();ctx.translate(mid-10+i*6,y);ctx.rotate(i*.24);
+      box(ctx,rect(-5,-7,10,14),'#1d3331','#e5b966',1.5,1);
+      ctx.restore();
+    }
+    badge(count,mid+14,y,'#172321');
+  }
   if (bombs > 0) badge('💣' + bombs, face.x + 4, bottom(face) - 4, theme.danger);
   if (due > 1) badge('×' + due, right(face) - 3, face.y + 5, theme.wood);
 
@@ -47,7 +57,7 @@ function drawAvatar(ctx, area, options = {}) {
     const textW = Math.min(108, String(bubble).length * 11 + 14);
     const w = Math.max(area.width + (hasSticker ? 20 : 0), textW + stickerW + (hasSticker ? 8 : 0));
     const h = hasSticker ? 34 : 24;
-    const chip = rect(area.x + (area.width - w) / 2, bottom(face) + (label ? 17 : 3), w, h);
+    const chip = rect(area.x + (area.width - w) / 2, bottom(face) + (count!=null?39:label ? 17 : 3), w, h);
     box(ctx, chip, '#fff1cc', theme.ink, 11, 1.8);
     // Speech pointer triangle
     const tx = area.x + area.width / 2;

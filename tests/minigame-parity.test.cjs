@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { createAudio } = require('../minigame/platform/audio.js');
-const { createAudioModal } = require('../minigame/scenes/audio-modal.js');
+const { drawAudioRows } = require('../minigame/scenes/audio-modal.js');
 const { createEmotePicker } = require('../minigame/ui/components/emote-picker.js');
 const { drawAvatar } = require('../minigame/ui/components/avatar.js');
 const { createVfx, drawDiscardStack } = require('../minigame/fx/vfx.js');
@@ -79,7 +79,7 @@ test('3-track audio engine manages independent bgm, sfx, voice and pause/resume 
   assert.equal(store.get('miao.soundVol'), '0.65');
 
   const zones = [];
-  createAudioModal({ audio, onClose() {}, invalidate() {} }).render(mockCtx(), { x: 0, y: 0, width: 375, height: 667 }, zones);
+  drawAudioRows(mockCtx(), { x: 0, y: 0, width: 325, height: 135 }, zones, audio, () => {});
   assert.ok(zones.some(z => z.id === 'audio-toggle-bgm'));
   assert.ok(zones.some(z => z.id === 'audio-toggle-sound'));
   assert.ok(zones.some(z => z.id === 'audio-toggle-voice'));
@@ -135,4 +135,41 @@ test('input drag tracks velocity-driven tilt and threshold state with spring sna
   assert.equal(input.tick(100), true);
   assert.equal(input.tick(300), false);
   assert.equal(input.state.drag, null);
+});
+
+test('inline sliders persist continuous touch values, clamp and stop on release', () => {
+  const store = new Map();
+  const adapter = { storage: { get: key => store.get(key), set: (key,v) => store.set(key,v) } };
+  const audio = createAudio(adapter), zones = [], input = createInput();
+  drawAudioRows(mockCtx(), {x:0,y:0,width:366,height:144}, zones, audio, () => {});
+  input.setZones(zones, 'menu');
+  for (const [row,id] of ['sound','voice','bgm'].entries()) {
+    const at = (x,time) => ({id:1,x,y:24+row*48,time});
+    input.start(at(217,100));
+    input.end(at(217,110));
+    assert.equal(audio.getAudioState()[id].volume,.5);
+    input.start(at(217,200));
+    input.move(at(181,220));
+    assert.equal(audio.getAudioState()[id].volume,.32);
+    input.end(at(181,230));
+    input.tick(250);
+    assert.equal(createAudio(adapter).getAudioState()[id].volume,.32);
+    input.start(at(181,300));
+    input.end(at(400,320));
+    assert.equal(audio.getAudioState()[id].volume,1);
+  }
+});
+
+test('anchored sticker bubble consumes blank taps and dismisses outside', () => {
+  const zones = [], input = createInput();
+  let closed = 0;
+  createEmotePicker({onClose:()=>closed++}).render(mockCtx(),{x:0,y:0,width:390,height:844},null,zones,520);
+  input.setZones(zones,'emotes');
+  const panel = zones.find(z=>z.id==='emote-panel').rect;
+  assert.ok(panel.width<=260 && panel.y+panel.height<520);
+  const tap = (x,y) => {input.start({x,y,id:1,time:1});input.end({x,y,id:1,time:40});};
+  tap(panel.x+1,panel.y+1);
+  assert.equal(closed,0);
+  tap(350,300);
+  assert.equal(closed,1);
 });

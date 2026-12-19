@@ -49,24 +49,27 @@ function computeLayout(metrics = {}) {
   const usable = contentBottom - contentY;
   // Use the same logical-pixel bands in all portrait scenes. Only expand on taller screens.
   const gap = usable < 572 ? 6 : 8;
-  const mastH = Math.min(48, Math.max(0, usable * 0.09));
-  const heroH = Math.min(Math.max(0, usable - mastH - 44 - 48 - 3 * gap), clamp(Math.round(usable * 0.31), 120, 184));
-  const masthead = rect(leftEdge, contentY, innerWidth, mastH);
-  const hero = rect(leftEdge, bottom(masthead), innerWidth, heroH);
-  const tabs = rect(leftEdge, bottom(hero) + gap, innerWidth, MIN_TOUCH);
-  const dockY = Math.max(bottom(tabs) + gap, contentBottom - 48);
-  const dock = rect(leftEdge, dockY, innerWidth, Math.min(48, Math.max(0, contentBottom - dockY)));
-  const panel = rect(leftEdge, bottom(tabs) + gap, innerWidth, dockY - bottom(tabs) - 2 * gap);
+  const compact = usable < 610;
+  const frameBottom = contentBottom - clamp((usable - 585) * .4, 8, 76);
+  const dock = rect(leftEdge, frameBottom - 50, innerWidth, 48);
+  const panelH = compact ? 191 : 200;
+  const panel = rect(leftEdge, dock.y - panelH - 6, innerWidth, panelH);
+  const tabs = rect(leftEdge, panel.y - 50, innerWidth, 44);
+  const mastH = compact ? 88 : 119;
+  const masthead = rect(leftEdge, tabs.y - mastH, innerWidth, mastH);
+  const hero = rect(leftEdge, contentY, innerWidth, masthead.y - contentY - 10);
 
   const oppH = Math.min(104, Math.round(usable * 0.19));
-  const handH = Math.min(154, Math.round(usable * 0.28));
-  const actionH = Math.min(88, Math.max(0, Math.round(usable * 0.15)));
+  const handH = Math.min(164, Math.round(usable * 0.25));
+  const actionH = Math.min(108, Math.max(102, Math.round(usable * 0.15)));
   const opponents = rect(leftEdge, contentY, innerWidth, oppH);
   const hand = rect(leftEdge, contentBottom - handH, innerWidth, handH);
   const actions = rect(leftEdge, hand.y - actionH - gap, innerWidth, actionH);
   const arena = rect(leftEdge, bottom(opponents) + gap, innerWidth, actions.y - bottom(opponents) - 2 * gap);
   const dpr = clamp(num(metrics.dpr, num(metrics.pixelRatio, num(metrics.devicePixelRatio, 1))), 1, 2);
-  return { width, height, dpr, safe, header, capsule, lobby: { masthead, hero, tabs, panel, dock },
+  const modalTop = capsule ? Math.max(safe.y, bottom(capsule)) : safe.y;
+  const modalSafe = rect(safe.x,modalTop,safe.width,safeBottom-modalTop);
+  return { width, height, dpr, safe, modalSafe, header, capsule, lobby: { masthead, hero, tabs, panel, dock },
     table: { opponents, arena, actions, hand } };
 }
 

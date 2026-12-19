@@ -14,7 +14,7 @@ const FOLEY_ALIAS = Object.freeze({
 
 const KEYS = Object.freeze({
   voice: ['miao.voice', 'miao.voiceVol', 0.85],
-  sound: ['miao.sound', 'miao.soundVol', 0.85],
+  sound: ['miao.sound', 'miao.soundVol', 1],
   bgm: ['miao.bgm', 'miao.bgmVol', 0.45],
 });
 
@@ -139,7 +139,11 @@ function createAudio(adapter, { now = Date.now, rng = Math.random, base = 'asset
     const v = Math.max(0, Math.min(1, value));
     tracks[track].volume = v;
     adapter.storage.set(KEYS[track][1], String(v));
-    if (track === 'voice' && active?.audio) {
+    if (track === 'sound') {
+      for (const entry of foleyActive) {
+        try { entry.audio.volume = v; } catch {}
+      }
+    } else if (track === 'voice' && active?.audio) {
       try { active.audio.volume = v; } catch {}
     } else if (track === 'bgm') {
       syncBgm();

@@ -1,6 +1,7 @@
 'use strict';
 const engine = require('../core/engine.js');
 const meta = require('../core/card-meta.js');
+const {box}=require('../ui/theme.js');
 const {drawCard} = require('../ui/components/card-view.js');
 const {drawButton} = require('../ui/components/button.js');
 const {drawModal} = require('../ui/components/modal.js');
@@ -44,7 +45,7 @@ function distributed(rect,i,n,gap=4) {
 }
 function cardImage(assets,type) { return assets?.imageFor('cards',engine.C[type]?.art) ?? null; }
 
-function createCodexModal({onClose=()=>{},invalidate=()=>{}}={}) {
+function createCodexModal({returnLabel='返回主页',onClose=()=>{},invalidate=()=>{}}={}) {
   const state={group:'all',detail:null,scroll:0};
   const group=()=>meta.CODEX_GROUPS.find(g=>g.id===state.group)||meta.CODEX_GROUPS[0];
   const types=()=>group().types;
@@ -66,7 +67,7 @@ function createCodexModal({onClose=()=>{},invalidate=()=>{}}={}) {
     }:null};
   }
   function render(ctx,safe,assets,zones) {
-    const frame=drawModal(ctx,modalRect(safe),{title:state.detail?engine.name(state.detail):'卡牌图鉴 · '+engine.keys.length+' 张手绘',onClose});
+    const frame=drawModal(ctx,safe,{height:Math.min(760,safe.height-20),footerHeight:58,title:state.detail?engine.name(state.detail):'卡牌图鉴 · '+engine.keys.length+' 张手绘',onClose});
     modalZones(zones,frame,onClose);
     const body=frame.body, footer=frame.footer;
     if(state.detail){
@@ -86,11 +87,20 @@ function createCodexModal({onClose=()=>{},invalidate=()=>{}}={}) {
       return frame;
     }
     const tabs=meta.CODEX_GROUPS;
-    const bar=R(body.x,body.y,body.width,44);
-    tabs.forEach((g,i)=>rectButton(ctx,zones,'group-'+g.id,distributed(bar,i,tabs.length,3),g.label,()=>filter(g.id),
-      {variant:'tab',selected:state.group===g.id,fontSize:11}));
-    const grid=R(body.x,body.y+50,body.width,Math.max(0,body.height-50));
-    const gap=6,w=(grid.width-2*gap)/3,h=Math.max(77,Math.min(131,w*1.16+14));
+    lines(ctx,'全部手绘原画直接开放浏览。点任意一张放大查看牌面、台词与用法。',body.x+6,body.y+23,body.width-12,19,2);
+    tabs.forEach((g,i)=>{
+      const width=Math.min(91,(body.width-18)/3);
+      const r=R(body.x+6+i%3*(width+4),body.y+61+Math.floor(i/3)*42,width,39);
+      const selected=state.group===g.id;
+      rectButton(ctx,zones,'group-'+g.id,r,'',()=>filter(g.id),{variant:'tab',selected});
+      const ink=selected?'#2b1b0e':'#ffe6c1';
+      const cx=r.x+width/2+g.label.length*6;
+      text(ctx,g.label,r.x+width/2-11,r.y+18,{align:'center',fill:ink,size:12});
+      box(ctx,R(cx-9,r.y+9,20,17),selected?'#7b44142b':'#fff4d622',null,9);
+      text(ctx,g.types.length,cx+1,r.y+18,{align:'center',fill:ink,size:10});
+    });
+    const grid=R(body.x+6,body.y+152,body.width-12,Math.max(0,body.height-152));
+    const gap=9,w=(grid.width-2*gap)/3,h=w*1.43+23;
     const data=types(),limit=Math.max(0,Math.ceil(data.length/3)*(h+gap)-gap-grid.height);
     state.scroll=Math.max(0,Math.min(limit,state.scroll));
     const scroll=dy=>slide(dy,limit);
@@ -100,9 +110,13 @@ function createCodexModal({onClose=()=>{},invalidate=()=>{}}={}) {
       const x=grid.x+(i%3)*(w+gap),y=grid.y+Math.floor(i/3)*(h+gap)-state.scroll;
       if(y+h<=grid.y||y>=grid.y+grid.height)return;
       const label=engine.C[type].hint;
-      const cardH=h-21,cardW=Math.min(w-6,cardH*.75);
+      const cardH=h-21,cardW=w-2;
       drawCard(ctx,R(x+(w-cardW)/2,y+2,cardW,cardH),{type,image:cardImage(assets,type)});
-      const brief=Array.from(label);text(ctx,brief.length>9?brief.slice(0,8).join('')+'…':label,x+w/2,y+h-9,{align:'center',size:10});
+      const brief=Array.from(label), perLine=Math.max(1,Math.floor(w/10));
+      for(let j=0;j<2&&j*perLine<brief.length;j++){
+        const part=brief.slice(j*perLine,(j+1)*perLine).join('');
+        text(ctx,part,x+w/2,y+h-12+j*11,{align:'center',size:10,fill:'#d2e2d8'});
+      }
       const top=Math.max(grid.y,y),bottom=Math.min(grid.y+grid.height,y+h);
       zones.push({id:'codex-card-'+type,rect:R(x,top,w,bottom-top),kind:'scroll',axis:'y',scrollOffset:()=>state.scroll,scrollMax:limit,onScroll:scroll,onTap:()=>open(type)});
     });
@@ -110,7 +124,7 @@ function createCodexModal({onClose=()=>{},invalidate=()=>{}}={}) {
     if(limit>0){const track=grid.height, thumb=Math.max(14,track*track/(track+limit));
       ctx.save(); ctx.fillStyle='#d3ab61';
       ctx.fillRect(grid.x+grid.width-2,grid.y+(track-thumb)*state.scroll/limit,2,thumb);ctx.restore();}
-    rectButton(ctx,zones,'codex-done',footer,'返回',onClose,{variant:'secondary'});
+    rectButton(ctx,zones,'codex-done',{...footer,x:footer.x+7,width:footer.width-14,height:47},returnLabel,onClose,{variant:'mint'});
     return frame;
   }
   return {render,view,filter,open,turn,overview,inputScope:()=>state.group+':'+(state.detail||'grid')};

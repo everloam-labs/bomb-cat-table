@@ -189,22 +189,29 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
   function fan(i){state.fan=i;services.audio?.unlock?.();services.audio?.playSfx?.('lift');touched();}
   function paintSolo(ctx,p,zones){
     const tap=()=>{services.audio?.unlock?.();services.audio?.playSfx?.('tap');};
-    const W=p.width,gap=3,head=R(p.x,p.y,W,44),seven=Array.from({length:nSeats-1},(_,i)=>i+2);
-    seven.forEach((n,i)=>rectButton(ctx,zones,'seats-'+n,distributed(head,i,seven.length,gap),n+'人',()=>{tap();setSeats(n)},
-      {variant:'tab',selected:state.seats===n}));
-    const height=p.height, rosterY=p.y+48,rosterH=Math.max(27,Math.min(38,height-162));
-    drawRoster(ctx,p,rosterY,rosterH,soloRoster());
-    const footer=p.y+height-44;
-    const aiW=Math.min(112,W*.36), aiRect=R(p.x+W-aiW,footer-48,aiW,44);
-    rectButton(ctx,zones,'solo-ai',aiRect,state.available?'AI 大脑':'普通电脑',()=>{tap();toggleAI()},
-      {variant:'toggle',selected:soloAIEnabled(),disabled:!state.available});
-    const noteW=W-aiW-8;
-    const ruleX=p.x+3, y=Math.min(footer-35,rosterY+rosterH+10);
-    text(ctx,'摸牌结束回合 · 有泻火能救命',ruleX,y,{size:Math.min(12,noteW/13.5)});
-    text(ctx,'猫牌可组合 · '+(state.seats-1)+' 张炸弹',ruleX,y+17,{size:Math.min(12,noteW/11)});
+    const W=p.width, head=R(p.x,p.y,W,44);
+    Array.from({length:nSeats-1},(_,i)=>i+2).forEach((n,i)=>
+      rectButton(ctx,zones,'seats-'+n,distributed(head,i,nSeats-1,5),n+'人',()=>{tap();setSeats(n)},
+        {radius:8,fontSize:13,selected:state.seats===n}));
+    const footer=p.y+p.height-54, roster=soloRoster();
+    const cols=Math.min(roster.length,Math.max(3,Math.floor(W/63)));
+    const rows=Math.ceil(roster.length/cols), rowH=(footer-44-p.y-48)/rows;
+    roster.forEach((m,i)=>{
+      const row=Math.floor(i/cols), n=Math.min(cols,roster.length-row*cols);
+      const x=p.x+W/2+(i%cols-n/2)*63, y=p.y+48+rowH*(row+.5);
+      const h=Math.min(27,rowH-2);
+      box(ctx,R(x,y-h/2,58,h),'#211511',i?'#553629':'#ffc75c',h/2,1.3);
+      drawAvatar(ctx,R(x+3,y-h/2+1,h-2,h-2),{round:true,image:assets?.imageFor('avatars',m.avatar)});
+      text(ctx,i?m.name:'你',x+40,y,{size:11,align:'center',fill:'#fff3de'});
+    });
+    const aiW=Math.min(110,W*.36), left=p.x+(W-aiW-128)/2;
+    rectButton(ctx,zones,'solo-ai',R(left+128,footer-44,aiW,40),'AI 大脑',()=>{tap();toggleAI()},
+      {variant:'toggle',selected:soloAIEnabled(),disabled:!state.available,fontSize:13});
+    text(ctx,'每席 4 张 · 炸弹 '+(state.seats-1)+' 张',left,footer-35,{size:12});
+    text(ctx,'上滑甩牌或点牌即出',left,footer-18,{size:12});
     const restore=savedGame(),startW=restore?W*.62:W;
-    rectButton(ctx,zones,'start-solo',R(p.x,footer,startW,44),'开始 '+state.seats+' 人局',()=>{tap();startSolo()},{variant:'primary'});
-    if(restore)rectButton(ctx,zones,'resume-solo',R(p.x+startW+5,footer,W-startW-5,44),'继续上局',()=>{tap();resumeGame()},{variant:'secondary'});
+    rectButton(ctx,zones,'start-solo',R(p.x,footer,startW,54),'开始 '+state.seats+' 人局',()=>{tap();startSolo()},{variant:'primary',fontSize:19});
+    if(restore)rectButton(ctx,zones,'resume-solo',R(p.x+startW+5,footer,W-startW-5,54),'继续上局',()=>{tap();resumeGame()});
   }
   function drawRoster(ctx,p,y,h,roster){
     const each=p.width/Math.max(1,roster.length),w=Math.min(h,each-4);
@@ -247,24 +254,35 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
   function imageCover(ctx,img,x,y,w,h){
     if(!img)return;const iw=img.width||w,ih=img.height||h;
     const ratio=Math.max(w/iw,h/ih),cw=w/ratio,ch=h/ratio;
-    ctx.drawImage(img,(iw-cw)/2,(ih-ch)/2,cw,ch,x,y,w,h);
+    ctx.drawImage(img,(iw-cw)*.26,0,cw,ch,x,y,w,h);
   }
   function render(){
     if(!metrics||!ctx)return false;
     const animated=input?.tick?.(Date.now())===true;
-    const {safe,width,height,lobby}=computeLayout(metrics),{masthead,hero,tabs,panel,dock}=lobby;
+    const {safe,width,height,lobby,modalSafe}=computeLayout(metrics),{masthead,hero,tabs,panel,dock}=lobby;
     const now=time(),zones=[];
+    for(const region of [masthead,tabs,panel,dock]){
+      const pad=Math.min(20,Math.max(0,(region.width-314)/2));
+      region.x+=pad;region.width-=pad*2;
+    }
     zones.pressedId=input?.state?.pressedId;
     services.prepareCanvas?.(metrics);
     ctx.fillStyle='#231917';ctx.fillRect(0,0,width,height);
     imageCover(ctx,assets?.imageFor('bgLobby'),0,0,width,height);
+    const shade=ctx.createLinearGradient?.(0,0,0,height);
+    if(shade){
+      shade.addColorStop(.08,'#160f0c00');shade.addColorStop(.32,'#160f0c44');shade.addColorStop(.95,'#160f0ccc');
+      ctx.fillStyle=shade;ctx.fillRect(0,0,width,height);
+    }
+    box(ctx,R(5,5,width-10,height-10),null,'#c89352',12,2);
+    box(ctx,R(9,9,width-18,height-18),null,'#784525',9,2);
     if(state.room){
       const width=Math.min(440,safe.width-12);
-      paintWaiting(ctx,R(safe.x+(safe.width-width)/2,masthead.y+8,width, safe.height-16),zones);
+      paintWaiting(ctx,R(safe.x+(safe.width-width)/2,modalSafe.y+8,width,modalSafe.height-16),zones);
     } else {
-      paintTitle(ctx,masthead,hero,now,zones);
-      const cTop=tabs.y-7,cBot=dock.y+dock.height+7;
-      const bodyCard=R(tabs.x-4,cTop,tabs.width+8,Math.max(80,cBot-cTop));
+
+      const cTop=masthead.y-9,cBot=dock.y+dock.height+7;
+      const bodyCard=R(tabs.x-14,cTop,tabs.width+28,Math.max(80,cBot-cTop));
       ctx.save();
       const grad=ctx.createLinearGradient?.(bodyCard.x,bodyCard.y,bodyCard.x+bodyCard.width*.35,bodyCard.y+bodyCard.height);
       if(grad){grad.addColorStop(0,'#412619eb');grad.addColorStop(1,'#211613f2');}
@@ -272,13 +290,18 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
       box(ctx,R(bodyCard.x+3,bodyCard.y+3,bodyCard.width-6,bodyCard.height-6),null,'#d99950cc',17,1.4);
       box(ctx,R(bodyCard.x+6,bodyCard.y+6,bodyCard.width-12,bodyCard.height-12),null,'#69361daa',14,1.2);
       ctx.restore();
+      paintTitle(ctx,masthead,hero,now,zones);
+      box(ctx,R(tabs.x-3,tabs.y-4,tabs.width+6,48),'#1b110e','#59392b',24,1);
       const tapSound=()=>{services.audio?.unlock?.();services.audio?.playSfx?.('tap');};
       rectButton(ctx,zones,'mode-solo',distributed(tabs,0,2),'单机牌桌',()=>{tapSound();setMode('solo')},{variant:'tab',selected:state.mode==='solo',disabled:state.busy});
       rectButton(ctx,zones,'mode-online',distributed(tabs,1,2),'好友开房',()=>{tapSound();setMode('online')},{variant:'tab',selected:state.mode==='online',disabled:state.busy});
       if(state.mode==='solo')paintSolo(ctx,panel,zones);else paintJoin(ctx,panel,zones);
       const codexR=distributed(dock,0,2),guideR=distributed(dock,1,2);
-      rectButton(ctx,zones,'open-codex',codexR,'    卡牌图鉴 · '+engine.keys.length,()=>{tapSound();openCodex()},{variant:'secondary'});
-      rectButton(ctx,zones,'open-guide',guideR,'    玩法速览 · 30秒',()=>{tapSound();openGuide()},{variant:'secondary'});
+      [codexR,guideR].forEach((r,i)=>{
+        rectButton(ctx,zones,i?'open-guide':'open-codex',r,'',()=>{tapSound();i?openGuide():openCodex()},{variant:i?'secondary':'jade'});
+        text(ctx,i?'玩法速览':'卡牌图鉴',r.x+49,r.y+15,{size:13,weight:800});
+        text(ctx,i?'30 秒看懂规则':engine.keys.length+' 张手绘全开放',r.x+49,r.y+32,{size:11,fill:'#eee1ca'});
+      });
       if(codexR.width>92){
         drawCard(ctx,R(codexR.x+8,codexR.y+8,17,24),{type:'bomb',image:cardImage(assets,'bomb'),angle:-.15});
         drawCard(ctx,R(codexR.x+16,codexR.y+9,17,24),{type:'defuse',image:cardImage(assets,'defuse'),angle:.14});
@@ -289,7 +312,7 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
         text(ctx,'?',gR.x+11,gR.y+11.5,{align:'center',size:13,weight:900,fill:'#2c180a'});
       }
     }
-    if(state.modal){zones.length=0;(state.modal==='codex'?codex:guide).render(ctx,safe,assets,zones);}
+    if(state.modal){zones.length=0;(state.modal==='codex'?codex:guide).render(ctx,modalSafe,assets,zones);}
     if(state.message&&state.messageUntil>now)drawToast(ctx,R(safe.x+10,safe.y+safe.height-46,safe.width-20,36),{message:state.message});
     const surface=state.room?'room:'+state.room.code:state.busy?'connecting:'+state.mode+':'+state.code:state.mode;
     const overlay=state.modal==='codex'?'codex:'+codex.inputScope():state.modal||'base';
@@ -297,41 +320,30 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
     return animated||state.lanterns.some(x=>x>now)||state.messageUntil>now;
   }
   function paintTitle(ctx, masthead, hero, now, zones){
-    const center=masthead.x+masthead.width/2, ty=masthead.y+Math.max(18,masthead.height*.42);
-    ctx.save();ctx.translate(center,ty);ctx.rotate(-.055);ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.font='900 '+Math.max(20,Math.min(28,masthead.height*.56))+'px sans-serif';ctx.lineWidth=5.5;
-    ctx.strokeStyle='#231917';ctx.strokeText('亮境工坊 · 炸弹猫',0,0);ctx.fillStyle='#ffe29b';ctx.fillText('亮境工坊 · 炸弹猫',0,0);ctx.restore();
-    const skipForTitle=[.095,.5,.905];
-    skipForTitle.forEach((off,i)=>{
-      const cx=masthead.x+masthead.width*off;
-      const y=i===1?masthead.y+4:masthead.y+18;
-      // Use small tappable lanterns above/outside the actual title. Decoration only.
-      const x=Math.max(masthead.x,Math.min(masthead.x+masthead.width-44,cx-22)),q=R(x,y-14,44,44);
-      let power=Math.max(0,(state.lanterns[i]-now)/360);
-      ctx.save();ctx.fillStyle=power>0?'#ffe0af':'#cc7738';ctx.shadowBlur=power*25+6;ctx.shadowColor='#ffaf4a';
-      ctx.beginPath();ctx.ellipse(cx,y+3,8+power*3,10+power*2,0,0,2*Math.PI);ctx.fill();
-      ctx.shadowBlur=0;ctx.strokeStyle='#803a22';ctx.lineWidth=1.4;
-      ctx.beginPath();ctx.moveTo(cx-5,y-5);ctx.lineTo(cx-4,y-10);ctx.lineTo(cx-1,y-7);ctx.moveTo(cx+5,y-5);ctx.lineTo(cx+4,y-10);ctx.lineTo(cx+1,y-7);ctx.stroke();ctx.restore();
-      zones.push({id:'lantern-'+i,rect:q,onTap:()=>flash(i)});
-    });
-    const h=Math.max(42,Math.min(116,hero.height-32)),w=h*.72, centers=hero.x+hero.width/2;
-    const pitch=Math.min(w*.78,(hero.width-w-23)/4),y=hero.y+9;
-    HERO.forEach((id,i)=>{
-      const left=centers+(i-2)*pitch-w/2, card=R(left,y+Math.abs(i-2)*5,w,h);
-      const active=i===state.fan, pic=id?cardImage(assets,id):assets?.imageFor('back');
-      const shown={...card,y:card.y-(active?3:0)};
-      drawCard(ctx,shown,{type:id,image:pic,back:!id,angle:(i-2)*.105,selected:active});
-      if(id==='bomb'){
-        const a=shown.x+shown.width*.82,b=shown.y+shown.height*.20;
-        ctx.save();ctx.strokeStyle='#ffe279';ctx.lineWidth=1.5;ctx.beginPath();
-        ctx.moveTo(a-5,b);ctx.lineTo(a+5,b);ctx.moveTo(a,b-5);ctx.lineTo(a,b+5);ctx.stroke();ctx.restore();
-      }
-      const span=i===0||i===HERO.length-1?(w+pitch)/2:pitch;
-      const tapX=i===0?left:i===HERO.length-1?left+(w-pitch)/2:left+(w-pitch)/2;
-      zones.push({id:'hero-'+i,rect:R(tapX,hero.y,span,Math.max(44,hero.height-18)),onTap:()=>fan(i)});
-    });
+    const mid=masthead.x+masthead.width/2, top=masthead.y;
+    box(ctx,R(mid-121,top+6,242,26),'#193f33','#151512',14);
+    text(ctx,'亮境工坊 · 炸弹夜市 · 2–8 席免登录',mid,top+19,{size:12,align:'center'});
+    ctx.save();ctx.translate(mid,top+masthead.height/2+14);ctx.rotate(-.055);
+    ctx.transform?.(1,0,-.09,1,0,0);
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+    ctx.font='900 '+(masthead.height<100?41:52)+'px sans-serif';
+    for(const [dy,color] of [[6,'#160e0b'],[4,'#9c3d18'],[0,'#231917']]){
+      ctx.lineWidth=7;ctx.strokeStyle=color;ctx.strokeText('炸弹猫',0,dy);
+    }
+    ctx.fillStyle='#ffe396';ctx.fillText('炸弹猫',0,0);ctx.restore();
+    [.1,.5,.9].forEach((off,i)=>zones.push({id:'lantern-'+i,
+      rect:R(hero.x+hero.width*off-22,hero.y,44,44),onTap:()=>flash(i)}));
+    const base=hero.y+hero.height, h=Math.max(42,Math.min(128,(hero.height-48)/1.24)),pitch=h*.39;
+    for(const i of [0,4,1,3,2]){
+      const id=HERO[i], d=i-2, scale=1-Math.abs(d)*.11, w=h*.69*scale;
+      const x=mid+d*pitch,y=base-48-h*1.24+Math.abs(d)*h*.24;
+      drawCard(ctx,R(x-w/2,y-(state.fan===i&&i!==2?5:0),w,h*scale),
+        {type:id,image:id?cardImage(assets,id):assets?.imageFor('back'),back:!id,angle:d*.205});
+      zones.push({id:'hero-'+i,rect:R(x-pitch/2,y,pitch,h*scale),onTap:()=>fan(i)});
+    }
     const id=HERO[state.fan],line=id?meta.QUIPS[id]:'夜市开张，下一张牌是谁的？';
-    text(ctx,'“'+line+'”',centers,hero.y+hero.height-9,{align:'center',size:12,fill:'#ffdc9a'});
+    box(ctx,R(mid-100,base-35,200,31),'#231711ed','#b7895066',16,1);
+    text(ctx,'“'+line+'”',mid,base-20,{align:'center',size:12,fill:'#ffe5be'});
   }
   return {enter,exit,onShow,onHide,resize(value){metrics=value;touched();},render,view,setSeats,setMode,
     startSolo,toggleAI,setNick,createRoom,join,share,leave,configure,startOnline,openCodex,openGuide,dismiss,

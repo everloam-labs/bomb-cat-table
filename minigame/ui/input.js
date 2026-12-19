@@ -136,7 +136,7 @@ function createInput(options = {}) {
       if (e.dy <= -SWIPE_PX && -e.dy >= Math.abs(e.dx) * 0.87 &&
           a.zone.onSwipe && a.zone.onSwipe(e) !== false) state.drag = null;
       else returning(a, pt.time);
-    } else if (a.mode === 'scroll' && !reduced() && pt.time - a.moveTime < 100 &&
+    } else if (a.mode === 'scroll' && a.zone.inertia !== false && !reduced() && pt.time - a.moveTime < 100 &&
         Math.abs(a.speed) > 0.05) {
       inertia = { a, speed: a.speed, time: pt.time, value: a.lastScroll };
     } else if (a.mode === 'pending' && !maybeLong(a, pt.time) && contains(a.zone.rect, e.x, e.y)) {
