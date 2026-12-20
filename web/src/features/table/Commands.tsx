@@ -1,3 +1,4 @@
+import { targetHint } from './Targeting';
 import { ActionBar, Seconds } from './ActionBar';
 import { PendingAction } from '../../ui/PendingAction';
 import { back, open, patch, useGame, useTable, none } from '../../app/store';
@@ -59,13 +60,13 @@ export function Commands({ action }: { action?: TableAction }) {
         }}
         hint={
           !who ? (
-            '点击对手头像选择目标'
+            hintFor(kind!)
           ) : kind === 'triple' ? (
             <button onClick={() => open('wanted')}>
               向 {who} 要「{choice.wanted ? rules.name(choice.wanted) : '选牌'}」 · 更改
             </button>
           ) : (
-            rules.name(kind!) + ' → ' + who + ' · 确认后才会打出'
+            targetHint(kind!, who)
           )
         }
       />

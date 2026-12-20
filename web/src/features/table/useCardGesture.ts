@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { PreviewTarget } from './Targeting';
+import { useContext, useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react';
 import { useDrag } from '@use-gesture/react';
 import { useMotionValue } from 'motion/react';
 import { patch, read } from '../../app/store';
@@ -15,6 +16,7 @@ interface Drag {
   count: number;
   hint: string;
   target?: number;
+  aimKind?: string;
 }
 function hitAttribute(x: number, y: number, attribute: string) {
   const el = document.elementsFromPoint(x, y).find((el) => el.hasAttribute(attribute));
@@ -75,6 +77,14 @@ export function useCardGesture(card: Card) {
   const x = useMotionValue(0),
     y = useMotionValue(0);
   const [drag, setDrag] = useState<Drag>();
+  const preview = useContext(PreviewTarget);
+  const kind = drag?.aimKind,
+    seat = drag?.target;
+  useLayoutEffect(() => {
+    if (!kind) return;
+    preview({ kind, seat, card: card.id });
+    return () => preview();
+  }, [kind, seat, card.id, preview]);
   useEffect(() => {
     const abandon = () => {
       cancelHold();
@@ -143,6 +153,7 @@ export function useCardGesture(card: Card) {
       )
         return;
 
+      if (active && dy >= -5) setDrag(undefined);
       if (
         !choice.five &&
         table.s.phase === 'turn' &&
@@ -161,13 +172,14 @@ export function useCardGesture(card: Card) {
       const key = rules.classify(selected(table, ids));
       const giving = table.s.phase === 'favor';
       const valid = giving || ((!choice.five || key === 'five') && canPlay(table, key));
-      const aim = key && rules.needsTarget(key) && !giving;
+      const aim = valid && key && rules.needsTarget(key) && !giving;
       if (active && aim && tool?.card) patch({ tool: undefined });
       const hit = aim ? hitAttribute(px, py, 'data-seat') : undefined;
       const target = aim && hit != null && table.targets(key).includes(hit) ? hit : undefined;
       const ready = target !== undefined || (dy <= -52 && Math.abs(dx) <= -dy * 1.35);
-      const cx = origin.home.x + px - origin.pointerX;
-      const cy = origin.home.y + py - origin.pointerY;
+      // Keep the face near the hand when aiming, clear of every selectable seat.
+      const cx = origin.home.x + (aim ? dx * 0.06 : px - origin.pointerX);
+      const cy = origin.home.y + (aim ? Math.max(-24, dy * 0.14) : py - origin.pointerY);
       if (active) {
         x.set(cx);
         y.set(cy);
@@ -183,10 +195,11 @@ export function useCardGesture(card: Card) {
                   ? '松手选目标'
                   : '松手出牌';
         const width = origin.home.width;
+        const aimKind = aim ? key : undefined;
         setDrag((prev) =>
-          prev?.hint === hint && prev.target === target
+          prev?.hint === hint && prev.target === target && prev.aimKind === aimKind
             ? prev
-            : { origin: origin.home, width, count: ids.length, hint, target },
+            : { origin: origin.home, width, count: ids.length, hint, target, aimKind },
         );
         return;
       }

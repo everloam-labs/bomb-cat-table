@@ -1,3 +1,4 @@
+import { AttackLine, targetCue, type DragTarget } from './Targeting';
 import clsx from 'clsx';
 import { SpeechBubble } from '../../ui/SpeechBubble';
 import { open, useGame, useTable } from '../../app/store';
@@ -12,28 +13,37 @@ function Opponent({
   seat,
   player,
   targetable,
+  cue,
+  lock,
+  dragging,
 }: {
   seat: number;
   player: Player;
   targetable: boolean;
+  cue?: ReturnType<typeof targetCue>;
+  lock?: number;
+  dragging: boolean;
 }) {
   const table = useTable(),
     { s } = table;
-  const aimed = useGame((x) => x.choice.aim === seat);
+  const aimed = targetable && lock === seat;
   const speaking = useGame((x) => x.speaking.has((seat + (x.room?.mySeat ?? 0)) % s.n));
   const speech = useGame((x) => x.speech ?? x.table?.s.speech);
   const count = player.h.length;
   const crowded = s.n >= 6;
   const active = activeSeat(table) === seat && player.alive;
   const eliminated = !player.alive && 'opacity-60 grayscale';
-  const badge = player.takeover || player.connected === false || active || targetable;
+  const badge = !targetable && (player.takeover || player.connected === false || active);
   const align = seat <= s.n / 2 ? 'left' : 'right';
   return (
     <button
       type="button"
       data-seat={seat}
       id={'seat-' + seat}
-      disabled={!targetable && !player.publicHand}
+      disabled={dragging || (!targetable && (!!cue || !player.publicHand))}
+      data-focus={
+        !cue ? undefined : aimed ? 'locked' : !targetable ? 'off' : lock ? 'other' : 'ready'
+      }
       aria-label={
         (targetable ? '选择目标 ' : player.publicHand ? '查看明牌 ' : '') +
         player.name +
@@ -48,17 +58,23 @@ function Opponent({
         !crowded && seat % 2 === 0 && '-translate-y-1.5',
       )}
     >
-      <Avatar
-        index={player.avatar ?? seat}
-        active={active}
-        speaking={speaking}
-        className={clsx(
-          'seat-avatar',
-          eliminated,
-          targetable && 'ring-2 ring-gold!',
-          aimed && 'scale-110 ring-4 ring-mint!',
+      <span className="relative inline-flex shrink-0 rounded-[30%]">
+        <Avatar
+          index={player.avatar ?? seat}
+          active={active}
+          speaking={speaking}
+          className={clsx('seat-avatar', eliminated)}
+        />
+        {aimed && cue && (
+          <span
+            aria-hidden
+            data-target-icon={cue.style}
+            className="target-icon absolute grid place-items-center rounded-full"
+          >
+            <cue.icon className="size-[70%]" strokeWidth={2.6} />
+          </span>
         )}
-      />
+      </span>
       <strong className={clsx('max-w-full truncate leading-tight', eliminated)}>
         {player.name}
       </strong>
@@ -75,6 +91,7 @@ function Opponent({
           </span>
         )}
         <span
+          data-seat-badge={targetable ? '' : undefined}
           className={clsx(
             'rounded-full border border-white/20 bg-[#122e2f] px-1 leading-tight',
             eliminated,
@@ -97,23 +114,19 @@ function Opponent({
                 : 'flat:peer-data-[emote-side]:left-[calc(50%+4dvh+2px)]',
             )}
           >
-            {targetable
-              ? aimed
-                ? '已选'
-                : '选 TA'
-              : player.takeover
-                ? '托管'
-                : player.connected === false
-                  ? '离线'
-                  : s.phase === 'end'
-                    ? '获胜'
-                    : s.due > 1
-                      ? s.due + ' 回合'
-                      : '行动中'}
+            {player.takeover
+              ? '托管'
+              : player.connected === false
+                ? '离线'
+                : s.phase === 'end'
+                  ? '获胜'
+                  : s.due > 1
+                    ? s.due + ' 回合'
+                    : '行动中'}
           </span>
         )}
       </span>
-      {speech?.seat === seat && (
+      {!cue && speech?.seat === seat && (
         <SpeechBubble
           key={speech.id ?? speech.text}
           align={seat === 1 ? 'left' : seat === s.n - 1 ? 'right' : undefined}
@@ -125,28 +138,45 @@ function Opponent({
   );
 }
 
-export function Opponents() {
+export function Opponents({ drag }: { drag?: DragTarget }) {
   const table = useTable(),
     { s } = table;
   const choice = useGame((x) => x.choice);
-  const kind = choice.targeting ? rules.classify(selected(table, choice.ids)) : null;
+  const kind = choice.targeting ? rules.classify(selected(table, choice.ids)) : drag?.kind;
+  const cue = kind ? targetCue(kind) : undefined;
+  const lock = choice.targeting ? choice.aim : drag?.seat;
+  const card = choice.targeting ? choice.ids.at(-1) : drag?.card;
   const targets = kind ? table.targets(kind) : [];
   const count = s.n - 1;
   return (
     <div
       id="opponents"
+      data-aim={cue?.style}
+      data-dragging={drag ? '' : undefined}
       className="relative z-10 grid w-full items-start"
       aria-label="对手"
       style={
         {
           gridTemplateColumns: 'repeat(' + count + ',minmax(0,1fr))',
           '--players': count,
+          '--aim-color': cue?.color,
         } as React.CSSProperties
       }
     >
       {s.p.slice(1).map((p, i) => (
-        <Opponent key={i} player={p} seat={i + 1} targetable={targets.includes(i + 1)} />
+        <Opponent
+          key={i}
+          player={p}
+          seat={i + 1}
+          targetable={targets.includes(i + 1)}
+          cue={cue}
+          lock={lock}
+          dragging={!!drag}
+        />
       ))}
+      {cue?.style === 'attack' && lock !== undefined && card !== undefined && (
+        <AttackLine seat={lock} card={card} />
+      )}
     </div>
   );
 }
