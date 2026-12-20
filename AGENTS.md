@@ -4,16 +4,25 @@
 
 ---
 
-## 1. 仓库地图与单一真相源（Single Source of Truth）
+## 1. 源码地图与单一真相源
 
-- `dist/engine.js`：纯规则与状态机（UMD/CommonJS，零 DOM 依赖）。**所有端（Web 与微信小游戏）必须复用此文件，禁止另写第二套规则。**
-- `dist/ai-personas.js`：AI 人设、合法动作生成、公域线索与趋势计算（UMD/CommonJS，零 DOM 依赖）。**必须复用。**
-- `dist/session.js`：存档序列化与恢复（UMD/CommonJS）。
-- `dist/index.html`、`dist/table.js`、`dist/style.css`：线上生产 Web 版（`https://cat.xiaoliang.tech`）。
-- `dist/art/`、`dist/sfx/`：全部 21 张原创手绘牌面、8 张猫头像、表情包、背景图与语音/音效资产。
-- `server/local-server.mjs`、`server/room-core.cjs`、`server/ai-decide.cjs`：线上联机房间（WebSocket `/ws`）与 AI 决策后端（`/api/ai-status`、`/api/ai-decide`、`/api/ai-trace`、`/api/rooms`）。
-- `minigame/`：微信小游戏手机竖屏客户端（独立目录，不污染 `dist/`）。
-- `shared/`：Web 与微信小游戏共享的纯 JS 元数据与协议辅助（零 DOM / 零 `wx` 强依赖）。
+| 位置 | 责任与依赖 |
+| --- | --- |
+| `dist/engine.js`、`dist/ai-personas.js`、`dist/session.js` | 所有端共用的纯 JS 规则、AI 合法动作和存档。保持 UMD/CommonJS 与零 DOM 依赖，禁止复制第二份规则。 |
+| `shared/card-meta.js`、`shared/ice.mjs` | 共享卡牌元数据与 ICE 配置处理。共享层保持平台无关。 |
+| `dist/art/`、`dist/sfx/`、`dist/pwa/` | 原创卡面、头像、表情、背景、语音与应用图标。 |
+| `web/index.html`、`web/src/main.tsx`、`web/src/app/` | React 19 入口、Zustand 状态、页面装配和生命周期。 |
+| `web/src/game/` | 核心类型与适配、存档、选择、合法提交和显示数据。引擎变更后生成 React 快照。 |
+| `web/src/features/{lobby,table,panels}/` | 大厅、牌桌、弹窗。局部组件、手势和布局与所属功能放在一起。 |
+| `web/src/ui/`、`web/src/styles/` | 跨场景组件、设计变量、Tailwind 入口与共享材质。 |
+| `web/src/services/` | 房间连接、AI、音频、WebRTC 和玩家工具。组件经服务交互。 |
+| `server/local-server.mjs`、`server/api.mjs`、`server/websocket.mjs` | 服务装配、Express 5、ws。浏览器与微信沿用 `/api/rooms` 和 `/ws`。 |
+| `server/room-core.cjs`、`server/room/` | 房间入口与成员、回合、操作、视图、语音、托管等模块。Cloudflare Worker 也使用这一入口。 |
+| `server/ai-decide.cjs`、`server/ai/` | AI 服务、HTTP 入口、Zod 投影、上游请求与复盘。 |
+| `minigame/` | 独立微信客户端。同步的核心副本只经工具更新。 |
+| `tests/e2e/`、`tests/*.test.cjs` | 真实浏览器回归及 Node、兼容性、场景测试。 |
+
+开发用 `npm run dev`。Vite 按白名单生成 `build/web/`，禁止手改产物。旧 `dist/index.html`、`table.js`、`style.css`、`motion.js`、`hand.js` 与 `online.js` 仅供历史测试使用。所有新 Web 工作进入 `web/`。
 
 ---
 
@@ -29,6 +38,30 @@
    - 永远在独立分支开发，仅提 **Pull Request**，**严禁直接推送或合并到 `main`**。
    - 严格只完成当前 Issue 声明的范围，禁止顺手重构无关文件，避免与其他并行 Issue 冲突。
 
+### 2.1 模块与样式
+
+- 组件和模块按变更原因划分。组件用 PascalCase，Hook 用 `useXxx`，服务与纯函数用描述用途的名称。同一场景内先就近复用，有第二个使用场景时提取公共接口。禁止为了压行数拼接代码或建空转发层。
+- 先找现成的 `CardView`、`CardOption`、`CardGrid`、`Artwork`、`Avatar`、`Roster`、`Seats`、`Button`、`Sheet`、`Popup` 和 `VoiceMenu`。选择逻辑放在 `game/selection.ts`，触摸和鼠标共用 `useCardGesture`。跨页面状态用精确选择器，瞬时拖动值留在 Motion。
+- **Tailwind CSS 优先**。尺寸、间距、布局、文字、断点和状态用静态工具类，条件组合用 `clsx`。公共颜色和断点在 `styles/theme.css` 维护。纸张渐变、复杂阴影、容器几何和安全区可进共享材质或所属功能的 CSS。运行时数值用 CSS 变量或 Motion。禁止按牌名写选择器，禁止拼接 Tailwind 类名。
+- Web 以 React 组件渲染，交互原语用 Radix，动画用 Motion，手势用 use-gesture。尊重减弱动态效果，动画暂停或中断后可继续操作。禁止堆 HTML 字符串、另写 Canvas 渲染器或驱动通用动画循环。React Grab 仅限开发环境。
+- HTTP 交给 Express，WebSocket 交给 ws 与浏览器标准 API，重连交给 reconnecting-websocket，媒体协商交给 WebRTC 与 sdp。仓库只维护业务消息、成员权限、隐私投影及状态迁移。禁止手写帧解析、握手、SDP 解析器和网络传输栈。
+- 新增消息要验证微信旧客户端，禁止重连时自动重放玩家动作。AI 只接收当前行动方可见数据，输入用 Zod 显式筛选。提交前核对生产资源白名单、隐私和异常退出时的资源清理。
+
+### 2.2 AI 文件拆分审查
+
+完成改动后，AI 必须运行 `npm run review:files`。默认比较当前工作树和 HEAD，包含已暂存、未暂存和未跟踪源码。已提交的分支用 `npm run review:files -- --base main --json`，按实际基线替换 main。全库用 `npm run check:files -- --all`。统计物理行，含空行、注释和未换行的末行，排除构建目录、依赖以及微信自动同步副本和生成清单。
+
+| 物理行数 | 权重 | AI 的审查动作 |
+| --- | ---: | --- |
+| ≤ 300 | 0 | 常规审查，遇到重复代码依然提取。 |
+| 301–500 | 1 | 核对单一职责、复用机会和依赖方向，保留需说明原因。 |
+| 501–800 | 3 | 对比拆分与保留，指出可独立测试的边界和验证方式。 |
+| ≥ 801 | 8 | 优先拆分，确需保留须写清当下无法安全拆分的原因与复查时机。 |
+
+每个文件取最高命中的一档，按权重和行数从大到小处理。权重用于审查顺序，决定由 AI 结合职责、变更耦合和可测试性作出。工具不调用外部模型。拆分后重新检查所有新文件并跑对应测试。
+
+保留超长文件时，在 `docs/file-reviews.json` 以仓库相对路径为键，填写 `decision` 为 `keep`、报告中的 `hash` 和 `reason`。权重至少 3 时加 `boundary`、`verification`，权重 8 再加 `revisit`。内容变更使旧记录失效，禁止只更新摘要跳过复审。文件移除或降到 300 行以内时删除对应记录。未审查项目会使 `check:files` 失败。
+
 ---
 
 ## 3. 必跑验收命令
@@ -39,6 +72,8 @@
 node --test engine.test.js tests/*.test.cjs
 node tests/full-games.cjs
 ```
+
+安装前端依赖与浏览器后执行 `npm run check`，它包含上面两条命令、全库行数审查、同步校验、格式、Lint、类型、构建和双浏览器回归。Web 视觉变更还要在改前留存基准，改后核对桌面与手机相同场景。不得以旧 VM 的测试代替 React 实测。
 
 如当前 Issue 指定了额外的专项验收命令（如资源体积检查、同步漂移校验、小游戏场景测试），一并运行并将结果贴入 PR 描述。
 

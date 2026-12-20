@@ -1,0 +1,120 @@
+import clsx from 'clsx';
+import { Eye, Layers } from 'lucide-react';
+import { useGame, useTable, back, open } from '../../app/store';
+import { Results } from './Results';
+import { Board } from './Board';
+import { usePlacementExit } from './BombPlacement';
+import { TableNav } from './TableNav';
+import { PlayLog } from './PlayLog';
+import { Opponents } from './Opponents';
+import { Commands } from './Commands';
+import { Self } from './Social';
+import { Hand } from './Hand';
+import { Flights } from './Flights';
+import { RevealControls } from './PublicHands';
+import { EmoteLayoutProvider } from './EmoteLayoutProvider';
+import type { TableAction } from '../../app/store';
+
+function Status() {
+  const table = useTable(),
+    { s } = table;
+  const deal = useGame((x) => x.dealing);
+  const targeting = useGame((x) => x.choice.targeting);
+  if (deal) return null;
+  if (targeting) return '选择目标';
+  if (s.phase === 'end') return s.p[s.winner!].name + ' 获胜';
+  if (s.phase === 'reaction') {
+    if (!table.humanAction()) return '等待回应…';
+    return s.pending?.negated ? '要反否决吗？' : '要否决吗？';
+  }
+  if (s.phase === 'favor') return s.p[s.pending!.target!].name + ' 选牌';
+  if (s.actor !== 0) return s.p[s.actor].name + ' 的回合';
+  if (s.phase === 'defuse') return '藏好炸弹';
+  if (s.phase === 'reclaim') return '回收弃牌';
+  if (s.phase === 'alter') return '改写未来';
+  if (s.due > 1) return '还要打 ' + s.due + ' 个回合';
+  return s.serial === 1 ? '你先手' : '轮到你';
+}
+export function Table({ action }: { action?: TableAction | 'finish' }) {
+  return (
+    <section id="arena" className="table-scene relative grid h-dvh overflow-hidden select-none">
+      <TableNav />
+      {action === 'finish' ? <Results /> : <Play action={action} />}
+    </section>
+  );
+}
+
+function Play({ action }: { action?: TableAction }) {
+  const { s } = useTable();
+  const placement = usePlacementExit(action);
+  const aim = useGame((x) => x.choice.aim);
+  const busy = useGame((x) => x.dealing || x.choice.targeting || x.waiting);
+  const title =
+    action &&
+    {
+      memory: '已知牌顶',
+      order: '改写未来',
+      placement: (
+        <>
+          <span className="hidden desk:min-[1080px]:inline">泻火成功 · </span>藏回炸弹
+        </>
+      ),
+      reclaim: '回收弃牌',
+      wanted: '向' + (aim === undefined ? '对手' : s.p[aim].name) + '索取',
+      hand: '我的手牌 · ' + s.p[0].h.length + ' 张',
+      reaction: '',
+      out: '你被炸出局了',
+    }[action];
+  return (
+    <EmoteLayoutProvider>
+      <RevealControls />
+      <Opponents />
+      <Board action={action} placement={placement} />
+      <PlayLog />
+      <section
+        className="player-controls relative z-10 mx-auto flex w-full max-w-[800px] flex-col px-2 desk:w-[calc(100%_-_2_*_var(--log-space))]"
+        aria-label="我的操作区"
+      >
+        <div
+          className={clsx(
+            'player-bar mb-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5',
+            action === 'placement' && 'flat:grid-cols-[auto_1fr] flat:[&_#spread]:hidden',
+          )}
+        >
+          <Self />
+          <span role="status" className="truncate text-center text-gold" id="current">
+            {title ? (
+              <span className="flex items-center justify-center gap-2">
+                <span className="max-w-[38vw] truncate">{title}</span>
+                {action !== 'reclaim' && action !== 'wanted' && action !== 'out' && (
+                  <span className="flex items-center gap-1 text-sm text-cream">
+                    <Eye size={17} aria-hidden />
+                    {action === 'hand' && s.p[0].publicHand ? '全桌可见' : '仅你可见'}
+                  </span>
+                )}
+              </span>
+            ) : (
+              <Status />
+            )}
+          </span>
+          <button
+            id="spread"
+            aria-label="展开手牌"
+            className="flex w-max items-center justify-self-end gap-1 rounded-full bg-black/30 px-2 py-1 text-xs text-cream disabled:invisible desk:gap-2 desk:px-4 desk:py-1.5 desk:text-base"
+            disabled={busy || s.p[0].h.length <= 4 || (!!action && action !== 'memory')}
+            onClick={() => {
+              if (action === 'memory') back();
+              open('hand');
+            }}
+          >
+            <Layers size={14} />
+            展开
+          </button>
+        </div>
+        <Commands action={action} />
+      </section>
+      <Hand action={action} />
+      <Flights returningBomb={!!placement?.confirmed} />
+    </EmoteLayoutProvider>
+  );
+}

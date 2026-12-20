@@ -1,0 +1,65 @@
+{
+  "name": "bomb-cat-table",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0"
+  },
+  "scripts": {
+    "dev": "node server/local-server.mjs --dev",
+    "build": "npm run typecheck && vite build",
+    "start": "node server/local-server.mjs",
+    "typecheck": "tsc -p web/tsconfig.json && tsc -p tsconfig.tools.json",
+    "lint": "eslint web/src server shared/ice.mjs tools/review-files.mjs tests/review-files.test.cjs tests/wechat-helper.cjs tests/wechat-transport.test.cjs tests/room-simulation.test.cjs tests/e2e playwright.config.ts vite.config.mts",
+    "test": "node --test engine.test.js tests/*.test.cjs",
+    "test:games": "node tests/full-games.cjs",
+    "test:web": "playwright test",
+    "check:core": "node tools/sync-minigame-core.cjs --check",
+    "review:files": "node tools/review-files.mjs",
+    "check:files": "node tools/review-files.mjs --check",
+    "check": "npm run check:files -- --all && npm run format:check && npm run check:core && npm run lint && npm run build && npm test && npm run test:games && npm run test:web",
+    "format:check": "prettier --check web server shared/ice.mjs dist/rtc.js tools/review-files.mjs tests/review-files.test.cjs tests/wechat-helper.cjs tests/wechat-transport.test.cjs tests/room-simulation.test.cjs tests/e2e playwright.config.ts vite.config.mts tsconfig.tools.json eslint.config.mjs docs/file-reviews.json package.json"
+  },
+  "dependencies": {
+    "@radix-ui/react-dialog": "1.3.6",
+    "@radix-ui/react-popover": "1.4.1",
+    "@radix-ui/react-tabs": "1.2.6",
+    "@use-gesture/react": "10.3.1",
+    "clsx": "2.1.1",
+    "express": "5.3.0",
+    "lucide-react": "1.94.0",
+    "motion": "14.14.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "reconnecting-websocket": "4.4.0",
+    "sdp": "4.0.0",
+    "ws": "8.23.4",
+    "zod": "4.6.7",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "node-turn": "0.0.6",
+    "prettier": "3.10.3",
+    "react-grab": "0.2.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vite": "8.4.4",
+    "vite-plugin-static-copy": "4.1.1"
+  },
+  "overrides": {
+    "node-turn": {
+      "log4js": "6.9.1"
+    }
+  }
+}

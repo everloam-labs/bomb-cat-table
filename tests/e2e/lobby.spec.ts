@@ -1,0 +1,152 @@
+import { test, expect, restore } from './fixtures';
+const rules = require('../../dist/engine.js');
+const { CODEX_GROUPS: groups } = require('../../shared/card-meta.js');
+
+test('React production, shared artwork, nested dialogs and history', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#lobby')).toBeVisible();
+  const resources = await page.evaluate(() =>
+    Array.from(document.scripts).map((s) => new URL(s.src).pathname),
+  );
+  expect(resources).toContain('/core/engine.js');
+  expect(resources.join(' ')).not.toMatch(/react-grab|table\.js|motion\.js|online\.js|hand\.js/);
+  expect(await page.evaluate(() => '__REACT_GRAB__' in window)).toBe(false);
+  await page.locator('#lobbyCodex').tap();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('[data-type]')).toHaveCount(rules.keys.length);
+  for (const group of groups) {
+    await dialog.getByRole('button', { name: new RegExp(group.label) }).tap();
+    await expect(dialog.locator('[data-type]')).toHaveCount(group.types.length);
+  }
+  const card = groups.at(-1).types[0];
+  await dialog.getByRole('button', { name: rules.name(card), exact: true }).tap();
+  await expect(page.getByRole('heading', { name: rules.name(card) })).toBeVisible();
+  await expect(page.getByText(rules.C[card].note, { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(dialog.locator('[data-type]')).toHaveCount(groups.at(-1).types.length);
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await page.locator('#lobbyGuide').tap();
+  await expect(dialog.getByText('活到最后就赢了')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+for (const [width, height, n] of [
+  [320, 568, 8],
+  [375, 667, 2],
+  [390, 844, 4],
+  [568, 320, 8],
+  [844, 390, 8],
+  [1366, 850, 8],
+]) {
+  test(
+    'lobby, table and menu at ' + width + '×' + height + ' with ' + n + ' seats',
+    async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/');
+      await page.getByRole('button', { name: n + ' 人局', exact: true }).tap();
+      await expect(page.locator('#lobbyStart')).toContainText(String(n));
+      await page.locator('#lobbyStart').tap();
+      await expect(page.locator('[data-seat]')).toHaveCount(n - 1);
+      await expect(page.locator('[data-hand-id]')).toHaveCount(rules.startingHandSize);
+      await expect(page.locator('#draw')).toBeEnabled();
+      const problems = await page.evaluate(() => {
+        const problems: string[] = [];
+        function box(el: Element) {
+          return el.getBoundingClientRect();
+        }
+        const menu = box(document.querySelector('nav[aria-label="牌桌设置"]')!);
+        const intersects = (a: DOMRect, b: DOMRect) =>
+          a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        const risk = box(document.querySelector('#risk')!);
+        const stock = box(document.querySelector('#stock')!);
+        const actions = box(document.querySelector('#commands')!);
+        for (const el of document.querySelectorAll(
+          '[data-seat],#stock,#draw,#faceBtn,#bgmBtn,[data-tool],#hand',
+        )) {
+          const r = box(el);
+          if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)
+            problems.push('clipped ' + el.id);
+          if (el.hasAttribute('data-seat') && r.right > menu.left && r.top < menu.bottom)
+            problems.push('menu overlaps ' + el.id);
+          if (el.hasAttribute('data-seat') && (intersects(r, stock) || intersects(r, risk)))
+            problems.push('deck overlaps ' + el.id);
+        }
+        if (intersects(stock, actions)) problems.push('deck overlaps actions');
+        return problems;
+      });
+      expect(problems).toEqual([]);
+      await page.locator('#faceBtn').tap();
+      await expect(page.locator('#faces')).toBeVisible();
+      await page.locator('#faces button').first().tap();
+      await expect(page.locator('#self [alt]:not([alt=""])')).toBeVisible();
+      await page.getByRole('button', { name: '电脑设置' }).tap();
+      const dropdown = page.locator('[data-table-dropdown]');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await dropdown.getByRole('button', { name: /0.5×/ }).tap();
+      await expect(dropdown.getByRole('button', { name: /0.5×/ })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await page.getByRole('button', { name: '声音设置' }).tap();
+      await dropdown.getByRole('button', { name: '背景音乐开关' }).tap();
+      await page.getByRole('button', { name: '牌局设置' }).tap();
+      await dropdown.getByText('返回主页').tap();
+      await dropdown.getByText('确认离开').tap();
+      await expect(page.locator('#lobby')).toBeVisible();
+      expect(await page.evaluate(() => sessionStorage.getItem('miaoyu.game.v2:/'))).toBeNull();
+    },
+  );
+}
+
+test('the music shortcut and menu share one saved switch without changing other tracks', async ({
+  page,
+}) => {
+  await restore(page, 7, '', 3);
+  const shortcut = page.getByRole('button', { name: '背景音乐', exact: true });
+  await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
+  await shortcut.tap();
+  await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.reload();
+  await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
+
+  await page.getByRole('button', { name: '声音设置' }).tap();
+  const menu = page.getByRole('region', { name: '声音设置' });
+  const music = menu.getByRole('button', { name: '背景音乐开关' });
+  await expect(music).toHaveAttribute('aria-pressed', 'false');
+  for (const name of ['牌桌音效开关', '角色语音开关']) {
+    await expect(menu.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+  }
+  await music.tap();
+  await page.getByRole('button', { name: '声音设置' }).tap();
+  await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
+  await shortcut.press('Space');
+  await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
+  await shortcut.press('Enter');
+  await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('opening and restarting reserve the controls until the deal finishes', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const checkOpening = async () => {
+    const commands = page.locator('#commands');
+    await expect(page.locator('[data-opening]')).toBeAttached();
+    await expect(page.locator('#current')).toHaveText('');
+    await expect(commands.locator('button')).toHaveCount(0);
+    await expect(page.locator('#hintline')).toHaveText('');
+    const before = await commands.boundingBox();
+    await expect(page.locator('#draw')).toBeEnabled();
+    await expect(page.locator('#current')).toHaveText('你先手');
+    expect(await commands.boundingBox()).toEqual(before);
+    await expect(page.locator('#hand')).toBeVisible();
+  };
+  await page.locator('#lobbyStart').tap();
+  await checkOpening();
+  await page.getByRole('button', { name: '牌局设置' }).tap();
+  await page.getByText('换人数').tap();
+  await page.getByRole('button', { name: /开始 .* 人局/ }).tap();
+  await checkOpening();
+});

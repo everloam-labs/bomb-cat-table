@@ -1,0 +1,127 @@
+import { motion } from 'motion/react';
+import clsx from 'clsx';
+import { TurningCard } from './TurningCard';
+import { handOf, rules } from '../../game/core';
+import { back, useTable, useGame } from '../../app/store';
+import type { TableAction } from '../../app/store';
+import { CardLift, useCardPreview } from '../../ui/CardLift';
+import type { Card } from '../../game/types';
+import { fanPose, handSpring } from './cardMotion';
+import { DragPreview } from './DragPreview';
+import { useCardGesture } from './useCardGesture';
+import { useHandRail } from './useHandRail';
+
+function HandCard({
+  card,
+  index,
+  count,
+  indexed,
+  preview,
+  offset,
+}: {
+  card: Card;
+  index: number;
+  count: number;
+  indexed: boolean;
+  preview: ReturnType<typeof useCardPreview>;
+  offset: number;
+}) {
+  const selected = useGame((x) => x.choice.ids.includes(card.id));
+  const dealing = useGame((x) => x.dealing);
+  const incoming = useGame((x) => x.incoming === card.id);
+  const { drag, x, y, handlers } = useCardGesture(card);
+  const { angle, rise } = fanPose(index, count);
+  const lifted = preview.active === card.id && !drag && !dealing && !incoming;
+  return (
+    <>
+      <motion.button
+        type="button"
+        {...handlers}
+        {...(!dealing && !incoming && preview.bind(card.id))}
+        id={'hand-' + card.id}
+        data-hand-id={card.id}
+        data-act="pick"
+        aria-label={
+          dealing || incoming ? '翻牌中' : rules.name(card.type) + '，' + rules.C[card.type].hint
+        }
+        aria-pressed={selected}
+        disabled={dealing || incoming}
+        className={clsx(
+          'hand-card group relative z-0 shrink-0 rounded-[8%] select-none focus-visible:outline-none',
+          (dealing || incoming) && 'invisible',
+          drag && 'opacity-30',
+          count > 6 ? 'touch-pan-x' : 'touch-none',
+        )}
+        initial={false}
+        layout="position"
+        layoutDependency={count + '-' + index}
+        transition={handSpring}
+        whileTap={{ scale: 0.985 }}
+      >
+        <CardLift
+          className="perspective-[900px] group-aria-pressed:pointer-events-auto pointer-coarse:pointer-events-auto"
+          pose={{
+            x: offset,
+            y: selected ? -14 : lifted ? -9 : rise,
+            rotate: selected || lifted ? 0 : angle,
+            scale: lifted ? (selected ? 1.015 : 1.035) : 1,
+          }}
+        >
+          {dealing ? (
+            <span className="block aspect-[.69]" />
+          ) : (
+            <TurningCard
+              type={card.type}
+              covered={incoming}
+              selected={selected}
+              indexed={indexed}
+            />
+          )}
+        </CardLift>
+      </motion.button>
+      <DragPreview drag={drag} x={x} y={y} type={card.type} />
+    </>
+  );
+}
+
+export function Hand({ action }: { action?: TableAction }) {
+  const { s } = useTable();
+  const cards = handOf(s);
+  const { row, overlap, onScroll, previewOffset } = useHandRail(s);
+  const preview = useCardPreview();
+  const active = cards.findIndex((card) => card.id === preview.active);
+  return (
+    <div
+      id="scrollHand"
+      onScroll={onScroll}
+      className="hand-scroll flex min-h-0 w-full items-center overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+    >
+      <div
+        ref={row}
+        id="hand"
+        inert={!!action && action !== 'memory'}
+        onPointerDownCapture={action === 'memory' ? back : undefined}
+        onClickCapture={action === 'memory' ? back : undefined}
+        role="group"
+        aria-label="我的手牌"
+        className={clsx(
+          'relative mx-auto flex shrink-0 items-center px-4',
+          cards.length >= 5 && 'many-cards',
+        )}
+        style={{ '--count': Math.max(1, cards.length) } as React.CSSProperties}
+      >
+        {cards.map((c, i) => (
+          <HandCard
+            key={c.id}
+            card={c}
+            index={i}
+            count={cards.length}
+            indexed={overlap && i < cards.length - 1}
+            preview={preview}
+            offset={previewOffset(i, active)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

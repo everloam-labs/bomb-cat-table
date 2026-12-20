@@ -1,0 +1,77 @@
+@import 'tailwindcss' source('../');
+@import './surfaces.css';
+@import '../features/table/table.css';
+@import '../features/table/tableNav.css';
+@import '../features/table/bombPlacement.css';
+
+@theme {
+  --color-ink: #241711;
+  --color-cream: #ffe9c2;
+  --color-gold: #ffd57d;
+  --color-felt: #19392e;
+  --color-mint: #a0ebc4;
+  --font-sans: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+}
+@custom-variant desk (@media (min-width:900px) and (min-height:600px));
+@custom-variant short (@media (max-height:740px));
+@custom-variant flat (@media (orientation:landscape) and (max-height:539px));
+
+@layer base {
+  /* Keep compact layouts on phones while bringing desktop labels above 14px. */
+  @media (min-width: 900px) and (min-height: 600px) {
+    :root {
+      --text-xs: 0.9375rem;
+      --text-sm: 1rem;
+      --text-base: 1.0625rem;
+      --text-xl: 1.4375rem;
+    }
+    small {
+      font-size: 0.875rem;
+    }
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+  }
+  body {
+    overflow: hidden;
+    font-weight: 600;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  button,
+  img {
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+  }
+  :focus-visible {
+    outline: 3px solid #ffdf82;
+    outline-offset: 2px;
+  }
+  input[type='range'],
+  input[type='checkbox'] {
+    accent-color: var(--color-gold);
+  }
+  input {
+    user-select: text;
+  }
+  ::selection {
+    background: #c47f42;
+    color: white;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0s !important;
+      animation: none !important;
+    }
+  }
+}

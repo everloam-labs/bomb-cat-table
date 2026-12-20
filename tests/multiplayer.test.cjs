@@ -538,18 +538,31 @@ test('emotes are seat-relative, room-only, allowlisted and throttled per sender'
   assert.deepEqual(room.snapshotFor(token), { ...before, state: { ...before.state, serverNow: time } });
 });
 
-test('eliminated seats and even the surviving winner cannot broadcast emotes after play', () => {
-  const { room, tokens, state, act, advance } = table(3);
+test('eliminated players can emote while watching but nobody can emote after settlement', () => {
+  const { room, players, tokens, state, act, advance } = table(1);
   const deliveries = [];
   const send = i => room.emote(tokens[i], 'nice', (...args) => deliveries.push(args));
   let checkedOut = false;
   for (let i = 0; i < 100 && state(0).phase !== 'end'; i++) {
     const s = state(0);
     if (s.dead.length && !checkedOut) {
-      assert.equal(send(s.dead[0]), false);
-      assert.equal(deliveries.length, 0);
+      const out = s.dead[0];
+      assert.equal(send(out), true);
+      assert.deepEqual(deliveries, tokens.map((token, i) => [
+        token, { type: 'emote', seat: (out - i + tokens.length) % tokens.length, emoteId: 'nice' },
+      ]));
+      assert.equal(send(out), false);
+      assert.equal(act(out, 'draw'), false);
+      assert.deepEqual(state(0), s);
+      deliveries.length = 0;
       assert.equal(send(s.actor), true);
       assert.equal(deliveries.length, tokens.length);
+      deliveries.length = 0;
+      advance(1500);
+      room.leave(tokens[out], players[out].connId);
+      assert.equal(send(out), false);
+      assert.ok(room.join({ token: tokens[out] }).reconnected);
+      assert.equal(send(out), true);
       deliveries.length = 0;
       checkedOut = true;
     }
@@ -558,7 +571,7 @@ test('eliminated seats and even the surviving winner cannot broadcast emotes aft
   assert.ok(checkedOut);
   assert.equal(state(0).phase, 'end');
   advance(2000);
-  assert.equal(send(state(0).winner), false);
+  for (const seat of tokens.keys()) assert.equal(send(seat), false);
   assert.equal(deliveries.length, 0);
 });
 

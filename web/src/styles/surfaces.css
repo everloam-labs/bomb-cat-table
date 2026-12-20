@@ -1,0 +1,119 @@
+@layer components {
+  .night-market {
+    --crop: 50%;
+    --shade: linear-gradient(180deg, transparent 8%, #160f0c44 32%, #160f0ccc 95%);
+    background:
+      var(--shade),
+      url('../../../dist/art/bg-lobby.jpg') var(--crop) top/cover no-repeat #271912;
+    box-shadow:
+      inset 0 0 0 2px #dc9b52,
+      inset 0 0 0 6px #743719,
+      inset 0 0 36px #180c08;
+  }
+  @media (orientation: portrait) {
+    .night-market {
+      --crop: 26%;
+    }
+  }
+  @media (min-width: 900px) and (min-height: 600px) {
+    .night-market {
+      --shade: linear-gradient(100deg, transparent 18%, #170f0d26 42%, #170f0dbb 90%);
+    }
+  }
+  .signboard {
+    background: linear-gradient(145deg, #412619f5, #211613f7);
+    box-shadow:
+      inset 0 0 0 2px #d99950,
+      inset 0 0 0 6px #69361d,
+      0 5px #231410,
+      0 18px 38px #140c0988;
+  }
+  .game-title {
+    paint-order: stroke fill;
+    -webkit-text-stroke: 0.14em #231917;
+    filter: drop-shadow(0 0.065em #9e4421) drop-shadow(0 0.05em #211512);
+    transform: skew(-6deg) rotate(-3deg);
+  }
+  .wood {
+    background: linear-gradient(180deg, #52372a, #301f19);
+    box-shadow:
+      inset 0 1px #ffe6b847,
+      0 2px #130d0c,
+      0 4px 7px #0004;
+  }
+  .burnished {
+    background: linear-gradient(#ffe69c, #ffbf51);
+    color: #321b08;
+    box-shadow:
+      inset 0 2px #fff7,
+      0 4px #8d5121,
+      0 6px #1b120e,
+      0 10px 14px #0004;
+  }
+  .jade {
+    background: linear-gradient(#b8f6d0, #73d3ab);
+    color: #102a26;
+    box-shadow:
+      inset 0 2px #fff7,
+      0 4px #26674f,
+      0 6px #1b120e,
+      0 10px 14px #0004;
+  }
+  .modal-trim {
+    background: linear-gradient(155deg, #264b3d, #152920);
+    box-shadow:
+      0 0 0 2px #d99950,
+      0 0 0 5px #231713,
+      0 8px #613318,
+      0 18px 50px #0009;
+  }
+  /* One continuous sheet. The illustrations retain their original SVGs and colours.
+   * The soft edge only affects the blank paper around the drawing. */
+  .paper-face {
+    isolation: isolate;
+    background:
+      radial-gradient(
+        ellipse at 50% 56%,
+        color-mix(in srgb, var(--hi) 78%, var(--paper)),
+        transparent 74%
+      ),
+      linear-gradient(130deg, var(--hi), var(--paper) 48%, var(--low));
+    box-shadow:
+      inset 0 1px var(--glint),
+      0 2px var(--edge),
+      0 4px #211613,
+      0 7px 13px #160d0945;
+  }
+  .paper-face::after {
+    content: '';
+    position: absolute;
+    inset: 2.3cqw;
+    border: max(0.7px, 0.72cqw) solid color-mix(in srgb, var(--edge) 52%, transparent);
+    border-radius: 6% / 4%;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 1px var(--glint);
+  }
+  .paper-illustration {
+    mask-image:
+      linear-gradient(to right, transparent, #000 8%, #000 92%, transparent),
+      linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent);
+    mask-composite: intersect;
+    mix-blend-mode: multiply;
+  }
+  .paper-face:is([data-kind='defuse'], [data-kind='bomb']) .paper-illustration {
+    mix-blend-mode: normal;
+    mask-image:
+      linear-gradient(to right, transparent, #000 10%, #000 90%, transparent),
+      linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+  }
+  .paper-face[data-kind='bomb']::after {
+    border-color: #f6ce8b52;
+    box-shadow: none;
+  }
+  .paper-face[data-selected='true'] {
+    box-shadow:
+      0 0 0 3px #ffda70,
+      0 0 20px #ffbe42a3,
+      0 6px #291711;
+  }
+}
