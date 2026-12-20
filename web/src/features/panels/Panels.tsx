@@ -1,7 +1,6 @@
 import { useGame, type Panel } from '../../app/store';
 import { Codex, Rules, Detail } from './Reference';
 import { HandPanel, Memory, Order, Placement, Reclaim, Wanted, Reaction } from './Choices';
-import { Settings, Leave, NewRound, Takeover } from './Settings';
 import { Results, TracePanel, HistoryPanel, Out } from './Results';
 
 function Content({ panel }: { panel: Panel }) {
@@ -12,10 +11,6 @@ function Content({ panel }: { panel: Panel }) {
       return <Rules />;
     case 'detail':
       return <Detail type={panel.card!} />;
-    case 'menu':
-      return <Settings />;
-    case 'seats':
-      return <NewRound />;
     case 'history':
       return <HistoryPanel />;
     case 'hand':
@@ -26,16 +21,12 @@ function Content({ panel }: { panel: Panel }) {
       return <Order />;
     case 'wanted':
       return <Wanted />;
-    case 'takeover':
-      return <Takeover />;
     case 'placement':
       return <Placement value={panel.value} />;
     case 'reclaim':
       return <Reclaim />;
     case 'reaction':
       return <Reaction />;
-    case 'leave':
-      return <Leave />;
     case 'finish':
       return <Results />;
     case 'out':

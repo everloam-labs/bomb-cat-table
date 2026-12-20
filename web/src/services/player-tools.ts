@@ -79,7 +79,7 @@ function dispatch(name: string, input: Input, visible: ReturnType<typeof playerB
     case 'miao_panel': {
       if ((input.mode === 'detail') !== 'slot' in input) return 'invalid';
       if (!visible.panels.includes(input.mode)) return 'unavailable';
-      if (input.mode === 'close') return panels.length ? back() : patch({ inspector: undefined });
+      if (input.mode === 'close') return panels.length ? back() : patch({ tool: undefined });
       if (input.mode === 'cancelTarget') return cancelTarget();
       if (input.mode === 'detail') {
         const card = own(input.slot);
@@ -114,7 +114,7 @@ export function mountPlayerTools() {
       current.table !== last.table ||
       current.choice !== last.choice ||
       current.panels !== last.panels ||
-      current.inspector !== last.inspector ||
+      current.tool?.card !== last.tool?.card ||
       current.mode !== last.mode ||
       current.seats !== last.seats ||
       current.paused !== last.paused ||

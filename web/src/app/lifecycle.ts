@@ -37,12 +37,14 @@ export function initialize() {
     visible();
     if (event.persisted && read().room) reconnect();
   });
+  const opened = () => !!(read().tool || read().panels.length);
   const nav = MiaoNav.create({
     host: window,
-    opened: () => !!read().panels.length,
+    opened,
     onBack: () => {
-      back();
-      if (read().panels.length) nav.push();
+      if (read().tool) patch({ tool: undefined });
+      else back();
+      if (opened()) nav.push();
     },
   });
   let landing: number;
@@ -66,8 +68,9 @@ export function initialize() {
         }, ttl);
       }
     }
-    if (current.panels.length && !previous.panels.length) nav.push();
-    if (!current.panels.length && previous.panels.length) nav.release();
+    const wasOpen = !!(previous.tool || previous.panels.length);
+    if (opened() && !wasOpen) nav.push();
+    if (!opened() && wasOpen) nav.release();
     const { table, room, round, speed } = current;
     if (table && round === previous.round && table.s.serial !== previous.table?.s.serial)
       announce(table.s, room ? 1 : speed);
@@ -81,7 +84,6 @@ export function useShortcuts() {
       if (e.key !== 'Escape' || read().panels.length || e.defaultPrevented) return;
       const { choice } = read();
       if (choice.targeting) cancelTarget();
-      else patch({ inspector: undefined });
     };
     window.addEventListener('keydown', cancel);
     return () => window.removeEventListener('keydown', cancel);

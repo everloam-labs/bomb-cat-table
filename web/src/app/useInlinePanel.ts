@@ -17,6 +17,7 @@ export function useInlinePanel<T extends Sheet>(kind: T | undefined) {
       if (
         event.key === 'Escape' &&
         !event.defaultPrevented &&
+        !read().tool &&
         (page === 'finish' || read().panels.length === 1)
       ) {
         event.preventDefault();

@@ -162,7 +162,7 @@
     }
     #opponents {
       grid-column: 1/-1;
-      padding-inline: max(6vw, 14px) max(12vw, 83px);
+      padding-inline: 2vw 207px;
       margin-bottom: min(5dvh, 22px);
       font-size: 11px;
     }

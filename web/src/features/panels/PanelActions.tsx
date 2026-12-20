@@ -19,16 +19,18 @@ export function ReturnButton({
 export function ConfirmActions({
   children,
   onConfirm,
+  onCancel,
 }: {
   children: ReactNode;
   onConfirm: () => void;
+  onCancel: () => void;
 }) {
   return (
-    <>
-      <ReturnButton tone="wood">取消</ReturnButton>
+    <div className="flex gap-2 pb-2 [&>button]:flex-1">
+      <Button onClick={onCancel}>取消</Button>
       <Button tone="gold" onClick={onConfirm}>
         {children}
       </Button>
-    </>
+    </div>
   );
 }

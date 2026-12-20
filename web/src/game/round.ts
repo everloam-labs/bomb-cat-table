@@ -1,4 +1,4 @@
-import { none, notify, open, patch, read, type Sheet } from '../app/store';
+import { none, notify, open, patch, persistentTool, read, type Sheet } from '../app/store';
 import { addedCard } from './presentation';
 import { brain, onlineView, rules, sessions } from './core';
 import { inviteCode, memoryKey, remember, sessionItem, vault } from './storage';
@@ -18,8 +18,8 @@ function soloView(game: Session): View {
 
 const reset = {
   choice: none,
+  tool: undefined,
   panels: [],
-  inspector: undefined,
   stickers: {},
   waiting: false,
   speech: undefined,
@@ -102,11 +102,9 @@ export function receive(room: Room) {
   if (next)
     patch({ ...reset, round: round + 1, table, room, solo: null, link: 'open', mode: 'online' });
   else {
-    const updates = changed ? { waiting: false, choice: none, inspector: undefined } : {};
+    const updates = changed ? { waiting: false, choice: none, tool: persistentTool() } : {};
     const panels = changed
-      ? read().panels.filter((p) =>
-          ['history', 'rules', 'menu', 'codex', 'leave', 'takeover'].includes(p.kind),
-        )
+      ? read().panels.filter((p) => ['rules', 'codex'].includes(p.kind))
       : read().panels;
     patch({ room, table, incoming: arriving(table), link: 'open', panels, ...updates });
   }
@@ -116,7 +114,7 @@ export function commitSolo(game: Session) {
   if (read().solo !== game) return;
   const table = soloView(game);
   vault.save(game);
-  patch({ table, incoming: arriving(table), choice: none, inspector: undefined, panels: [] });
+  patch({ table, incoming: arriving(table), choice: none, tool: persistentTool(), panels: [] });
   promptFor(table);
 }
 function execute(game: Session, m: Move) {
@@ -161,7 +159,7 @@ export function submit(move: Move) {
     notify('连接中，请稍后再试');
     return false;
   }
-  patch({ waiting: true, panels: [], choice: none, inspector: undefined });
+  patch({ waiting: true, panels: [], choice: none, tool: persistentTool() });
   return true;
 }
 export function canPlay(table: View, key: string | null) {

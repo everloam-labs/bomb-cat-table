@@ -1,36 +1,13 @@
-import { PawPrint, History, Menu, X } from 'lucide-react';
+import { PawPrint } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { discardPose } from './cardMotion';
-import { open, patch, useGame, useTable } from '../../app/store';
-import { remainingBombs, deckCount, eventLine, flightTime } from '../../game/presentation';
+import { useGame, useTable } from '../../app/store';
+import { remainingBombs, deckCount, flightTime } from '../../game/presentation';
 import { rules } from '../../game/core';
 import { submit } from '../../game/round';
 import { inspect } from '../../game/selection';
 import { CardBack } from '../../ui/Artwork';
 import { CardView } from '../../ui/CardView';
-import { RoundButton } from '../../ui/Button';
-
-export function TableNav() {
-  const { s } = useTable();
-  const incoming = useGame((x) => x.incoming);
-  return (
-    <nav
-      aria-label="牌桌设置"
-      className="absolute top-[max(7px,env(safe-area-inset-top))] right-[max(10px,env(safe-area-inset-right))] z-20 flex items-center gap-2"
-    >
-      <RoundButton id="ticker" aria-label="查看牌局记录" onClick={() => open('history')}>
-        <History size={20} />
-      </RoundButton>
-      <RoundButton id="menu" aria-label="菜单" onClick={() => open('menu')}>
-        <Menu size={20} />
-      </RoundButton>
-      <span role="status" aria-live="polite" className="sr-only">
-        {eventLine(s.event, s, incoming)}
-      </span>
-    </nav>
-  );
-}
-
 function Stock() {
   const table = useTable(),
     { s } = table;
@@ -134,7 +111,6 @@ function Discard() {
 
 export function Board() {
   const { s } = useTable();
-  const type = useGame((x) => x.inspector);
   return (
     <section
       id="stage"
@@ -146,29 +122,9 @@ export function Board() {
         <Discard />
       </div>
       {s.phase === 'defuse' && (
-        <div className="absolute bottom-1 rounded-full bg-ink/95 px-3 py-1 text-sm text-gold">
+        <div className="defuse-notice absolute bottom-1 rounded-full bg-ink/95 px-3 py-1 text-sm text-gold">
           💥 {s.actor ? s.p[s.actor].name + ' 正在藏炸弹' : '泻火成功 · 把炸弹藏回牌库'}
         </div>
-      )}
-      {type && (
-        <aside
-          id="cardInspector"
-          className="absolute top-1 right-[3vw] hidden max-h-[calc(100%-4px)] w-[23vw] max-w-72 overflow-y-auto rounded-2xl bg-ink/95 p-3 shadow-xl [@media(min-width:1050px)_and_(min-height:600px)]:block"
-        >
-          <button
-            aria-label="关闭牌面说明"
-            className="absolute top-2 right-2"
-            onClick={() => patch({ inspector: undefined })}
-          >
-            <X />
-          </button>
-          <div className="mx-auto w-[min(12vw,12dvh)]">
-            <CardView type={type} />
-          </div>
-          <p className="mt-2 text-sm font-medium leading-snug desk:text-base">
-            {rules.C[type].note}
-          </p>
-        </aside>
       )}
     </section>
   );

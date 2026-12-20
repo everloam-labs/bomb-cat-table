@@ -2,25 +2,21 @@ import { create } from 'zustand';
 import type { Room, Session, View, Speech, Outbound, Peer } from '../game/types';
 import { inviteCode, preferences, wantsBrain } from '../game/storage';
 
-export type Sheet =
-  | 'menu'
-  | 'rules'
-  | 'codex'
-  | 'detail'
-  | 'history'
-  | 'seats'
-  | 'hand'
-  | 'wanted'
-  | 'memory'
-  | 'placement'
-  | 'order'
-  | 'reclaim'
-  | 'reaction'
-  | 'finish'
-  | 'out'
-  | 'trace'
-  | 'leave'
-  | 'takeover';
+export const tableActions = [
+  'hand',
+  'wanted',
+  'memory',
+  'placement',
+  'order',
+  'reclaim',
+  'reaction',
+  'out',
+] as const;
+export type TableAction = (typeof tableActions)[number];
+export type TableTool = 'codex' | 'rules' | 'audio' | 'speed' | 'takeover' | 'game';
+type OpenTool =
+  { kind: TableTool; card?: never } | { kind: 'codex'; card: string; followsSelection: boolean };
+export type Sheet = TableAction | 'rules' | 'codex' | 'detail' | 'history' | 'finish' | 'trace';
 export type Panel = { kind: Sheet; card?: string; value?: number; order?: number[] };
 export type Link = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'offline';
 export interface VoiceState {
@@ -57,9 +53,9 @@ interface Game {
   dealt: number;
   incoming?: number;
   paused: boolean;
+  tool?: OpenTool;
   panels: Panel[];
   choice: Selection;
-  inspector?: string;
   speech?: Speech;
   stickers: Record<number, string>;
   toast: string;
@@ -90,13 +86,31 @@ export const useGame = create<Game>(() => ({
 export const read = useGame.getState;
 export const patch = useGame.setState;
 
+// Only a selection changes with the turn. A card opened from the log or
+// catalogue stays readable while another player resolves an action.
+export function persistentTool() {
+  const { tool } = read();
+  return tool?.card && tool.followsSelection ? undefined : tool;
+}
+
 export function useTable() {
   const table = useGame((state) => state.table);
   if (!table) throw new Error('Table is not mounted');
   return table;
 }
 export function open(kind: Sheet, extras: Omit<Panel, 'kind'> = {}) {
-  patch(({ panels }) => ({ panels: [...panels, { kind, ...extras }], incoming: undefined }));
+  const panel = { kind, ...extras };
+  // Results take over the table, including when the last move resolves during inspection.
+  if (kind === 'finish') return patch({ panels: [panel], tool: undefined, incoming: undefined });
+  // A room can resolve a card while the player is inspecting a card.
+  // Keep the deck underneath, ready when they return to the table.
+  patch(({ panels }) => ({
+    tool: persistentTool(),
+    panels: ['memory', 'order', 'placement', 'reclaim'].includes(kind)
+      ? [panel, ...panels]
+      : [...panels, panel],
+    incoming: undefined,
+  }));
 }
 export function updatePanel(extras: Omit<Panel, 'kind'>) {
   patch(({ panels }) => ({

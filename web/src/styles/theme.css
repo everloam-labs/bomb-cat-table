@@ -1,6 +1,7 @@
 @import 'tailwindcss' source('../');
 @import './surfaces.css';
 @import '../features/table/table.css';
+@import '../features/table/tableNav.css';
 
 @theme {
   --color-ink: #241711;

@@ -17,7 +17,6 @@ import { hintFor, eventLine } from '../../game/presentation';
 const draw = { label: '摸牌', run: () => submit({ action: 'draw' }), id: 'draw' };
 const clear = { label: '取消', run: clearSelection };
 const details = { label: '详情', run: () => open('reaction') };
-const history = { label: '牌谱', run: () => open('history') };
 
 export function Commands() {
   const table = useTable(),
@@ -25,7 +24,9 @@ export function Commands() {
   const choice = useGame((x) => x.choice);
   const dealing = useGame((x) => x.dealing);
   const incoming = useGame((x) => x.incoming);
+  const showingCard = useGame((x) => !!x.tool?.card);
   const cards = selected(table, choice.ids);
+  const last = cards.at(-1);
   const kind = rules.classify(cards);
   if (dealing)
     return (
@@ -40,7 +41,6 @@ export function Commands() {
   if (!table.humanAction())
     return (
       <ActionBar
-        left={history}
         primary={{ label: '查看手牌', run: () => open('hand') }}
         tone="mint"
         hint={eventLine(s.event, s, incoming)}
@@ -129,7 +129,6 @@ export function Commands() {
     case 'alter':
       return (
         <ActionBar
-          left={history}
           primary={{ label: '重排牌顶', run: () => open('order') }}
           hint="由你决定接下来的摸牌顺序"
         />
@@ -138,7 +137,6 @@ export function Commands() {
       return (
         <ActionBar
           tone="mint"
-          left={history}
           primary={{ label: '选弃牌', run: () => open('reclaim') }}
           hint="从公开弃牌堆拿回一张，再继续你的回合"
         />
@@ -192,12 +190,14 @@ export function Commands() {
       hint={
         <>
           {hint}{' '}
-          {cards.length > 0 && (
+          {last && (
             <button
-              className="ml-1 shrink-0 text-gold underline"
-              onClick={() => inspect(cards[0].type)}
+              className="ml-1 min-h-7 shrink-0 px-1 text-gold underline underline-offset-2"
+              aria-expanded={showingCard}
+              aria-controls={showingCard ? 'tableDropdown' : undefined}
+              onClick={() => (showingCard ? patch({ tool: undefined }) : inspect(last.type))}
             >
-              说明
+              {showingCard ? '收起' : '说明'}
             </button>
           )}
         </>

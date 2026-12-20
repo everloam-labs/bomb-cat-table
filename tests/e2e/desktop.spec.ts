@@ -49,6 +49,8 @@ for (const [width, height] of [
       const card = page.locator('[data-hand-id]').first();
       await card.click();
       await expect(card).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('#tableDropdown').getByRole('img')).toBeInViewport();
+      await expect(page.locator('#cardInspector')).toHaveCount(0);
       const problems = await page.evaluate(() => {
         const rect = (selector: string) =>
           document.querySelector(selector)!.getBoundingClientRect();
@@ -68,20 +70,23 @@ for (const [width, height] of [
         if (chosen.top < rail.top || chosen.bottom > rail.bottom)
           issues.push('raised card clipped');
         if (deck.bottom > rect('#commands').top) issues.push('deck overlaps actions');
-        const inspector = document.querySelector('#cardInspector');
-        if (
-          inspector &&
-          inspector.clientWidth &&
-          overlaps(inspector.getBoundingClientRect(), rect('#seat-7'))
-        )
-          issues.push('inspector overlaps players');
+        const detail = rect('#tableDropdown');
+        for (const selector of ['#seat-7', '#centerPlay', '#commands']) {
+          if (overlaps(detail, rect(selector))) issues.push('card detail overlaps ' + selector);
+        }
+        const seat = rect('#seat-7');
+        if (!document.elementFromPoint(seat.x + seat.width / 2, seat.y + 15)?.closest('#seat-7'))
+          issues.push('last player covered');
         return issues;
       });
       expect(problems).toEqual([]);
-      await page.locator('#menu').click();
-      await expect(dialog.getByText('继续牌局')).toBeVisible();
-      expect(await textSize('[data-sheet] button, [data-sheet] small')).toBeGreaterThanOrEqual(14);
-      await dialog.getByText('继续牌局').click();
+      await page.getByRole('button', { name: '电脑设置' }).click();
+      await expect(page.getByText('电脑速度')).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      expect(
+        await textSize('[data-table-dropdown] button, [data-table-dropdown] small'),
+      ).toBeGreaterThanOrEqual(14);
+      await page.getByRole('button', { name: '收起下拉栏' }).click();
       await expect(card).toHaveAttribute('aria-pressed', 'true');
     },
   );

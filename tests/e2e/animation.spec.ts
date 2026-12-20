@@ -15,7 +15,7 @@ test('the music note follows playback, silence and reduced motion', async ({ pag
   const animations = () => note.evaluate((el) => el.getAnimations().length);
   await expect(button).toHaveAttribute('aria-pressed', 'true');
   expect(await animations()).toBe(0);
-  await page.locator('#menu').click();
+  await page.getByRole('button', { name: '声音设置' }).click();
   await expect.poll(animations).toBe(1);
   const timing = await note.evaluate((el) => {
     const effect = el.getAnimations()[0].effect as KeyframeEffect;
@@ -34,7 +34,6 @@ test('the music note follows playback, silence and reduced motion', async ({ pag
   await expect.poll(animations).toBe(0);
   await page.locator('#bgm').press('ArrowRight');
   await expect.poll(animations).toBe(1);
-  await page.getByText('继续牌局').click();
   await button.click();
   await expect.poll(animations).toBe(0);
   await expect(note).toHaveCSS('transform', 'none');
@@ -50,9 +49,8 @@ test('a released card continues from the drag position and meets the discard onc
   page,
 }) => {
   await restore(page, 42, '', 4);
-  await page.locator('#menu').click();
+  await page.getByRole('button', { name: '电脑设置' }).click();
   await page.getByRole('button', { name: '1×', exact: true }).click();
-  await page.getByText('继续牌局').click();
   const button = handCard(page, 'reverse');
   const box = (await button.boundingBox())!;
   const x = box.x + box.width / 2,
@@ -103,11 +101,11 @@ test('a released card continues from the drag position and meets the discard onc
 for (const speed of [0.5, 1, 2, 4]) {
   test('a draw lands and shows the face exactly once at ' + speed + '×', async ({ page }) => {
     await restore(page, 0);
-    await page.locator('#menu').click();
+    await page.getByRole('button', { name: '电脑设置' }).click();
     await page
       .getByRole('button', { name: new RegExp('^' + String(speed).replace('.', '\\.') + '×') })
       .click();
-    await page.getByText('继续牌局').click();
+    await page.getByRole('button', { name: '收起下拉栏' }).click();
     const sample = await page.evaluate(async () => {
       document.getElementById('draw')!.click();
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -115,9 +113,14 @@ for (const speed of [0.5, 1, 2, 4]) {
       return {
         hidden: slot && getComputedStyle(slot).visibility === 'hidden',
         duplicate: !!slot?.querySelector('[data-type]'),
+        log: document.querySelector('[role=log] li:last-child')?.textContent,
       };
     });
-    expect(sample).toEqual({ hidden: true, duplicate: false });
+    expect(sample).toEqual({
+      hidden: true,
+      duplicate: false,
+      log: expect.stringContaining('你摸到了一张牌'),
+    });
     await expect(page.locator('#hand img[src="/art/back.svg"]')).toHaveCount(0);
     await expect(page.locator('#hand [data-type]')).toHaveCount(5);
     await expect(page.locator('#hand [aria-label="翻牌中"]')).toHaveCount(0);

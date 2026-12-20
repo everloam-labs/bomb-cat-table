@@ -23,7 +23,6 @@ const reveal = (cards: Card[]) =>
 const names = {
   detail: 'preview',
   placement: 'place',
-  seats: 'seat',
   hand: 'spread',
   out: 'eliminated',
 } as const;
@@ -35,7 +34,7 @@ function actionList(table: View, key: string | null, held: boolean) {
   const { s } = table,
     mine = s.p[0],
     human = table.humanAction();
-  const { choice, paused, panels: stack, inspector, solo } = read();
+  const { choice, paused, panels: stack, tool, solo } = read();
   const panel = stack.at(-1)?.kind;
   const actions: string[] = [],
     panels: string[] = [];
@@ -52,7 +51,7 @@ function actionList(table: View, key: string | null, held: boolean) {
   if (held || paused) return result;
   if (panel) panels.push('close');
   else if (!blocked()) {
-    if (inspector) panels.push('close');
+    if (tool?.card) panels.push('close');
     if (mine.h.length) panels.push('detail');
     if (choice.targeting) panels.push('cancelTarget');
     if (human) {
@@ -64,11 +63,7 @@ function actionList(table: View, key: string | null, held: boolean) {
   }
   if (panels.length) actions.push('miao_panel');
   if (blocked()) return result;
-  if (
-    solo &&
-    s.phase !== 'reclaim' &&
-    (!panel || ['finish', 'out', 'seats', 'menu'].includes(panel))
-  )
+  if (solo && s.phase !== 'reclaim' && (!panel || ['finish', 'out'].includes(panel)))
     actions.push('miao_restart');
   if (!human) return result;
   if (
@@ -94,14 +89,9 @@ function detailFields(table: View) {
     q = s.pending,
     human = table.humanAction(),
     mine = s.p[0];
-  const { panels, inspector, choice } = read(),
+  const { panels, tool, choice } = read(),
     panel = panels.at(-1);
-  const detail =
-    panel?.kind === 'detail'
-      ? panel.card
-      : !panel && matchMedia('(min-width:1050px) and (min-height:600px)').matches
-        ? inspector
-        : undefined;
+  const detail = panel?.kind === 'detail' ? panel.card : !panel ? tool?.card : undefined;
   const visible: Record<string, unknown> = {};
   if (detail) visible.detail = present(detail);
   if (panel?.kind === 'memory') visible.reveal = reveal(mine.known);

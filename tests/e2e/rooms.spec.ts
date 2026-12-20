@@ -161,8 +161,8 @@ test('two players join, send an emote, draw, reconnect and leave independently',
   await expect(guest.locator('#stock')).toBeEnabled();
   expect(await guest.locator('#hand').innerText()).toBe(hand);
   expect(await guest.evaluate(() => sessionStorage.getItem('miaoyu.game.v2:/'))).toBeNull();
-  await guest.locator('#menu').tap();
-  await guest.getByRole('dialog').getByText('离开房间').tap();
+  await guest.getByRole('button', { name: '房间设置' }).tap();
+  await guest.getByRole('region', { name: '房间设置' }).getByText('离开房间').tap();
   await guest.getByText('确认离开').tap();
   await expect(guest.locator('#joinRoomBtn')).toBeVisible();
   await expect(guest).not.toHaveURL(/room=/);
@@ -274,7 +274,7 @@ test('a call lowers the music without losing manual volume or mute preferences',
   expect(await page.evaluate(() => localStorage.getItem('miao.bgmVol'))).toBeNull();
   await page.locator('#startRoomBtn').tap();
   await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '语音中');
-  await page.locator('#menu').tap();
+  await page.getByRole('button', { name: '声音设置' }).tap();
   await page.getByRole('button', { name: '背景音乐开关' }).tap();
   const music = page.locator('#bgm');
   await expect(music).toHaveValue('24');
@@ -283,7 +283,7 @@ test('a call lowers the music without losing manual volume or mute preferences',
   const preference = () =>
     page.evaluate(() => [localStorage.getItem('miao.bgm'), localStorage.getItem('miao.bgmVol')]);
   expect(await preference()).toEqual(['off', '0.25']);
-  await page.getByText('继续牌局').tap();
+  await page.getByRole('button', { name: '声音设置' }).tap();
   const shortcut = page.locator('#bgmBtn');
   await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
   await shortcut.tap();

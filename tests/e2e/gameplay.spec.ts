@@ -6,11 +6,17 @@ test('select, inspect, cancel and play a targeted pair without accidental draws'
   const game = await restore(page, 22);
   const cards = page.locator('[data-hand-id]').filter({ has: page.locator('[data-type="soda"]') });
   await cards.first().tap();
+  const drop = page.locator('[data-table-dropdown=codex]');
+  await expect(drop.getByRole('img')).toBeVisible();
+  await page.getByText('收起', { exact: true }).tap();
+  await expect(drop).toHaveCount(0);
+  await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
   await page.getByText('说明', { exact: true }).tap();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await page.getByRole('button', { name: '返回', exact: true }).tap();
+  await expect(drop.getByRole('img')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await cards.last().tap();
   await page.locator('#play').tap();
+  await expect(drop).toHaveCount(0);
   await expect(page.locator('#play')).toBeDisabled();
   await page.locator('#seat-1').tap();
   await expect(page.locator('#stock')).toBeDisabled();
@@ -38,9 +44,9 @@ test('long press does not select, upward drag plays once', async ({ page }) => {
     y = box.y + box.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.locator('#tableDropdown').getByRole('img')).toBeVisible();
   await page.mouse.up();
-  await page.getByRole('button', { name: '返回', exact: true }).tap();
+  await page.getByRole('button', { name: '收起下拉栏' }).tap();
   await expect(card).toHaveAttribute('aria-pressed', 'false');
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -150,10 +156,12 @@ test('horizontal sweep forms a pair, then drag directly onto a valid opponent', 
   await page.mouse.move(last.x + last.width * 0.5, middle, { steps: 10 });
   await page.mouse.up();
   await expect(page.locator('#hand [aria-pressed=true]')).toHaveCount(2);
+  await expect(page.locator('#tableDropdown')).toBeVisible();
   const target = (await page.locator('#seat-1').boundingBox())!;
   await page.mouse.move(first.x + first.width * 0.5, middle);
   await page.mouse.down();
   await page.mouse.move(target.x + target.width / 2, target.y + 15, { steps: 8 });
+  await expect(page.locator('#tableDropdown')).toHaveCount(0);
   await expect(page.getByText('松手指定 ' + game.s.p[1].name)).toBeVisible();
   await page.mouse.up();
   await expect

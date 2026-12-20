@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDrag } from '@use-gesture/react';
 import { useMotionValue } from 'motion/react';
-import { read } from '../../app/store';
+import { patch, read } from '../../app/store';
 import { blocked, canPlay } from '../../game/round';
 import { inspect, pick, play, selected, setSelection } from '../../game/selection';
 import type { Card, View } from '../../game/types';
@@ -35,11 +35,31 @@ function sweep(table: View, from: number, to: number) {
   setSelection(run.map((c) => c.id));
 }
 
+// A hold owns the rest of the gesture, including the synthetic click after a touch.
+export function useCardHold() {
+  const timer = useRef(0);
+  const suppress = useRef(false);
+  const held = useRef(false);
+  const cancelHold = useCallback(() => clearTimeout(timer.current), []);
+  function beginHold(delay: number, onHold: () => boolean) {
+    cancelHold();
+    suppress.current = held.current = false;
+    timer.current = window.setTimeout(() => {
+      if (onHold()) held.current = suppress.current = true;
+    }, delay);
+  }
+  function moved(dx: number, dy: number) {
+    if (Math.hypot(dx, dy) > 5) {
+      cancelHold();
+      suppress.current = true;
+    }
+  }
+  return { beginHold, cancelHold, moved, suppress, held };
+}
+
 export function useCardGesture(card: Card) {
   const ref = useRef<HTMLButtonElement>(null);
-  const hold = useRef(0),
-    suppress = useRef(false),
-    held = useRef(false);
+  const { beginHold, cancelHold, moved, suppress, held } = useCardHold();
   const start = useRef<
     | {
         ids: number[];
@@ -55,7 +75,6 @@ export function useCardGesture(card: Card) {
   const x = useMotionValue(0),
     y = useMotionValue(0);
   const [drag, setDrag] = useState<Drag>();
-  const cancelHold = () => clearTimeout(hold.current);
   useEffect(() => {
     const abandon = () => {
       cancelHold();
@@ -67,13 +86,11 @@ export function useCardGesture(card: Card) {
       cancelHold();
       window.removeEventListener('blur', abandon);
     };
-  }, []);
+  }, [cancelHold]);
   useDrag(
     ({ first, last, active, canceled, movement: [dx, dy], xy: [px, py], event }) => {
-      const { choice, table, round, panels, incoming } = read();
+      const { choice, table, round, panels, incoming, tool } = read();
       if (first && table) {
-        suppress.current = false;
-        held.current = false;
         const slot = ref.current;
         if (!slot) return;
         const box = slot.firstElementChild!.getBoundingClientRect();
@@ -90,23 +107,20 @@ export function useCardGesture(card: Card) {
           pointerX: px - dx,
           pointerY: py - dy,
         };
-        hold.current = window.setTimeout(() => {
+        beginHold(480, () => {
           if (
             blocked() ||
             read().panels.length ||
             read().table?.s.serial !== start.current?.serial ||
             read().incoming === card.id
           )
-            return;
-          held.current = suppress.current = true;
+            return false;
           inspect(card.type);
-        }, 480);
+          return true;
+        });
       }
       const origin = start.current;
-      if (Math.hypot(dx, dy) > 5) {
-        cancelHold();
-        suppress.current = true;
-      }
+      moved(dx, dy);
       if (last || canceled || !active) {
         cancelHold();
         setDrag(undefined);
@@ -148,6 +162,7 @@ export function useCardGesture(card: Card) {
       const giving = table.s.phase === 'favor';
       const valid = giving || ((!choice.five || key === 'five') && canPlay(table, key));
       const aim = key && rules.needsTarget(key) && !giving;
+      if (active && aim && tool?.card) patch({ tool: undefined });
       const hit = aim ? hitAttribute(px, py, 'data-seat') : undefined;
       const target = aim && hit != null && table.targets(key).includes(hit) ? hit : undefined;
       const ready = target !== undefined || (dy <= -52 && Math.abs(dx) <= -dy * 1.35);

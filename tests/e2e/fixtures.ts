@@ -19,7 +19,10 @@ export const test = base.extend({
       return route.abort();
     });
     await context.addInitScript(() => {
-      localStorage.setItem('miaoyu.3.speedChoiceR11', '4');
+      if (location.href === 'about:blank') return;
+      // Seed a fast first game without overwriting a speed chosen before reload.
+      const key = 'miaoyu.3.speedChoiceR11';
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, '4');
     });
     await use(page);
     expect(errors).toEqual([]);

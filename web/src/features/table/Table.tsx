@@ -1,6 +1,8 @@
 import { Layers } from 'lucide-react';
 import { useGame, useTable, open } from '../../app/store';
-import { Board, TableNav } from './Board';
+import { Board } from './Board';
+import { TableNav } from './TableNav';
+import { PlayLog } from './PlayLog';
 import { Opponents } from './Opponents';
 import { Commands } from './Commands';
 import { Self } from './Social';
@@ -36,8 +38,9 @@ export function Table() {
         <TableNav />
         <Opponents />
         <Board />
+        <PlayLog />
         <section
-          className="player-controls relative z-10 mx-auto flex w-full max-w-[800px] flex-col px-2"
+          className="player-controls relative z-10 mx-auto flex w-full max-w-[800px] flex-col px-2 desk:w-[calc(100%_-_2_*_var(--log-space))]"
           aria-label="我的操作区"
         >
           <div className="player-bar mb-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">

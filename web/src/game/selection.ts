@@ -1,18 +1,36 @@
-import { none, notify, open, patch, read } from '../app/store';
+import { back, none, notify, open, patch, persistentTool, read, updatePanel } from '../app/store';
 import { rules } from './core';
 import { blocked, canPlay, submit } from './round';
 import type { Card, View } from './types';
+
+export function stageReclaim(value?: number) {
+  const panel = read().panels.at(-1);
+  if (panel?.kind === 'reclaim' && panel.value !== value) updatePanel({ value });
+}
+
+export function stageOrder(order: number[]) {
+  if (read().panels.at(-1)?.kind === 'order') updatePanel({ order });
+}
+
+export function confirmOrder() {
+  const { panels, table } = read();
+  const panel = panels.at(-1);
+  const top = table?.s.pending?.top;
+  if (panel?.kind !== 'order' || !top?.length) return;
+  submit({ action: 'reorder', order: panel.order ?? top.map((c) => c.id) });
+}
 
 export function selected(table: View, ids: number[]) {
   return ids.map((id) => table.s.p[0].h.find((c) => c.id === id)).filter((c): c is Card => !!c);
 }
 export function clearSelection() {
-  patch({ choice: none, inspector: undefined });
+  patch({ choice: none, tool: persistentTool() });
 }
-export function inspect(type: string) {
-  if (!read().panels.length && matchMedia('(min-width: 1050px) and (min-height: 600px)').matches)
-    patch({ inspector: type });
-  else open('detail', { card: type });
+function cardTool(card: string, followsSelection = true) {
+  return { kind: 'codex', card, followsSelection } as const;
+}
+export function inspect(type: string, source: 'selection' | 'reference' = 'selection') {
+  patch({ tool: cardTool(type, source === 'selection') });
 }
 export function fivePossible(table: View) {
   return (
@@ -53,7 +71,11 @@ export function setSelection(ids: number[]) {
     return 'invalid';
   if (ids.length === choice.ids.length && ids.every((id) => choice.ids.includes(id)))
     return 'no_change';
-  patch({ choice: { ...none, ids, five }, inspector: cards.at(-1)?.type });
+  const last = cards.at(-1);
+  patch({
+    choice: { ...none, ids, five },
+    tool: last && !read().panels.length ? cardTool(last.type) : persistentTool(),
+  });
 }
 export function pick(card: Card) {
   const { table, choice } = read();
@@ -73,12 +95,16 @@ export function pick(card: Card) {
   setSelection(ids);
 }
 export function chooseTarget(aim: number) {
-  const { table, choice } = read();
+  const { table, choice, panels } = read();
   if (!table || !choice.targeting || blocked()) return;
   const key = rules.classify(selected(table, choice.ids));
   if (!key || !table.targets(key).includes(aim)) return;
   patch({ choice: { ...choice, aim } });
-  if (key === 'triple' && !choice.wanted) open('wanted');
+  if (key === 'triple' && !choice.wanted && panels.at(-1)?.kind !== 'wanted') open('wanted');
+}
+export function chooseWanted(type: string) {
+  patch(({ choice }) => ({ choice: { ...choice, wanted: type } }));
+  back();
 }
 export function play(ids = read().choice.ids, dropTarget?: number) {
   const { table, choice } = read();
@@ -98,13 +124,13 @@ export function play(ids = read().choice.ids, dropTarget?: number) {
   if (rules.needsTarget(key)) {
     if (dropTarget !== undefined && table.targets(key).includes(dropTarget)) {
       if (key === 'triple') {
-        patch({ choice: { ids, five: false, targeting: true }, inspector: undefined });
+        patch({ choice: { ids, five: false, targeting: true }, tool: persistentTool() });
         return chooseTarget(dropTarget);
       }
       return submit({ action: 'play', ids, target: dropTarget });
     }
     if (!choice.targeting || choice.aim === undefined) {
-      patch({ choice: { ids, five: false, targeting: true }, inspector: undefined });
+      patch({ choice: { ids, five: false, targeting: true }, tool: persistentTool() });
       return;
     }
     if (key === 'triple' && !choice.wanted) return open('wanted');

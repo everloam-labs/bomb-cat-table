@@ -63,7 +63,7 @@ for (const [width, height, n] of [
         const stock = box(document.querySelector('#stock')!);
         const actions = box(document.querySelector('#commands')!);
         for (const el of document.querySelectorAll(
-          '[data-seat],#stock,#draw,#faceBtn,#bgmBtn,#menu,#hand',
+          '[data-seat],#stock,#draw,#faceBtn,#bgmBtn,[data-tool],#hand',
         )) {
           const r = box(el);
           if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)
@@ -81,16 +81,19 @@ for (const [width, height, n] of [
       await expect(page.locator('#faces')).toBeVisible();
       await page.locator('#faces button').first().tap();
       await expect(page.locator('#self [alt]:not([alt=""])')).toBeVisible();
-      await page.locator('#menu').tap();
-      const sheet = page.getByRole('dialog');
-      await sheet.getByRole('button', { name: /0.5×/ }).tap();
-      await expect(sheet.getByRole('button', { name: /0.5×/ })).toHaveAttribute(
+      await page.getByRole('button', { name: '电脑设置' }).tap();
+      const dropdown = page.locator('[data-table-dropdown]');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await dropdown.getByRole('button', { name: /0.5×/ }).tap();
+      await expect(dropdown.getByRole('button', { name: /0.5×/ })).toHaveAttribute(
         'aria-pressed',
         'true',
       );
-      await sheet.getByRole('button', { name: '背景音乐开关' }).tap();
-      await sheet.getByText('返回主页').tap();
-      await sheet.getByText('确认离开').tap();
+      await page.getByRole('button', { name: '声音设置' }).tap();
+      await dropdown.getByRole('button', { name: '背景音乐开关' }).tap();
+      await page.getByRole('button', { name: '牌局设置' }).tap();
+      await dropdown.getByText('返回主页').tap();
+      await dropdown.getByText('确认离开').tap();
       await expect(page.locator('#lobby')).toBeVisible();
       expect(await page.evaluate(() => sessionStorage.getItem('miaoyu.game.v2:/'))).toBeNull();
     },
@@ -109,15 +112,15 @@ test('the music shortcut and menu share one saved switch without changing other 
   await page.reload();
   await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
 
-  await page.locator('#menu').tap();
-  const menu = page.getByRole('dialog');
+  await page.getByRole('button', { name: '声音设置' }).tap();
+  const menu = page.getByRole('region', { name: '声音设置' });
   const music = menu.getByRole('button', { name: '背景音乐开关' });
   await expect(music).toHaveAttribute('aria-pressed', 'false');
   for (const name of ['牌桌音效开关', '角色语音开关']) {
     await expect(menu.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
   }
   await music.tap();
-  await menu.getByText('继续牌局').tap();
+  await page.getByRole('button', { name: '声音设置' }).tap();
   await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
   await shortcut.press('Space');
   await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
@@ -131,7 +134,7 @@ test('opening animation can finish normally or be skipped', async ({ page }) => 
   await page.locator('#lobbyStart').tap();
   await expect(page.getByText('跳过发牌')).toBeVisible();
   await expect(page.locator('#draw')).toBeEnabled();
-  await page.locator('#menu').tap();
+  await page.getByRole('button', { name: '牌局设置' }).tap();
   await page.getByText('换人数').tap();
   await page.getByRole('button', { name: /开始 .* 人局/ }).tap();
   await page.getByText('跳过发牌').tap();

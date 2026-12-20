@@ -61,6 +61,30 @@ test('player tools observe a public projection and reject stale moves', async ({
   expect(played.ok).toBe(true);
   expect(played.revision).not.toBe(selected.revision);
 });
+test('the detail tool reads and closes the same card as the table toggle', async ({ page }) => {
+  await restore(page, 22);
+  const card = page.locator('[data-hand-id]').first();
+  await card.click();
+  const selected = await invoke(page);
+  const name = selected.hand[0].name;
+  expect(selected).toHaveProperty('detail.name', name);
+  const closed = await invoke(page, 'panel', { revision: selected.revision, mode: 'close' });
+  expect(closed).not.toHaveProperty('detail');
+  expect(closed.selected).toEqual(selected.selected);
+  await expect(page.locator('#tableDropdown')).toHaveCount(0);
+  await expect(page.locator('#hintline button')).toHaveText('说明');
+  const reopened = await invoke(page, 'panel', {
+    revision: closed.revision,
+    mode: 'detail',
+    slot: selected.hand[0].slot,
+  });
+  expect(reopened).toHaveProperty('detail.name', name);
+  await expect(page.locator('#tableDropdown').getByRole('heading')).toHaveText(name);
+  await page.locator('#hintline button').click();
+  expect(await invoke(page)).not.toHaveProperty('detail');
+  await expect(card).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('known cards are exposed only in their panel, even after restore', async ({ page }) => {
   await restore(page, 5);
   const before = await invoke(page);

@@ -1,0 +1,99 @@
+@layer components {
+  .table-nav {
+    --tool-button: clamp(48px, 15vw, 68px);
+  }
+
+  /* On phones, use the space between the piles and the action bar. */
+  .play-log {
+    --fade: 6px;
+    bottom: 2px;
+    width: min(66vw, 300px);
+    max-height: clamp(32px, (100% - var(--stock) * 1.45) / 2 - 16px, 82px);
+    padding-block: var(--fade);
+    mask-image:
+      linear-gradient(transparent, black var(--fade), black calc(100% - var(--fade)), transparent),
+      linear-gradient(to right, transparent, black 12px, black calc(100% - 12px), transparent);
+    mask-composite: intersect;
+  }
+  .play-log strong {
+    margin-right: 0.35em;
+  }
+  @media (max-width: 899px) and (orientation: portrait) {
+    #stage:has([data-public-hands]) + .play-log {
+      max-height: 32px;
+    }
+    #stage:has(.defuse-notice) + .play-log {
+      visibility: hidden;
+    }
+  }
+  @media (min-width: 640px) and (min-height: 540px) and (orientation: landscape) {
+    .play-log {
+      --fade: 22px;
+      bottom: max(8px, 50% - 163px);
+      width: min(29vw, 344px, 43vw - var(--stock) * 1.3);
+      max-height: min(100% - 16px, 326px);
+    }
+  }
+  @media (orientation: landscape) and (max-height: 539px) {
+    .play-log {
+      --fade: 4px;
+      top: calc(-1 * min(5dvh, 22px));
+      bottom: auto;
+      max-height: clamp(28px, 50% - 48px + min(5dvh, 22px), 88px);
+    }
+  }
+  @media (min-width: 900px) and (min-height: 600px) {
+    /* Anchor the newest line just above the hand. Leave room for the action bar
+       on small desktops, including when a third action button appears. */
+    .table-scene {
+      --log-space: min(26vw, 360px, 50vw - 240px);
+    }
+    .play-log {
+      --fade: 22px;
+      bottom: 4px;
+      width: calc(var(--log-space) - 1.5vw);
+      max-height: min(31dvh, 320px);
+    }
+    #stage:has(#tableChoices) + .play-log {
+      --fade: 12px;
+      max-height: calc(100% - 8px);
+    }
+  }
+  @media (max-width: 639px) and ((orientation: portrait) or (height >= 540px)) {
+    /* A duel can add two more shortcuts on the left edge. */
+    .table-scene:has([data-hand-sharing], #results) .table-nav {
+      --tool-button: clamp(32px, 10vw, 44px);
+    }
+  }
+
+  /* Radix floats the menu over the table. Size only the menu, keeping the play area stable. */
+  .table-dropdown {
+    width: min(390px, 100vw - 20px);
+    max-height: clamp(106px, 100dvh - var(--rail) - 422px - env(safe-area-inset-bottom), 244px);
+  }
+  @media (min-width: 900px) and (min-height: 600px) {
+    .table-dropdown {
+      width: clamp(300px, 29vw, 390px);
+      max-height: calc(100dvh - var(--rail) - 190px);
+    }
+    /* Move the positioning wrapper too, so the gap above a card never intercepts seat clicks. */
+    .table-scene:has(#opponents):not(:has(#tableChoices))
+      > :has(> .table-dropdown[data-showing-card]) {
+      --seat-space: clamp(100px, 15.5dvh, 180px);
+      translate: 0 var(--seat-space);
+    }
+    .table-dropdown[data-showing-card] {
+      max-height: calc(100dvh - var(--rail) - 190px - var(--seat-space, 0px));
+      width: min(clamp(300px, 29vw, 390px), 45vw - var(--stock) - 22px);
+    }
+    .table-scene:has(#tableChoices) .table-dropdown {
+      max-height: calc((100dvh - var(--rail)) / 2 - 83px);
+    }
+  }
+  @media (orientation: landscape) and (max-height: 539px) {
+    .table-dropdown {
+      width: min(390px, 54vw - 24px);
+      max-height: max(54px, 16dvh);
+    }
+  }
+}
