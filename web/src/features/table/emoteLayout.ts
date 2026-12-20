@@ -16,9 +16,9 @@ type Layout = {
 const center = (box: Rect) => (box.left + box.right) / 2;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 
-export function emoteFormat(width: number) {
-  if (width < 58) return 'stacked';
-  return width < 94 ? 'compact' : 'wide';
+// Leave space for the artwork, four 14px characters, and the paper margins.
+export function fitsEmoteCaption(width: number, height: number) {
+  return width >= 128 && height >= 44;
 }
 
 // A protected rectangle can leave space on any of its four sides.
@@ -40,13 +40,15 @@ function around(space: Space, block: Rect): Space[] {
 
 function fit(space: Space, anchor: Anchor, limit: number) {
   const available = Math.floor(space.bottom - space.top);
-  const width = Math.min(Math.floor(space.right - space.left), limit, available * 3);
+  let width = Math.min(Math.floor(space.right - space.left), limit, available * 3);
   if (width < 32 || available < 28) return;
-  const stacked = emoteFormat(width) === 'stacked';
-  const height = Math.min(
-    available,
-    stacked ? width + 28 : Math.max(40, Math.round((width * 104) / 220)),
-  );
+  let height = Math.min(available, Math.round((width * 104) / 220));
+  const captioned = fitsEmoteCaption(width, height);
+  if (!captioned) {
+    // The tail takes about a fifth of the height. Keep the rest nearly square.
+    width = Math.min(width, 72, Math.max(32, Math.round(available * 0.84)));
+    height = Math.min(available, Math.round(width * 1.22));
+  }
   const self = anchor.seat === 0;
   const x = center(anchor);
   const ideal = self ? anchor.right - width : x - width / 2;
@@ -57,13 +59,20 @@ function fit(space: Space, anchor: Anchor, limit: number) {
   const distance =
     Math.abs(x - left - tip) +
     Math.abs(space.above ? anchor.top - top - height : top - anchor.bottom);
-  // Prefer the roomier side, without disconnecting a bubble from its sender.
-  const cramped = stacked && height < 42;
-  const score = width + height * 0.6 - distance * 2 - (cramped ? 150 : 0) + (space.above ? 0 : 30);
+  // An icon is square: prefer the side that gives it more room on its shorter axis.
+  const score = captioned
+    ? width + height * 0.6 - distance * 2 + (space.above ? 0 : 30)
+    : Math.min(width, height * 0.81) * 2 - distance + (space.above ? 0 : 8);
   return { left, top, width, height, tip, above: space.above, score };
 }
 
-export function emoteLayout({ arena, row, bar, controls, discard, obstacles, anchors }: Layout) {
+export function emoteLayout({ text, ...layout }: Layout & { text: Rect[] }) {
+  // Keep the log and discard caption readable unless doing so would hide a sticker.
+  const clear = placeBubbles({ ...layout, obstacles: [...layout.obstacles, ...text] });
+  return Object.keys(clear).length === layout.anchors.length ? clear : placeBubbles(layout);
+}
+
+function placeBubbles({ arena, row, bar, controls, discard, obstacles, anchors }: Layout) {
   const result: Record<number, BubblePlacement> = {};
   const flat = controls.left >= discard.right;
   const seats = anchors.filter((a) => a.seat !== 0).sort((a, b) => a.left - b.left);

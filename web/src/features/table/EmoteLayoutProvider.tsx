@@ -53,6 +53,12 @@ export function EmoteLayoutProvider({ children }: { children: ReactNode }) {
       const bounds = arena.getBoundingClientRect();
       const style = getComputedStyle(arena);
       const nav = rect('nav');
+      const log = rect('.play-log');
+      const lines = rect('.play-log ol');
+      const caption = arena.querySelector('#centerPlay > span:first-child');
+      const obstacles = Array.from(
+        arena.querySelectorAll('#tableChoices, [data-public-hands], [data-hand-sharing]'),
+      ).map((el) => pad(el.getBoundingClientRect(), el.id === 'tableChoices' ? 10 : 6));
       // Senders reserve their own status label beside the avatar. Labels on
       // the remaining seats still occupy space a neighbour could expand into.
       const labels = Array.from(arena.querySelectorAll('[data-seat-badge]'))
@@ -70,10 +76,15 @@ export function EmoteLayoutProvider({ children }: { children: ReactNode }) {
           bar: rect('.player-bar'),
           controls: rect('.player-controls'),
           discard: pad(rect('#centerPlay'), 5),
+          text: [
+            { left: lines.left, right: lines.right, top: log.top, bottom: log.bottom },
+            ...(caption ? [pad(caption.getBoundingClientRect(), 6)] : []),
+          ],
           obstacles: [
             pad(rect('#stock'), 9),
             pad(rect('#stock b'), 5),
             pad(rect('#risk'), 5),
+            ...obstacles,
             pad(nav, 4),
             ...labels,
           ],
@@ -95,7 +106,7 @@ export function EmoteLayoutProvider({ children }: { children: ReactNode }) {
     const observer = new ResizeObserver(measure);
     observer.observe(arena);
     for (const el of arena.querySelectorAll(
-      '#opponents, #stage, #risk, .pile, .player-controls, [data-seat-badge]',
+      '#opponents, #stage, #risk, .pile, .play-log, .player-controls, [data-seat-badge], [data-public-hands]',
     ))
       observer.observe(el);
     return () => observer.disconnect();

@@ -133,16 +133,16 @@ export function useBots() {
   }, [game, table, speed, enabled, paused]);
 }
 
+export function canEmote({ table, dealing, room, link }: ReturnType<typeof read>) {
+  if (!table || dealing || table.s.phase === 'end') return false;
+  return room ? link === 'open' : table.s.p[0].alive;
+}
+
 let nextFace = 0;
 export function emote(id: string) {
-  const { solo, room, send, table } = read();
-  if (
-    !table ||
-    !table.s.p[0].alive ||
-    !Object.hasOwn(brain.faces, id) ||
-    performance.now() < nextFace
-  )
-    return;
+  const state = read();
+  if (!canEmote(state) || !Object.hasOwn(brain.faces, id) || performance.now() < nextFace) return;
+  const { solo, room, send, table } = state;
   nextFace = performance.now() + 1500;
   if (room) return send({ type: 'emote', emoteId: id });
   if (!solo) return;

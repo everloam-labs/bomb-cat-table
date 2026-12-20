@@ -25,8 +25,8 @@ function Opponent({
   const count = useGame((x) => (x.dealing ? dealCount(s, seat, x.dealt) : player.h.length));
   const crowded = s.n >= 6;
   const active = activeSeat(table) === seat && player.alive;
+  const eliminated = !player.alive && 'opacity-60 grayscale';
   const badge = player.takeover || player.connected === false || active || targetable;
-  const badgeAbove = seat !== s.n - 1 || s.n === 2;
   const align = seat <= s.n / 2 ? 'left' : 'right';
   return (
     <button
@@ -39,7 +39,6 @@ function Opponent({
       onClick={() => chooseTarget(seat)}
       className={clsx(
         'relative flex min-w-0 flex-col items-center gap-1 text-center text-[#fff5db] [text-shadow:0_1px_4px_black] flat:gap-0',
-        !player.alive && 'opacity-60 grayscale',
         !crowded && seat % 2 === 0 && '-translate-y-1.5',
       )}
     >
@@ -49,14 +48,17 @@ function Opponent({
         speaking={speaking}
         className={clsx(
           'seat-avatar',
+          eliminated,
           targetable && 'ring-2 ring-gold!',
           aimed && 'scale-110 ring-4 ring-mint!',
         )}
       />
-      <strong className="max-w-full truncate leading-tight">{player.name}</strong>
+      <strong className={clsx('max-w-full truncate leading-tight', eliminated)}>
+        {player.name}
+      </strong>
       <span className="flex items-center justify-center gap-1 text-[.9em]">
         {player.alive && count > 0 && (
-          <span aria-hidden className="flex -space-x-0.5">
+          <span aria-hidden className={clsx('flex -space-x-0.5', badge && 'desk:hidden')}>
             {Array.from({ length: Math.min(crowded ? 2 : 4, count) }, (_, i) => (
               <i
                 key={i}
@@ -66,36 +68,44 @@ function Opponent({
             ))}
           </span>
         )}
-        <span className="rounded-full border border-white/20 bg-[#122e2f] px-1 leading-tight">
-          {player.alive ? count : '出局'}
-        </span>
-      </span>
-      <Sticker seat={seat} />
-      {badge && (
         <span
-          data-seat-badge
           className={clsx(
-            'absolute top-[104%] whitespace-nowrap rounded-full bg-ink/90 px-1.5 py-0.5 text-[.86em] text-gold',
-            badgeAbove && 'desk:top-auto desk:bottom-[calc(100%+5px)]',
-            'flat:peer-data-[emote-side]:top-0 flat:peer-data-[emote-side]:px-0.5',
-            align === 'left'
-              ? 'flat:peer-data-[emote-side]:right-[calc(50%+4dvh+2px)]'
-              : 'flat:peer-data-[emote-side]:left-[calc(50%+4dvh+2px)]',
+            'rounded-full border border-white/20 bg-[#122e2f] px-1 leading-tight',
+            eliminated,
           )}
         >
-          {targetable
-            ? aimed
-              ? '已选'
-              : '选 TA'
-            : player.takeover
-              ? '托管'
-              : player.connected === false
-                ? '离线'
-                : s.due > 1
-                  ? s.due + ' 回合'
-                  : '行动中'}
+          {player.alive ? count : '出局'}
         </span>
-      )}
+        <Sticker seat={seat} />
+        {badge && (
+          <span
+            data-seat-badge
+            className={clsx(
+              'absolute top-[104%] rounded-full bg-ink/90 px-1.5 py-0.5 text-[.95em] whitespace-nowrap text-gold',
+              'desk:static desk:px-1 desk:py-0 desk:text-[14px] desk:leading-tight',
+              eliminated,
+              'flat:peer-data-[emote-side]:top-0 flat:peer-data-[emote-side]:px-0.5',
+              align === 'left'
+                ? 'flat:peer-data-[emote-side]:right-[calc(50%+4dvh+2px)]'
+                : 'flat:peer-data-[emote-side]:left-[calc(50%+4dvh+2px)]',
+            )}
+          >
+            {targetable
+              ? aimed
+                ? '已选'
+                : '选 TA'
+              : player.takeover
+                ? '托管'
+                : player.connected === false
+                  ? '离线'
+                  : s.phase === 'end'
+                    ? '获胜'
+                    : s.due > 1
+                      ? s.due + ' 回合'
+                      : '行动中'}
+          </span>
+        )}
+      </span>
       {speech?.seat === seat && (
         <SpeechBubble
           key={speech.id ?? speech.text}

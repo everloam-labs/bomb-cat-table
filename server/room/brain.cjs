@@ -87,8 +87,7 @@ function createBrain(room, { ai, now, notify, seatByToken, isHostOnline }) {
   function emote(token, emoteId, deliver) {
     const sender = seatByToken(token);
     if (!sender?.connected || room.phase !== 'play' || !EMOTE_IDS.has(emoteId)) return false;
-    if (!room.game || room.game.s.phase === 'end' || !room.game.s.p[sender.seat]?.alive)
-      return false;
+    if (!room.game || room.game.s.phase === 'end' || !room.game.s.p[sender.seat]) return false;
     const time = now();
     if (time - (sender.lastEmote ?? -Infinity) < 1500) return false;
     sender.lastEmote = time;

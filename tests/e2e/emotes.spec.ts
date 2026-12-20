@@ -1,4 +1,5 @@
-import type { WebSocketRoute } from '@playwright/test';
+import type { Page, WebSocketRoute } from '@playwright/test';
+import type { State } from '../../web/src/game/types';
 import { test, expect, restore } from './fixtures';
 
 test('the shortcut has four distinct expressions and only settles after a send', async ({
@@ -43,6 +44,64 @@ test('the shortcut has four distinct expressions and only settles after a send',
   const done = await expression('done');
   expect(new Set([idle, open, sent, done]).size).toBe(4);
   expect(await expression('idle')).toBe(idle);
+});
+
+test('an eliminated guest can send an emote to the table while spectating', async ({
+  page,
+  context,
+}) => {
+  const { createRoom, createChannel } = require('../../server/room-core.cjs');
+  const { rand } = require('../helpers.cjs');
+  const room = createRoom('MEOW', { rng: rand(1) });
+  const channel = createChannel(room);
+  const tokens = ['团子', '乌龙', '豆包'].map((name) => room.join({ name }).token);
+  room.configure(tokens[0], { maxSeats: 3, fillBots: false });
+  room.start(tokens[0]);
+  const state = (): State => room.snapshotFor(tokens[0]).state;
+
+  // Attach each browser to its seat through the room's normal message handler.
+  async function join(client: Page, seat: number) {
+    await client.routeWebSocket(/\/ws\?room=/, (route) => {
+      const peer = channel.connect((data: unknown) => route.send(JSON.stringify(data)));
+      route.onMessage((data) => {
+        const msg = JSON.parse(String(data));
+        peer.receive(msg.type === 'join' ? { ...msg, token: tokens[seat] } : msg);
+      });
+      route.onClose(() => peer.close());
+    });
+    await client.goto('/?room=' + room.code);
+    await client.locator('#joinRoomBtn').tap();
+    await expect(client.locator('#arena')).toBeVisible();
+  }
+  const host = await context.newPage();
+  await join(host, 0);
+  await join(page, 1);
+  for (let i = 0; i < 80 && !state().dead.length; i++) {
+    const { actor, phase } = state();
+    const move = phase === 'defuse' ? { action: 'hide', at: 0 } : { action: 'draw' };
+    expect(room.act(tokens[actor], move).ok).toBe(true);
+  }
+  expect(state().dead).toEqual([1]);
+  channel.broadcast();
+  await page.getByRole('button', { name: '继续观战' }).tap();
+  await expect(host.locator('#seat-1')).toContainText('出局');
+  const serial = state().serial;
+  await expect(page.locator('#faceBtn')).toBeEnabled();
+  await page.locator('#faceBtn').tap();
+  const option = page.locator('#faces button').first();
+  const caption = await option.innerText();
+  await option.tap();
+  const echo = page.locator('#self [data-emote-side]');
+  await expect(echo.locator('img')).toHaveAttribute('alt', caption);
+  await expect(host.locator('#seat-1 [data-emote-side] img')).toHaveAttribute('alt', caption);
+  const box = (await echo.boundingBox())!;
+  const log = (await page.locator('.play-log ol').boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(log.x);
+  await expect(host.locator('#seat-1 .seat-avatar')).toHaveCSS('filter', 'grayscale(1)');
+  await expect(host.locator('#seat-1')).toHaveCSS('filter', 'none');
+  await expect(host.locator('#seat-1')).toHaveCSS('opacity', '1');
+  await expect(page.locator('#stock')).toBeDisabled();
+  expect(state().serial).toBe(serial);
 });
 
 test('a sent emote pops up to the left of the avatar and fades before removal', async ({
@@ -116,12 +175,13 @@ test('simultaneous emotes share free space around the deck across rotations', as
   await page.goto('/?room=' + room.code);
   await page.locator('#joinRoomBtn').tap();
   await expect(page.locator('#seat-7')).toBeVisible();
+  const emotes = Object.keys(faces);
   const send = (seat: number) =>
     peer.send(
       JSON.stringify({
         type: 'emote',
         seat,
-        emoteId: Object.keys(faces)[seat],
+        emoteId: emotes[seat],
       }),
     );
   const bubbles = page.locator('[data-emote-side]');
@@ -137,8 +197,22 @@ test('simultaneous emotes share free space around the deck across rotations', as
           );
           return nodes.every((node) => {
             const box = node.getBoundingClientRect();
-            const icon = node.querySelector('img')?.getBoundingClientRect();
-            if (!icon || icon.height < 14 || !node.textContent?.trim()) return false;
+            const image = node.querySelector('img');
+            if (!image?.alt) return false;
+            const icon = image.getBoundingClientRect();
+            if (icon.height < 14) return false;
+            const caption = node.textContent?.trim();
+            if (caption) {
+              const label = node.querySelector('span[aria-hidden]');
+              if (
+                !label ||
+                caption !== image.alt ||
+                parseFloat(getComputedStyle(label).fontSize) < 14
+              )
+                return false;
+            } else if (Math.min(icon.width, icon.height) < Math.min(box.width, box.height) * 0.7) {
+              return false;
+            }
             if (box.top < 0 || box.left < 0 || box.right > innerWidth || box.bottom > innerHeight)
               return false;
             if (
@@ -161,6 +235,9 @@ test('simultaneous emotes share free space around the deck across rotations', as
   send(3);
   send(4);
   await check(2);
+  const third = page.locator('#seat-3 [data-emote-side]');
+  const caption = faces[emotes[3]];
+  await expect(third).toHaveText(caption);
   for (const [width, height] of [
     [320, 568],
     [568, 320],
@@ -170,6 +247,10 @@ test('simultaneous emotes share free space around the deck across rotations', as
     await page.setViewportSize({ width, height });
     for (let seat = 0; seat < 8; seat++) send(seat);
     await check(8);
+    await expect(third).toHaveText(width === 1440 ? caption : '');
+    await expect(third.locator('img')).toHaveAttribute('alt', caption);
+    if (width === 390)
+      await expect(page.locator('#self [data-emote-side]')).toHaveText(faces[emotes[0]]);
   }
   await expect(bubbles).toHaveCount(0);
 });

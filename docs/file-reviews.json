@@ -33,10 +33,10 @@
   },
   "tests/multiplayer.test.cjs": {
     "decision": "keep",
-    "hash": "1ac7ddaa92939ce6b6a2abfd1ac8808950b38d3f07eeb8fa5c9b3cb86f5d4726",
-    "reason": "联机回归是原协议的对照。服务已按能力拆分，独立加入真实客户端与整局托管测试，避免同时改变原协议用例。",
-    "boundary": "后续抽出虚拟时钟和房间夹具，拆为成员重连、可见状态与回合调度三组。",
-    "verification": "node --test tests/multiplayer.test.cjs tests/room-simulation.test.cjs tests/wechat-transport.test.cjs"
+    "hash": "13981300b3e9e478113f97fa76c0a2a408376982098070872f8ab8acbf36ee30",
+    "reason": "出局后的表情权限、断线重连和整局结算共用三人房与虚拟时钟。保留现有用例可以在同一局中验证这些边界，单独迁走表情用例会重复搭建房间或牵动其他回合测试。",
+    "boundary": "抽出虚拟时钟和房间夹具后，可独立拆分表情投递与限流、成员重连、视图隐私和回合调度。网页端的观战收发由 emotes.spec.ts 独立验证。",
+    "verification": "node --test tests/multiplayer.test.cjs tests/room-simulation.test.cjs tests/wechat-transport.test.cjs 和 npm run test:web -- emotes.spec.ts"
   },
   "tests/online-and-drag.test.cjs": {
     "decision": "keep",
