@@ -1,0 +1,176 @@
+import { useEffect } from 'react';
+import { brain, opening, rules } from '../game/core';
+import { commitSolo, contexts } from '../game/round';
+import { memoryKey, sessionItem, wantsBrain } from '../game/storage';
+import { notify, patch, read, sticker, useGame } from '../app/store';
+import type { Session, Trace } from '../game/types';
+
+export function model() {
+  const { available, ai } = read();
+  return available && ai ? brain.models[0] : null;
+}
+export function toggleBrain() {
+  const { room, ai, send } = read();
+  patch({ ai: wantsBrain(!ai) });
+  if (room?.isHost) send({ type: 'brain', model: model() });
+}
+export async function checkBrain() {
+  try {
+    const res = await fetch('/api/ai-status', { signal: AbortSignal.timeout(3000) });
+    patch({ available: res.ok && (await res.json()).available === true });
+  } catch {
+    patch({ available: false });
+  }
+}
+
+interface Decision {
+  index: number;
+  key: string;
+  quip: string;
+  seat: number;
+}
+async function decide(
+  game: Session,
+  seat: number,
+  signal: AbortSignal,
+  emote = '',
+): Promise<Decision | null> {
+  const ctx = contexts.get(game);
+  const picks = brain.choices(game, seat, emote ? 'emote_reply' : game.s.phase);
+  if (!ctx || !ctx.budget || !picks.length || !model()) return null;
+  ctx.budget--;
+  const { chat } = ctx;
+  const data = brain.payload(
+    game,
+    seat,
+    game.personas[seat],
+    picks,
+    emote,
+    chat.recentQuips[seat],
+    chat.tableChat,
+  );
+  try {
+    const res = await fetch('/api/ai-decide', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...data, roundId: ctx.id, model: model() }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(3800)]),
+    });
+    if (!res.ok || signal.aborted) return null;
+    const { actionIndex: index, quip, reason } = await res.json();
+    if (reason === 'round_budget') ctx.budget = 0;
+    if (signal.aborted || read().solo !== game || !Number.isInteger(index) || !picks[index])
+      return null;
+    sessionItem(memoryKey + '.trace', ctx.id);
+    return { index, key: picks[index].key, quip, seat };
+  } catch {
+    return null;
+  }
+}
+let speechTimer: number;
+function say(game: Session, { seat, key, quip }: Decision) {
+  const text = contexts
+    .get(game)
+    ?.chat.say(seat, game.s.p[seat].name, key, quip, performance.now());
+  if (!text) return;
+  const speech = { seat, text };
+  patch({ speech });
+  clearTimeout(speechTimer);
+  speechTimer = window.setTimeout(() => {
+    if (read().speech === speech) patch({ speech: undefined });
+  }, 2600);
+}
+
+function schedule(game: Session, speed: number, enabled: boolean) {
+  const s = game.s,
+    reaction = s.phase === 'reaction';
+  const seat = reaction ? brain.responder(game) : s.actor;
+  const ctrl = new AbortController();
+  const active = enabled && !!seat && !!contexts.get(game)?.budget;
+  const rate = Math.max(speed, 1);
+  const delay = rules.interval(s, rate);
+  const beat =
+    (reaction && s.pending?.order?.includes(0)
+      ? delay
+      : opening.botBeat(delay, { speed: rate, mode: s.event.mode })) * (speed === 0.5 ? 2 : 1);
+  const thinking = { seat: seat ?? 0, thinking: true };
+  if (active && !reaction) patch({ speech: thinking });
+  let ready: Decision | null = null;
+  const pending = active
+    ? decide(game, seat, ctrl.signal).then((choice) => (ready = choice))
+    : null;
+  // A private opportunity to veto must never extend the public beat or show a speaker.
+  const timer = window.setTimeout(
+    async () => {
+      const choice = reaction ? ready : await pending;
+      if (ctrl.signal.aborted || game !== read().solo) return;
+      ctrl.abort();
+      if (read().speech === thinking) patch({ speech: undefined });
+      const before = s.serial;
+      if (choice && game.aiChoice(choice.index)) {
+        if (reaction && before === s.serial && !game.humanAction()) game.advanceBots();
+        if (!reaction || choice.key === 'nope') say(game, choice);
+      } else if (!game.advanceBots()) return;
+      commitSolo(game);
+    },
+    active && !reaction && ['turn', 'defuse'].includes(s.phase) ? Math.min(320, beat) : beat,
+  );
+  return () => {
+    clearTimeout(timer);
+    ctrl.abort();
+    if (read().speech === thinking) patch({ speech: undefined });
+  };
+}
+export function useBots() {
+  const game = useGame((x) => x.solo);
+  const table = useGame((x) => x.table);
+  const speed = useGame((x) => x.speed);
+  const enabled = useGame((x) => x.ai && x.available);
+  const paused = useGame((x) => x.paused || x.dealing || !!x.panels.length);
+  useEffect(() => {
+    if (!game || !table || paused || table.s.phase === 'end' || game.humanAction()) return;
+    return schedule(game, speed, enabled);
+  }, [game, table, speed, enabled, paused]);
+}
+
+let nextFace = 0;
+export function emote(id: string) {
+  const { solo, room, send, table } = read();
+  if (
+    !table ||
+    !table.s.p[0].alive ||
+    !Object.hasOwn(brain.faces, id) ||
+    performance.now() < nextFace
+  )
+    return;
+  nextFace = performance.now() + 1500;
+  if (room) return send({ type: 'emote', emoteId: id });
+  if (!solo) return;
+  contexts.get(solo)?.chat.emote(solo.s.p[0].name, id);
+  sticker(0, id);
+  const seats = solo.s.p.flatMap((p, i) => (i && p.alive ? [i] : []));
+  if (!model() || !solo.humanAction() || solo.s.phase === 'reaction' || !seats.length) return;
+  const seat = seats[Math.floor(Math.random() * seats.length)];
+  void decide(solo, seat, new AbortController().signal, brain.faces[id]).then((reply) => {
+    if (reply && read().table === table && !read().paused) say(solo, reply);
+  });
+}
+
+export async function loadTrace(signal: AbortSignal): Promise<Trace[]> {
+  const { solo, table } = read();
+  if (!table || table.s.phase !== 'end') return [];
+  if (!solo) return table.s.aiTrace ?? [];
+  const id = contexts.get(solo)?.id;
+  if (!id || sessionItem(memoryKey + '.trace') !== id) return [];
+  try {
+    const res = await fetch('/api/ai-trace?roundId=' + encodeURIComponent(id), {
+      headers: { 'X-Final-Seats': [...table.s.dead, table.s.winner].join('') },
+      cache: 'no-store',
+      signal,
+    });
+    if (res.ok) return (await res.json()).aiTrace ?? [];
+  } catch {
+    if (!signal.aborted) notify('复盘暂时不可用');
+  }
+  return [];
+}

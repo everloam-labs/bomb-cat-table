@@ -1,0 +1,171 @@
+import { none, notify, open, patch, read, type Sheet } from '../app/store';
+import { addedCard } from './presentation';
+import { brain, onlineView, rules, sessions } from './core';
+import { inviteCode, memoryKey, remember, sessionItem, vault } from './storage';
+import type { Move, Room, Session, View } from './types';
+
+export interface SoloContext {
+  id: string;
+  chat: ReturnType<typeof brain.createChat>;
+  budget: number;
+}
+export const contexts = new WeakMap<Session, SoloContext>();
+
+function soloView(game: Session): View {
+  // Engine methods mutate in place. Give React a stable snapshot between moves.
+  return { ...game, s: structuredClone(game.s) };
+}
+
+const reset = {
+  choice: none,
+  panels: [],
+  inspector: undefined,
+  stickers: {},
+  waiting: false,
+  speech: undefined,
+  toast: '',
+  dealing: false,
+  dealt: 0,
+  incoming: undefined,
+};
+export function startSolo(n: number, restored?: Session) {
+  const solo = restored ?? sessions.create(n);
+  // randomUUID is unavailable on plain HTTP when testing from a phone on the LAN.
+  const id =
+    (restored && sessionItem(memoryKey + '.aiRound')) ||
+    (crypto.randomUUID?.() ??
+      Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
+        n.toString(16).padStart(8, '0'),
+      ).join(''));
+  contexts.set(solo, { id, chat: brain.createChat(), budget: brain.roundBudget });
+  sessionItem(memoryKey + '.aiRound', id);
+  remember('seats', n);
+  const dealing =
+    !restored && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden;
+  const table = soloView(solo);
+  patch({ ...reset, table, solo, seats: n, round: read().round + 1, dealing, mode: 'solo' });
+  if (!restored) vault.save(solo);
+  if (restored && solo.s.serial > 1) notify('已恢复上一局 · ' + n + ' 人桌');
+  promptFor(table);
+}
+export function restore() {
+  if (inviteCode) return;
+  const saved = vault.load();
+  if (saved) startSolo(saved.s.n, saved);
+}
+export function home(mode: 'solo' | 'online' = 'solo') {
+  if (read().solo) {
+    for (const suffix of ['', '.aiRound', '.trace']) sessionItem(memoryKey + suffix, null);
+  }
+  patch({ ...reset, mode, table: null, solo: null, room: null, round: read().round + 1 });
+}
+function promptFor(table: View) {
+  const { s } = table;
+  let kind: Sheet | undefined;
+  if (s.phase === 'end') kind = 'finish';
+  else if (s.event.mode === 'out' && s.event.who === 0) kind = 'out';
+  else if (table.humanAction()) {
+    if (s.phase === 'alter') kind = 'order';
+    else if (s.phase === 'reclaim') kind = 'reclaim';
+    else if (s.event.mode === 'peek' && s.event.who === 0) kind = 'memory';
+  }
+  if (kind) open(kind);
+}
+function arriving(table: View) {
+  const { table: prev, paused } = read();
+  const { s } = table;
+  if (!prev || paused || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  return prev.s.serial === s.serial ? read().incoming : addedCard(prev.s, s);
+}
+export function receive(room: Room) {
+  const { table: last, room: old, round } = read();
+  if (!room.state) {
+    patch({
+      ...(last ? reset : {}),
+      room,
+      table: null,
+      solo: null,
+      link: 'open',
+      mode: 'online',
+      waiting: false,
+    });
+    return;
+  }
+  const table = onlineView(room.state);
+  const next = !last || old?.code !== room.code || last.s.roundId !== table.s.roundId;
+  const changed =
+    next ||
+    last.s.serial !== table.s.serial ||
+    last.s.phase !== table.s.phase ||
+    last.humanAction() !== table.humanAction() ||
+    last.s.reactionId !== table.s.reactionId;
+  if (next)
+    patch({ ...reset, round: round + 1, table, room, solo: null, link: 'open', mode: 'online' });
+  else {
+    const updates = changed ? { waiting: false, choice: none, inspector: undefined } : {};
+    const panels = changed
+      ? read().panels.filter((p) =>
+          ['history', 'rules', 'menu', 'codex', 'leave', 'takeover'].includes(p.kind),
+        )
+      : read().panels;
+    patch({ room, table, incoming: arriving(table), link: 'open', panels, ...updates });
+  }
+  if (changed) promptFor(table);
+}
+export function commitSolo(game: Session) {
+  if (read().solo !== game) return;
+  const table = soloView(game);
+  vault.save(game);
+  patch({ table, incoming: arriving(table), choice: none, inspector: undefined, panels: [] });
+  promptFor(table);
+}
+function execute(game: Session, m: Move) {
+  switch (m.action) {
+    case 'draw':
+      return game.draw();
+    case 'play':
+      return game.play(m.ids, m.target, m.wanted);
+    case 'give':
+      return game.gift(m.cardId);
+    case 'react':
+      return game.react(0, m.stop);
+    case 'reorder':
+      return game.alter(m.order);
+    case 'hide':
+      return game.insert(m.at);
+    case 'reclaim':
+      return game.reclaim(m.discardId);
+  }
+}
+
+export function blocked() {
+  const { room, link, dealing, paused, waiting } = read();
+  return dealing || paused || waiting || Boolean(room && link !== 'open');
+}
+export function submit(move: Move) {
+  const { solo, table, send, room } = read();
+  if (!table?.humanAction() || blocked()) return false;
+  if (solo) {
+    if (!execute(solo, move)) return false;
+    commitSolo(solo);
+    return true;
+  }
+  if (
+    !room ||
+    !send({
+      type: 'act',
+      ...move,
+      reactionId: move.action === 'react' ? table.s.reactionId : undefined,
+    })
+  ) {
+    notify('连接中，请稍后再试');
+    return false;
+  }
+  patch({ waiting: true, panels: [], choice: none, inspector: undefined });
+  return true;
+}
+export function canPlay(table: View, key: string | null) {
+  if (!key) return false;
+  if (key === 'five') return table.reclaimOptions().length > 0;
+  return !rules.needsTarget(key) || table.targets(key).length > 0;
+}
