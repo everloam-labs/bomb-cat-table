@@ -36,6 +36,7 @@ function createRoom(
     voicePeers: new Map(),
     game: null,
     roundId: 0,
+    revealedHands: new Set(),
     roomStamps: [],
     eventMeta: new Map(),
     reactionPassed: new Set(),
@@ -158,6 +159,7 @@ function createRoom(
     });
     room.roomStamps = room.seats.map(() => new Set());
     room.roundId++;
+    room.revealedHands.clear();
     room.phase = 'play';
     room.reactionPassed = new Set();
     room.eventMeta = new Map();
@@ -180,6 +182,7 @@ function createRoom(
     }
     stopRoundTimers();
     room.game = null;
+    room.revealedHands.clear();
     room.roomStamps = [];
     room.eventMeta.clear();
     room.phase = 'lobby';

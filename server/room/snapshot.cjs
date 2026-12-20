@@ -1,4 +1,5 @@
 'use strict';
+const { publicHand } = require('../../shared/hand-visibility.mjs');
 
 function createSnapshot(
   room,
@@ -46,6 +47,7 @@ function createSnapshot(
       const p = s.p[globalIdx];
       const info = room.seats[globalIdx];
       const isMe = localIdx === 0;
+      const revealed = room.revealedHands.has(globalIdx) && publicHand(room.game, globalIdx);
       return {
         name: isMe ? '你' : p.name,
         displayName: p.name,
@@ -57,6 +59,7 @@ function createSnapshot(
         alive: p.alive,
         defusedCount: p.defusedCount,
         nopeCount: p.nopeCount,
+        ...(revealed && { publicHand: revealed }),
         h: isMe
           ? p.h.map((c) => ({ id: c.id, type: c.type }))
           : p.h.map((_, k) => ({ id: -(globalIdx * 100 + k + 1), type: 'hidden' })),

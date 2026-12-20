@@ -1,6 +1,8 @@
 'use strict';
 
 const brain = require('../../dist/ai-personas.js');
+const { name } = require('../../dist/engine.js');
+const { publicHand } = require('../../shared/hand-visibility.mjs');
 const EMOTE_IDS = new Set(Object.keys(brain.faces));
 function createBrain(room, { ai, now, notify, seatByToken, isHostOnline }) {
   let budget = 0,
@@ -51,6 +53,11 @@ function createBrain(room, { ai, now, notify, seatByToken, isHostOnline }) {
         room.chat.tableChat,
       ),
     };
+    for (const seat of room.revealedHands) {
+      if (!room.seats[seat].connected || room.seats[seat].takeover) continue;
+      const faces = publicHand(room.game, seat);
+      if (faces) data.publicPlayers[seat].publicHand = faces.map(name);
+    }
     budget--;
     // In a simultaneous window even the identity of a possible veto holder is private.
     if (data.phase !== 'reaction') {

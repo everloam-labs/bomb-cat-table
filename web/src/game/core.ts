@@ -62,7 +62,7 @@ interface Brain {
     emote?: string,
     recent?: string[],
     chat?: string[],
-  ): object;
+  ): { publicPlayers: { publicHand?: string[] }[] };
 }
 interface Sessions {
   create(n: number): Session;

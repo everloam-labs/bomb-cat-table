@@ -1,6 +1,14 @@
 'use strict';
 const { z } = require('zod');
 const { discardKeys } = require('../../dist/ai-personas.js');
+const { keys, name, names, count: cardCount } = require('../../dist/engine.js');
+
+// Old solo saves can still use the larger original deck.
+const handLimit = Math.max(
+  ...[false, true].map((legacy) =>
+    keys.reduce((total, key) => total + cardCount(key, names.length, legacy), 0),
+  ),
+);
 
 const label = z.string().max(128);
 const count = z.int().min(0).max(150);
@@ -21,6 +29,10 @@ const publicPlayer = z.object({
   defused: count,
   due: count,
   noDefuseSeen: z.boolean().optional(),
+  publicHand: z
+    .array(z.enum(keys.map(name)))
+    .max(handLimit)
+    .optional(),
 });
 const action = z.object({ index: count, desc: label });
 const grudge = z.object({ name: label, steals: count, attacks: count, nopes: count });
@@ -38,7 +50,7 @@ const context = z.object({
   underAttack: z.boolean().default(false),
   bombRisk: z.object({ remaining: count, bombs: count, probability: z.number() }),
   playerEmote: label.default(''),
-  myHand: z.array(label).max(118),
+  myHand: z.array(label).max(handLimit),
   recentEvents: z.array(label).max(6),
   publicClues: z.array(label).max(4).default([]),
   tableChat: z.array(label.max(64)).max(3).default([]),

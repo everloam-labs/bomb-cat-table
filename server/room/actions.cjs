@@ -1,4 +1,5 @@
 'use strict';
+const { revealMode } = require('../../shared/hand-visibility.mjs');
 
 function createActions(
   room,
@@ -16,10 +17,22 @@ function createActions(
 ) {
   function act(token, payload = {}) {
     const entry = seatByToken(token);
-    if (!entry?.connected || room.phase !== 'play' || !room.game || room.game.s.phase === 'end') {
+    if (!entry?.connected || room.phase !== 'play' || !room.game) {
       return { ok: false, error: '当前不可操作。' };
     }
     const mySeat = entry.seat;
+    // Sharing never consumes a turn, changes a reaction deadline or restarts a bot timer.
+    if (payload.action === 'revealHand') {
+      const mode = revealMode(room.game, mySeat);
+      if (!mode || payload.mode !== mode || payload.roundId !== room.roundId)
+        return { ok: false, error: '当前不能展示手牌。' };
+      if (!room.revealedHands.has(mySeat)) {
+        room.revealedHands.add(mySeat);
+        notify();
+      }
+      return { ok: true };
+    }
+    if (room.game.s.phase === 'end') return { ok: false, error: '当前不可操作。' };
     const n = room.seats.length;
     const s = room.game.s;
     const prevSerial = s.serial;

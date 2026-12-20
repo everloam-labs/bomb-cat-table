@@ -8,6 +8,7 @@ export interface Player {
   avatar?: number;
   alive: boolean;
   h: Card[];
+  publicHand?: string[];
   known: Card[];
   connected?: boolean;
   kind?: string;
@@ -138,6 +139,7 @@ export interface Room {
   voicePeers: Peer[];
 }
 export type Outbound =
+  | { type: 'act'; action: 'revealHand'; roundId: number; mode: 'duel' | 'winner' }
   | { type: 'start'; aiModel?: string | null }
   | { type: 'brain'; model: string | null }
   | { type: 'configure'; maxSeats?: number; fillBots?: boolean }
