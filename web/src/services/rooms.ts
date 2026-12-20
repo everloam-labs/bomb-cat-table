@@ -191,12 +191,13 @@ export function resumeInvite() {
   if (inviteCode && sessionItem(roomKey(inviteCode))) reconnect();
 }
 export async function invite() {
+  const code = read().room?.code;
+  if (!code) return;
+  const link = `${location.origin}${location.pathname}?room=${code}`;
   try {
-    await navigator.clipboard.writeText(
-      location.origin + location.pathname + '?room=' + read().room?.code,
-    );
+    await navigator.clipboard.writeText(`${link} （可直接粘贴）`);
     notify('邀请链接已复制');
   } catch {
-    notify('房号 ' + read().room?.code + ' · 可直接发给好友');
+    notify('房号 ' + code + ' · 可直接发给好友');
   }
 }

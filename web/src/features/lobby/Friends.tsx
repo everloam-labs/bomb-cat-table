@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useGame } from '../../app/store';
-import { inviteCode, normalizeCode, preference } from '../../game/storage';
+import clsx from 'clsx';
+import { notify, useGame } from '../../app/store';
+import { codeFromInvite, inviteCode, normalizeCode, preference } from '../../game/storage';
 import {
   cancelConnection,
   createRoom,
@@ -48,19 +49,27 @@ export function Friends() {
         onClick={() => void createRoom(nick)}
         disabled={busy}
       >
-        创建好友房 · 生成邀请链接
+        <span>
+          创建好友房 · 生成邀请链接<small className="inline-block">（可直接粘贴）</small>
+        </span>
       </Button>
       <div className="grid grid-cols-[1fr_auto] gap-2">
         <input
           id="codeInput"
-          className={field}
-          maxLength={6}
+          className={clsx(field, 'max-[340px]:placeholder:text-sm')}
           autoComplete="off"
           autoCapitalize="characters"
           aria-label="房号"
-          placeholder="输入 4 位房号"
+          placeholder="4 位房号或邀请链接"
           value={code}
-          onChange={(e) => setCode(normalizeCode(e.target.value))}
+          onPaste={(e) => {
+            const pasted = codeFromInvite(e.clipboardData.getData('text/plain'));
+            if (pasted === undefined) return;
+            e.preventDefault();
+            if (pasted) setCode(pasted);
+            else notify('邀请链接中没有有效房号');
+          }}
+          onChange={(e) => setCode(codeFromInvite(e.target.value) ?? normalizeCode(e.target.value))}
         />
         <Button id="joinRoomBtn" type="submit" tone="mint" disabled={busy}>
           加入房间

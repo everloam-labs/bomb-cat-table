@@ -47,6 +47,16 @@ export const normalizeCode = (raw: string) =>
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 6);
+export function codeFromInvite(text: string) {
+  const link = text.match(/https?:\/\/[^\s（]+/i)?.[0];
+  if (!link) return;
+  try {
+    const code = new URL(link).searchParams.get('room') ?? '';
+    return /^[a-z0-9]{4,6}$/i.test(code) ? code.toUpperCase() : '';
+  } catch {
+    return '';
+  }
+}
 export const inviteCode = normalizeCode(new URLSearchParams(location.search).get('room') ?? '');
 export const roomKey = (code: string) => 'bombcat.room.token:' + code;
 export function roomAddress(code: string) {

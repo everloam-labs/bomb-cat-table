@@ -80,6 +80,49 @@ async function lobby(host: Page, guest: Page) {
   return code;
 }
 
+test('a guest can paste the entire copied invitation and join the host', async ({
+  page,
+  guest,
+}) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: (text: string) => sessionStorage.setItem('copied', text) },
+    });
+  });
+  await page.getByRole('tab', { name: '好友开房' }).tap();
+  await page.locator('#createRoomBtn').tap();
+  const code = await page.locator('#roomCodeText').innerText();
+  await page.getByRole('button', { name: '复制邀请链接' }).tap();
+  const invitation = await page.evaluate(() => sessionStorage.getItem('copied') ?? '');
+  expect(invitation).toBe(page.url() + ' （可直接粘贴）');
+
+  await guest.goto('/');
+  await guest.getByRole('tab', { name: '好友开房' }).tap();
+  const input = guest.getByRole('textbox', { name: '房号' });
+  const paste = (text: string) =>
+    input.evaluate((element, value) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', value);
+      element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData }));
+    }, text);
+  await input.fill('ab12');
+  await expect(input).toHaveValue('AB12');
+  await input.fill('https://example.org/?room=qx42（可直接粘贴）');
+  await expect(input).toHaveValue('QX42');
+  await paste('http://127.0.0.1:8765/?room=QMRU');
+  await expect(input).toHaveValue('QMRU');
+  await paste('https://example.org/?from=chat&room=x9yz#lobby');
+  await expect(input).toHaveValue('X9YZ');
+  await paste('https://example.org/?from=chat');
+  await expect(guest.getByText('邀请链接中没有有效房号')).toBeVisible();
+  await expect(input).toHaveValue('X9YZ');
+  await paste(invitation);
+  await expect(input).toHaveValue(code);
+  await guest.locator('#joinRoomBtn').tap();
+  await expect(guest.locator('#roomCodeText')).toHaveText(code);
+});
+
 test('two players join, send an emote, draw, reconnect and leave independently', async ({
   page,
   guest,
