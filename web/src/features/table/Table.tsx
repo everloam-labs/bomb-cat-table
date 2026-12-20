@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { Eye, Layers } from 'lucide-react';
 import { useGame, useTable, back, open } from '../../app/store';
+import { Results } from './Results';
 import { Board } from './Board';
 import { usePlacementExit } from './BombPlacement';
 import { TableNav } from './TableNav';
@@ -33,11 +34,11 @@ function Status() {
   if (s.due > 1) return '还要打 ' + s.due + ' 个回合';
   return s.serial === 1 ? '你先手' : '轮到你';
 }
-export function Table({ action }: { action?: TableAction }) {
+export function Table({ action }: { action?: TableAction | 'finish' }) {
   return (
     <section id="arena" className="table-scene relative grid h-dvh overflow-hidden select-none">
       <TableNav />
-      <Play action={action} />
+      {action === 'finish' ? <Results /> : <Play action={action} />}
     </section>
   );
 }

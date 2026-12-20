@@ -1,7 +1,6 @@
 import { useGame, type Panel } from '../../app/store';
 import { Codex, Rules, Detail } from './Reference';
-import { HandPanel, Memory, Order, Reclaim, Wanted, Reaction } from './Choices';
-import { Results, TracePanel, HistoryPanel, Out } from './Results';
+import { HandPanel, Memory, Order, Reclaim, Wanted, Reaction, Out } from './Choices';
 
 function Content({ panel }: { panel: Panel }) {
   switch (panel.kind) {
@@ -11,8 +10,6 @@ function Content({ panel }: { panel: Panel }) {
       return <Rules />;
     case 'detail':
       return <Detail type={panel.card!} />;
-    case 'history':
-      return <HistoryPanel />;
     case 'hand':
       return <HandPanel />;
     case 'memory':
@@ -25,12 +22,8 @@ function Content({ panel }: { panel: Panel }) {
       return <Reclaim />;
     case 'reaction':
       return <Reaction />;
-    case 'finish':
-      return <Results />;
     case 'out':
       return <Out />;
-    case 'trace':
-      return <TracePanel />;
   }
 }
 export default function Panels({ inlineFirst }: { inlineFirst: boolean }) {

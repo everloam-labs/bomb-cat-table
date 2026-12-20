@@ -1,7 +1,7 @@
 import { ReturnButton } from './PanelActions';
 import { HandCards } from '../table/CardChoices';
 import { TopCards } from '../table/TopCards';
-import { back, open, useGame, useTable } from '../../app/store';
+import { back, dismiss, open, useGame, useTable } from '../../app/store';
 import { requestTypes, hintFor } from '../../game/presentation';
 import { confirmOrder, chooseWanted } from '../../game/selection';
 import { ReclaimCards, useReclaim } from '../table/ReclaimCards';
@@ -133,6 +133,22 @@ export function Reaction() {
           ))}
         </CardGrid>
       )}
+    </Sheet>
+  );
+}
+
+export function Out() {
+  return (
+    <Sheet
+      title="你出局了"
+      onClose={back}
+      footer={
+        <Button tone="mint" onClick={dismiss}>
+          继续观战
+        </Button>
+      }
+    >
+      <p>没有泻火可以化解炸弹。可以继续查看其他玩家的行动和最终排名。</p>
     </Sheet>
   );
 }

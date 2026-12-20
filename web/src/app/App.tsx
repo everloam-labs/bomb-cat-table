@@ -55,7 +55,9 @@ function Notifications() {
 export function App() {
   const reference = useLobbyReference();
   const first = useGame((x) => x.table && x.panels[0]?.kind);
-  const action = useInlinePanel(tableActions.find((kind) => first === kind));
+  const action = useInlinePanel(
+    first === 'finish' ? first : tableActions.find((kind) => first === kind),
+  );
   const playing = useGame((x) => !!x.table);
   const panel = useGame((x) => x.panels.length > 0);
   const round = useGame((x) => x.round);
@@ -66,7 +68,7 @@ export function App() {
       <main id="venue" className="h-dvh text-cream" data-presentation={playing ? 'play' : 'setup'}>
         {playing ? <Table key={round} action={action} /> : <Lobby reference={reference} />}
       </main>
-      {panel && <Panels inlineFirst={!!(reference || action)} />}
+      {panel && action !== 'finish' && <Panels inlineFirst={!!(reference || action)} />}
       <Notifications />
     </>
   );
