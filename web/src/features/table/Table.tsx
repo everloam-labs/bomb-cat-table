@@ -11,6 +11,7 @@ import { Commands } from './Commands';
 import { Self } from './Social';
 import { Hand } from './Hand';
 import { Flights } from './Flights';
+import { RevealControls } from './PublicHands';
 import { EmoteLayoutProvider } from './EmoteLayoutProvider';
 import type { TableAction } from '../../app/store';
 
@@ -66,6 +67,7 @@ function Play({ action }: { action?: TableAction }) {
     }[action];
   return (
     <EmoteLayoutProvider>
+      <RevealControls />
       <Opponents />
       <Board action={action} placement={placement} />
       <PlayLog />
@@ -87,7 +89,7 @@ function Play({ action }: { action?: TableAction }) {
                 {action !== 'reclaim' && action !== 'wanted' && action !== 'out' && (
                   <span className="flex items-center gap-1 text-sm text-cream">
                     <Eye size={17} aria-hidden />
-                    仅你可见
+                    {action === 'hand' && s.p[0].publicHand ? '全桌可见' : '仅你可见'}
                   </span>
                 )}
               </span>

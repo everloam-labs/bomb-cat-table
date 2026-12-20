@@ -1,4 +1,4 @@
-import { test, expect, restore, lastMoves } from './fixtures';
+import { test, expect, restore, load, sessions, lastMoves } from './fixtures';
 
 test('review stays on the felt through card details, rotation and back navigation', async ({
   page,
@@ -45,4 +45,61 @@ test('review stays on the felt through card details, rotation and back navigatio
   expect(await lastMoves(page)).toEqual(moves);
   await results.getByText('返回主页').click();
   await expect(page.locator('#lobby')).toBeVisible();
+});
+
+test('an eight-seat finish keeps the full ranking, revealed hand and next actions reachable', async ({
+  page,
+}) => {
+  const game = sessions.create(8, 334);
+  const { s } = game;
+  for (let i = 0; i < 200 && s.phase !== 'end'; i++) {
+    if (!game.humanAction()) game.advanceBots();
+    else if (s.phase === 'favor') game.gift(s.p[0].h[0].id);
+    else game.draw();
+  }
+  expect(s.winner).toBe(0);
+  await load(page, game);
+  const results = page.locator('#results');
+  const rows = results.getByRole('rowheader');
+  await expect(rows).toHaveText([0, ...s.dead.slice().reverse()].map((seat) => s.p[seat].name));
+  await results.getByText('展示剩余手牌').click();
+  const hand = results.getByRole('region', { name: '赢家手牌' });
+  const cards = hand.locator('[data-type]');
+  await expect(cards).toHaveCount(s.p[0].h.length);
+  await hand.getByRole('button', { name: '下一组牌' }).click();
+  await expect(cards.first()).not.toBeInViewport();
+  await hand.getByRole('button', { name: '上一组牌' }).click();
+  await expect(cards.first()).toBeInViewport();
+  await cards.first().click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await results.getByRole('button', { name: '返回结算' }).click();
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [568, 320],
+    [844, 390],
+    [900, 600],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(results.getByText('再来一局')).toBeInViewport({ ratio: 1 });
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(rows.last()).toBeInViewport({ ratio: 0.95 });
+    const layout = await results.evaluate((el) => {
+      const box = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
+      const header = box('header');
+      const review = box('[role=tablist]');
+      return {
+        overlap: header.right > review.left && header.bottom > review.top,
+        covered:
+          Math.max(header.bottom, box('[role=tabpanel]:not([hidden])').bottom) > box('footer').top,
+        overflow: el.scrollWidth > el.clientWidth,
+      };
+    });
+    expect(layout, width + ' × ' + height).toEqual({
+      overlap: false,
+      covered: false,
+      overflow: false,
+    });
+  }
 });

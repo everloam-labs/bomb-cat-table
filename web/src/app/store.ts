@@ -16,7 +16,8 @@ export type TableAction = (typeof tableActions)[number];
 export type TableTool = 'codex' | 'rules' | 'audio' | 'speed' | 'takeover' | 'game';
 type OpenTool =
   { kind: TableTool; card?: never } | { kind: 'codex'; card: string; followsSelection: boolean };
-export type Sheet = TableAction | 'rules' | 'codex' | 'detail' | 'history' | 'finish' | 'trace';
+export type Sheet =
+  TableAction | 'rules' | 'codex' | 'detail' | 'history' | 'finish' | 'reveal' | 'shown' | 'trace';
 export type Panel = { kind: Sheet; card?: string; value?: number; order?: number[] };
 export type Link = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'offline';
 export interface VoiceState {

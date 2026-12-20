@@ -7,6 +7,7 @@ import { leaveRoom, startRoom } from '../../services/rooms';
 import { Avatar, CardBack } from '../../ui/Artwork';
 import { Button } from '../../ui/Button';
 import { VoiceMenu } from '../../ui/VoiceMenu';
+import { WinnerHand } from '../panels/SharedHands';
 import { MusicToggle } from './MusicToggle';
 import { RoundReview } from './RoundReview';
 
@@ -64,6 +65,7 @@ function Champion() {
         {s.n} 人局 · {s.turn} 回合
         {seat !== 0 && <span className="text-mint"> · 你排第 {rankOf(table)} 名</span>}
       </p>
+      <WinnerHand />
     </header>
   );
 }

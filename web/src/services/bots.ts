@@ -1,4 +1,5 @@
 import { motionBeat } from '../game/timing';
+import { publicHand } from '../../../shared/hand-visibility.mjs';
 import { useEffect } from 'react';
 import { brain, opening, rules } from '../game/core';
 import { commitSolo, contexts } from '../game/round';
@@ -50,6 +51,7 @@ async function decide(
     chat.recentQuips[seat],
     chat.tableChat,
   );
+  if (ctx.revealed) data.publicPlayers[0].publicHand = publicHand(game, 0)?.map(rules.name);
   try {
     const res = await fetch('/api/ai-decide', {
       method: 'POST',

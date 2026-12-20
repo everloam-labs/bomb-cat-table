@@ -70,6 +70,10 @@ export function RuleBook({ inline = false }: { inline?: boolean }) {
       <h3 className={subsection}>选牌与回应</h3>
       <p>点选手牌再按出牌，或向上甩出。长按、右键或按 I 查看牌面。需要指定目标时，点头像后确认。</p>
       <p>{rules.C.nope.note} 攻击会叠加回合，留意桌上的剩余次数。</p>
+      <h3 className={subsection}>明牌</h3>
+      <p>
+        场上只剩两人时，双方随时可以各自选择明牌。全桌都能看到明牌者的手牌，包括之后拿到的牌，直到本局结束。赢家也可以等到结算时再展示剩余手牌。
+      </p>
       <h3 className={subsection}>组合出牌</h3>
       {Object.entries(rules.combos).map(([key, combo]) => (
         <p key={key}>

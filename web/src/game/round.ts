@@ -1,4 +1,5 @@
 import { motionEnabled, tableMotion, fromBottom, bottomMs } from './timing';
+import { publicHand, revealMode } from '../../../shared/hand-visibility.mjs';
 import { useGame, none, notify, open, patch, persistentTool, read, type Sheet } from '../app/store';
 import { desktop } from '../app/desktop';
 import { addedCard } from './presentation';
@@ -8,6 +9,7 @@ import type { Move, Room, Session, View } from './types';
 
 export interface SoloContext {
   id: string;
+  revealed: boolean;
   chat: ReturnType<typeof brain.createChat>;
   budget: number;
 }
@@ -15,7 +17,27 @@ export const contexts = new WeakMap<Session, SoloContext>();
 
 function soloView(game: Session): View {
   // Engine methods mutate in place. Give React a stable snapshot between moves.
-  return { ...game, s: structuredClone(game.s) };
+  const s = structuredClone(game.s);
+  if (contexts.get(game)?.revealed) s.p[0].publicHand = publicHand(game, 0);
+  return { ...game, s };
+}
+
+// Sharing is independent of legal moves, replay, targeting and the action lock.
+export function revealHand() {
+  const { table, solo, send } = read();
+  if (!table || blocked() || table.s.p[0].publicHand) return;
+  const mode = revealMode(table, 0);
+  if (!mode) return;
+  if (solo) {
+    const ctx = contexts.get(solo)!;
+    ctx.revealed = true;
+    sessionItem(memoryKey + '.revealed', ctx.id);
+    patch({ table: soloView(solo) });
+  } else {
+    const { roundId } = table.s;
+    if (roundId === undefined || !send({ type: 'act', action: 'revealHand', roundId, mode }))
+      return notify('连接中，请稍后再试');
+  }
 }
 
 const reset = {
@@ -39,7 +61,8 @@ export function startSolo(n: number, restored?: Session) {
       Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
         n.toString(16).padStart(8, '0'),
       ).join(''));
-  contexts.set(solo, { id, chat: brain.createChat(), budget: brain.roundBudget });
+  const revealed = !!restored && sessionItem(memoryKey + '.revealed') === id;
+  contexts.set(solo, { id, revealed, chat: brain.createChat(), budget: brain.roundBudget });
   sessionItem(memoryKey + '.aiRound', id);
   remember('seats', n);
   const dealing =
@@ -58,7 +81,8 @@ export function restore() {
 }
 export function home(mode: 'solo' | 'online' = 'solo') {
   if (read().solo) {
-    for (const suffix of ['', '.aiRound', '.trace']) sessionItem(memoryKey + suffix, null);
+    for (const suffix of ['', '.aiRound', '.trace', '.revealed'])
+      sessionItem(memoryKey + suffix, null);
   }
   patch({ ...reset, mode, table: null, solo: null, room: null, round: read().round + 1 });
 }

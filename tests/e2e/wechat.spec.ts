@@ -39,6 +39,12 @@ test('a WeChat host and a React guest share the same room, private views, emotes
     await page.locator('#faces button').first().tap();
     await expect.poll(() => reactions).toContain(emoteId);
     const serial = state()!.serial;
+    // An older client ignores the optional list of faces and keeps its masked hand slots.
+    await page.getByRole('button', { name: '明牌', exact: true }).tap();
+    await page.getByRole('button', { name: '确认明牌' }).tap();
+    await expect.poll(() => state()?.p[1].publicHand).toHaveLength(state()!.p[1].h.length);
+    expect(state()!.serial).toBe(serial);
+    expect(state()!.p[1].h.every((c) => c.type === 'hidden')).toBe(true);
     expect(host.act('draw')).toBe(true);
     await expect.poll(() => state()?.serial).toBeGreaterThan(serial);
     if (state()!.phase === 'defuse') expect(host.act('hide', { at: 0 })).toBe(true);
@@ -58,8 +64,10 @@ test('a WeChat host and a React guest share the same room, private views, emotes
         ]),
       );
     const ownCards = await identity();
+    expect(state()!.p[1].publicHand).toEqual(ownCards.map((c) => c[1]).sort());
     await page.reload();
     await expect.poll(identity).toEqual(ownCards);
+    await expect(page.getByRole('button', { name: '已明牌', exact: true })).toBeVisible();
     expect(host.getSnapshot().roster).toHaveLength(2);
   } finally {
     host.disconnect();

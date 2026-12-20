@@ -1,6 +1,7 @@
 import { useGame, type Panel } from '../../app/store';
 import { Codex, Rules, Detail } from './Reference';
 import { HandPanel, Memory, Order, Reclaim, Wanted, Reaction, Out } from './Choices';
+import { RevealPanel, ShownPanel } from './SharedHands';
 
 function Content({ panel }: { panel: Panel }) {
   switch (panel.kind) {
@@ -22,6 +23,10 @@ function Content({ panel }: { panel: Panel }) {
       return <Reclaim />;
     case 'reaction':
       return <Reaction />;
+    case 'reveal':
+      return <RevealPanel />;
+    case 'shown':
+      return <ShownPanel />;
     case 'out':
       return <Out />;
   }

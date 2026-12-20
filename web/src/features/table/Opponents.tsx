@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { SpeechBubble } from '../../ui/SpeechBubble';
-import { useGame, useTable } from '../../app/store';
+import { open, useGame, useTable } from '../../app/store';
 import type { Player } from '../../game/types';
 import { activeSeat } from '../../game/presentation';
 import { rules } from '../../game/core';
@@ -33,10 +33,16 @@ function Opponent({
       type="button"
       data-seat={seat}
       id={'seat-' + seat}
-      disabled={!targetable}
-      aria-label={(targetable ? '选择目标 ' : '') + player.name + '，' + count + ' 张牌'}
+      disabled={!targetable && !player.publicHand}
+      aria-label={
+        (targetable ? '选择目标 ' : player.publicHand ? '查看明牌 ' : '') +
+        player.name +
+        '，' +
+        count +
+        ' 张牌'
+      }
       aria-pressed={targetable ? aimed : undefined}
-      onClick={() => chooseTarget(seat)}
+      onClick={() => (targetable ? chooseTarget(seat) : open('shown'))}
       className={clsx(
         'relative flex min-w-0 flex-col items-center gap-1 text-center text-[#fff5db] [text-shadow:0_1px_4px_black] flat:gap-0',
         !crowded && seat % 2 === 0 && '-translate-y-1.5',
@@ -57,7 +63,7 @@ function Opponent({
         {player.name}
       </strong>
       <span className="flex items-center justify-center gap-1 text-[.9em]">
-        {player.alive && count > 0 && (
+        {player.alive && count > 0 && !player.publicHand && (
           <span aria-hidden className={clsx('flex -space-x-0.5', badge && 'desk:hidden')}>
             {Array.from({ length: Math.min(crowded ? 2 : 4, count) }, (_, i) => (
               <i
@@ -74,6 +80,7 @@ function Opponent({
             eliminated,
           )}
         >
+          {player.publicHand && <span className="text-gold">明 · </span>}
           {player.alive ? count : '出局'}
         </span>
         <Sticker seat={seat} />

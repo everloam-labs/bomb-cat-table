@@ -257,3 +257,26 @@
 .table-scene:has([data-effect='catomic'], [data-effect='search']) #stage .pile > span:first-child {
   visibility: hidden;
 }
+
+/* Fit the public row between seats and piles on phones. Reserve space for
+   the actor badge, risk label and stock shadow even with tall safe areas. */
+@media (width < 900px), (height < 600px) {
+  #stage:has([data-public-hands]) {
+    container: hand-space / size;
+    flex-direction: column;
+  }
+  @container hand-space (height < 285px) {
+    [data-public-hands] {
+      display: none;
+    }
+  }
+  @container hand-space (height >= 285px) {
+    [data-public-hands] + div .pile {
+      width: min(var(--stock), (100cqh - 204px) * 0.69);
+    }
+    [data-public-hands] + div #risk {
+      left: 50%;
+      translate: -50%;
+    }
+  }
+}

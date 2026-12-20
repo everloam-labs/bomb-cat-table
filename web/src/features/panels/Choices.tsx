@@ -28,7 +28,11 @@ export function HandPanel() {
       }
     >
       <p className="mb-2">
-        {canChoose ? '选好后回到牌桌出牌，仅你自己能看到' : '点任意一张牌，查看大图和玩法'}
+        {s.p[0].publicHand
+          ? '手牌已公开，只有你能看到选中了哪些牌。'
+          : canChoose
+            ? '选好后回到牌桌出牌，仅你自己能看到'
+            : '点任意一张牌，查看大图和玩法'}
       </p>
       <HandCards />
     </Sheet>

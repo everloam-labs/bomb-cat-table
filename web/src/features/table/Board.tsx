@@ -14,6 +14,7 @@ import { submit } from '../../game/round';
 import { inspect } from '../../game/selection';
 import { CardBack } from '../../ui/Artwork';
 import { CardView } from '../../ui/CardView';
+import { PublicHands } from './PublicHands';
 
 function Stock({ locked }: { locked: boolean }) {
   const table = useTable(),
@@ -157,6 +158,7 @@ export function Board({ action, placement }: { action?: TableAction; placement?:
       aria-label="牌桌"
       className="relative flex min-h-0 items-center justify-center"
     >
+      {!spread && <PublicHands />}
       <div
         className={clsx(
           'flex items-center justify-center gap-[clamp(26px,10vw,115px)] flat:gap-[5vw]',
