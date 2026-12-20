@@ -14,6 +14,7 @@ const assets = (dir: string, pattern = '*') => ({
 const { C } = createRequire(import.meta.url)('./dist/engine.js');
 const art = assets('art', '*.{svg,png}');
 const defuse = assets('art', C.defuse.art + '.svg');
+const bomb = assets('art', C.bomb.art + '.svg');
 
 // dist/ includes historical pages exercised by the compatibility tests.
 // Only ship the shared rule/media modules and original art listed here.
@@ -37,11 +38,25 @@ export default defineConfig({
     tailwindcss(),
     viteStaticCopy({
       targets: [
-        { ...art, src: [art.src, '!' + defuse.src] },
+        { ...art, src: [art.src, '!' + defuse.src, '!' + bomb.src] },
+        // Scale only the handwritten groups, leaving room for the separate arrows.
         {
           ...defuse,
-          // The handwritten “忍着点” and its arrow are paths on mint paper.
-          transform: (svg) => svg.replaceAll('stroke="#abebec"', 'stroke="#103e43"'),
+          transform: (svg) =>
+            svg
+              .replace(
+                'translate(44 52) rotate(-10) scale(1.125)',
+                'translate(37 44) rotate(-10) scale(1.5)',
+              )
+              .replaceAll('stroke="#abebec"', 'stroke="#103e43"'),
+        },
+        {
+          ...bomb,
+          transform: (svg) =>
+            svg.replace(
+              'translate(40 45) rotate(-9) scale(1.1875)',
+              'translate(29 49) rotate(-9) scale(1.5)',
+            ),
         },
         assets('sfx'),
         assets('pwa'),
