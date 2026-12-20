@@ -1165,12 +1165,24 @@ function applyHandPush(){
     if(i<handSteps.length)el.style.setProperty('--exposed',(handSteps[i]+Math.round(push)-start)+'px');
   });
 }
+let handRound=null;
 function renderHand(freshId){
   if(intro){
     hand.innerHTML=Array.from({length:intro.each},()=>'<button class="card dealing-slot" type="button" aria-hidden="true" disabled tabindex="-1"></button>').join('');
     resizeHand();return;
   }
-  const p=s.p[0],h=sorted(),container=$('scrollHand'),scroll=container.scrollLeft;
+  const p=s.p[0],h=sorted();
+  // Replacing the buttons restarts their fan transitions even on an opponent's draw.
+  // Compare the visible slots, since room snapshots also replace the card objects.
+  if(handRound===roundNumber&&h.length&&h.length===hand.children.length&&h.every((c,i)=>{
+    const slot=hand.children[i];
+    return slot.dataset.id===String(c.id)&&slot.dataset.type===c.type;
+  })){
+    if(h.some((c,i)=>hand.children[i].classList.contains('chosen')!==selected.includes(c.id)))syncHandSelection();
+    return;
+  }
+  handRound=roundNumber;
+  const container=$('scrollHand'),scroll=container.scrollLeft;
   if(!h.length){stolenGhost?.style.setProperty('--extent','100%');container.classList.remove('overflowing','dense','edge-left','edge-right');hand.style.width='100%';hand.innerHTML='<div class="emptyhand">'+img(p.alive?17:19)+(p.alive?'手里没牌了，轮到时直接摸牌。':'已出局，可观战至最后一位胜出。')+'</div>';return}
   // While a new card is in flight this real, same-sized slot has no face
   // nodes, ink color, or card type. Keep focus on the same button at reveal.
@@ -1295,14 +1307,17 @@ function writeCommands(){
   }
 }
 function render(freshId){board();renderHand(freshId);commands()}
-function updateChosen(){
+function syncHandSelection(){
   hand.querySelectorAll('button').forEach(el=>{
     const chosen=selected.includes(Number(el.dataset.id));
     el.classList.toggle('chosen',chosen);el.setAttribute('aria-pressed',String(chosen));
     if(chosen&&!el.querySelector('.choice'))el.insertAdjacentHTML('beforeend','<span class="choice">'+icon('check')+'</span>');
     else if(!chosen)el.querySelector('.choice')?.remove();
   });
-  applyHandPush();showCenter();commands();
+  applyHandPush();
+}
+function updateChosen(){
+  syncHandSelection();showCenter();commands();
   if(!inspector.hidden&&selected.length)showInspector(pickCards().at(-1).type);
 }
 function handDetail(id){
@@ -1445,6 +1460,7 @@ function effects(e,source,from,freshId,loss){
         const type=s.p[0].h.find(c=>c.id===freshId)?.type,c=C[type];
         if(c&&target?.isConnected){
           target.setAttribute('data-type',type);
+          target.setAttribute('data-kind',cardKind(type));
           target.setAttribute('data-length',String(c.name.length));
           target.style.setProperty('--tone',c.color);
           target.innerHTML=cardFace(type,true);

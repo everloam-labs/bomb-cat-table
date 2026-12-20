@@ -51,6 +51,40 @@ function state(roundId=1){
   return s;
 }
 const room=(state,isHost=true)=>({type:'room',phase:'play',code:'BBBB',state,isHost});
+test('room snapshots preserve selected controls but refresh swapped hands and new rounds',t=>{
+  const h=client(t),sock=h.join('BBBB'),s=state();
+  sock.emit(room(s));
+  const first=h.by('hand','pick');
+  h.click(first);
+  sock.emit(room(s));
+  assert.ok(h.by('hand','pick')===first);
+  assert.equal(first.getAttribute('aria-pressed'),'true');
+  assert.ok(h.dom.doc.activeElement===first);
+  // A room update can arrive after submit clears the selection but before the draw resolves.
+  h.click(h.by('commands','draw'));
+  assert.equal(sock.sent.at(-1).action,'draw');
+  sock.emit(room(s));
+  assert.ok(h.by('hand','pick')===first);
+  assert.equal(first.getAttribute('aria-pressed'),'false');
+  assert.ok(!first.classList.contains('chosen'));
+  s.actor=1;s.serial++;
+  s.event={mode:'draw',who:1,num:s.serial,turn:2,faces:[],text:'对手摸了一张牌'};
+  s.deck.pop();
+  sock.emit(room(s));
+  assert.ok(h.by('hand','pick')===first);
+  assert.equal(first.getAttribute('aria-pressed'),'false');
+  assert.equal(h.node('remaining').textContent,s.deck.length+' 张');
+  s.serial++;s.p[0].h=[{id:502,type:'skip'}];
+  s.event={mode:'swap_hand',who:1,num:s.serial,turn:2,faces:[],text:'双方互换手牌'};
+  sock.emit(room(s));
+  const swapped=h.by('hand','pick');
+  assert.equal(swapped.dataset.id,'502');
+  assert.equal(swapped.dataset.type,'skip');
+  s.roundId++;
+  sock.emit(room(s));
+  assert.ok(h.by('hand','pick')!==swapped);
+});
+
 test('network loss keeps the token, menu exit sends leave before close and forgets the room',t=>{
   const h=client(t),a=h.join('BBBB'),key='bombcat.room.token:BBBB';
   a.emit({type:'joined',code:'BBBB',token:'seat'});

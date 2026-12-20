@@ -3,6 +3,40 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {desk}=require('./player-helper.cjs');
 const {create}=require('../dist/session.js');
 
+test('three opponent draws update the table without restarting the local fan',t=>{
+  const h=desk({snapshot:create(4,0).snapshot(),reduced:false});
+  t.after(h.stop);
+  const hand=h.dom.nodes.get('hand'),before=h.read();
+  h.ok('draw');
+  const cards=[...hand.children],slot=cards.find(el=>el.classList.contains('awaiting-face'));
+  assert.equal(cards.length,before.hand.length+1);
+  assert.ok(slot);
+  h.until(()=>!slot.classList.contains('awaiting-face'));
+  assert.ok(slot.classList.contains('fresh'));
+  for(let i=1;i<=3;i++){
+    const turn=h.until(v=>v.remaining===before.remaining-1-i);
+    assert.equal(turn.opponents[i-1].count,before.opponents[i-1].count+1);
+    assert.ok(cards.every((card,j)=>card===hand.children[j]),'opponent '+i+' replaced unchanged cards');
+  }
+  assert.equal(h.read().actorSeat,1);
+  h.click(cards[0]);
+  assert.equal(cards[0].getAttribute('aria-pressed'),'true');
+  h.click(h.by('commands','clear'));
+  assert.equal(cards[0].getAttribute('aria-pressed'),'false');
+});
+
+test('a revealed action keeps the same paper and controls as a dealt action',t=>{
+  const h=desk({snapshot:create(4,1).snapshot(),reduced:false});
+  t.after(h.stop);
+  h.ok('draw');
+  const slot=h.dom.nodes.get('hand').querySelector('.awaiting-face');
+  assert.equal(slot.dataset.kind,undefined);
+  h.until(()=>!slot.classList.contains('awaiting-face'));
+  assert.equal(slot.dataset.type,'future');
+  assert.equal(slot.dataset.kind,'action');
+  assert.equal(slot.getAttribute('aria-disabled'),null);
+});
+
 test('paired faces save space but keep separate targets and selections',()=>{
   const h=desk({snapshot:create(8,20).snapshot(),reduced:true});
   try{
