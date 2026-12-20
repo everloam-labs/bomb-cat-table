@@ -125,6 +125,13 @@ function surface({snapshot,storage,fetch,width,height,preferences={},reduced=tru
     sessionStorage,localStorage,location:{pathname:'/'}
   },{codeGeneration:{strings:false,wasm:false}});
   for(const m of page.matchAll(/<script defer src="([\w-]+\.js)"><\/script>/g)){
+    if(m[1]==='rtc.js'){
+      // The browser now imports the voice module with Vite. Pass this VM's
+      // mocked browser APIs to the same implementation used by React.
+      const rtc=require('../dist/rtc.js');
+      context.MiaoRtc={create:options=>rtc.create({...options,host:context})};
+      continue;
+    }
     new vm.Script(read(m[1]),{filename:m[1]}).runInContext(context);
   }
   // Non-production test instrumentation observes only the rendered document,
