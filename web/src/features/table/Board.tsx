@@ -1,8 +1,12 @@
-import clsx from 'clsx';
 import { PawPrint } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { discardPose } from './cardMotion';
-import { useGame, useTable } from '../../app/store';
+import clsx from 'clsx';
+import { discardPose, easeFlight } from './cardMotion';
+import { TopCards } from './TopCards';
+import { BombPlacement, type PlacementExit } from './BombPlacement';
+import { ReclaimCards } from './ReclaimCards';
+import { HandCards, ReactionDetails, WantedCards } from './CardChoices';
+import { useGame, useTable, type TableAction } from '../../app/store';
 import { remainingBombs, deckCount, flightTime } from '../../game/presentation';
 import { rules } from '../../game/core';
 import { bottomMs, resolvedBottom, tableMotion } from '../../game/timing';
@@ -10,7 +14,8 @@ import { submit } from '../../game/round';
 import { inspect } from '../../game/selection';
 import { CardBack } from '../../ui/Artwork';
 import { CardView } from '../../ui/CardView';
-function Stock() {
+
+function Stock({ locked }: { locked: boolean }) {
   const table = useTable(),
     { s } = table;
   const disabled = useGame(
@@ -43,7 +48,7 @@ function Stock() {
         aria-label="从牌顶摸牌"
         className="relative block size-full -rotate-2 rounded-[9%] border-2 border-[#c1a467] bg-ink shadow-[0_2px_#28253b,0_3px_#ecd2a0,0_4px_#231921,0_6px_#aa915e,0_14px_20px_#160f1499]"
         whileTap={{ scale: 0.97 }}
-        disabled={disabled || !table.humanAction() || s.phase !== 'turn'}
+        disabled={locked || disabled || !table.humanAction() || s.phase !== 'turn'}
         onClick={() => submit({ action: 'draw' })}
       >
         <CardBack className="size-full" />
@@ -120,19 +125,63 @@ function Discard({ compact }: { compact: boolean }) {
   );
 }
 
-export function Board() {
+function TableChoices({ action, placement }: { action: TableAction; placement?: PlacementExit }) {
+  switch (action) {
+    case 'memory':
+    case 'order':
+      return <TopCards mode={action} inline />;
+    case 'placement':
+      return <BombPlacement exit={placement} />;
+    case 'reclaim':
+      return <ReclaimCards inline />;
+    case 'wanted':
+      return <WantedCards />;
+    case 'reaction':
+      return <ReactionDetails />;
+    case 'hand':
+      return <HandCards inline />;
+  }
+}
+
+export function Board({ action, placement }: { action?: TableAction; placement?: PlacementExit }) {
   const { s } = useTable();
+  const spread = placement ? 'placement' : action && action !== 'out' ? action : undefined;
+  const slide = {
+    layout: true,
+    layoutDependency: spread,
+    transition: { duration: 0.2, ease: easeFlight },
+  };
   return (
     <section
       id="stage"
       aria-label="牌桌"
       className="relative flex min-h-0 items-center justify-center"
     >
-      <div className="flex items-center justify-center gap-[clamp(26px,10vw,115px)] flat:gap-[5vw]">
-        <Stock />
-        <Discard compact={false} />
+      <div
+        className={clsx(
+          'flex items-center justify-center gap-[clamp(26px,10vw,115px)] flat:gap-[5vw]',
+          spread &&
+            'desk:gap-[clamp(52px,4vw,72px)] desk:[&_.pile]:w-[calc(var(--stock)*.8)] desk:[&_#risk]:left-1/2 desk:[&_#risk]:-translate-x-1/2',
+        )}
+      >
+        <motion.div {...slide}>
+          <Stock locked={!!action && action !== 'memory'} />
+        </motion.div>
+        {spread && (
+          <div
+            key={placement?.serial ?? s.serial}
+            id="tableChoices"
+            inert={!!placement}
+            className="absolute inset-0 flex min-w-0 items-center justify-center desk:relative desk:inset-auto"
+          >
+            <TableChoices action={spread} placement={placement} />
+          </div>
+        )}
+        <motion.div {...slide} inert={!!action} className={spread && 'opacity-75'}>
+          <Discard compact={!!spread} />
+        </motion.div>
       </div>
-      {s.phase === 'defuse' && (
+      {s.phase === 'defuse' && !action && !placement && (
         <div className="defuse-notice absolute bottom-1 rounded-full bg-ink/95 px-3 py-1 text-sm text-gold">
           💥 {s.actor ? s.p[s.actor].name + ' 正在藏炸弹' : '泻火成功 · 把炸弹藏回牌库'}
         </div>

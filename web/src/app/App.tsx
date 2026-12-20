@@ -1,8 +1,9 @@
 import { Table } from '../features/table/Table';
 import Panels from '../features/panels/Panels';
 import { AnimatePresence, motion } from 'motion/react';
-import { useGame } from './store';
+import { tableActions, useGame } from './store';
 import { useShortcuts } from './lifecycle';
+import { useInlinePanel } from './useInlinePanel';
 import { useLobbyReference } from '../features/lobby/useLobbyReference';
 import { Lobby } from '../features/lobby/Lobby';
 import { useBots } from '../services/bots';
@@ -53,6 +54,8 @@ function Notifications() {
 }
 export function App() {
   const reference = useLobbyReference();
+  const first = useGame((x) => x.table && x.panels[0]?.kind);
+  const action = useInlinePanel(tableActions.find((kind) => first === kind));
   const playing = useGame((x) => !!x.table);
   const panel = useGame((x) => x.panels.length > 0);
   const round = useGame((x) => x.round);
@@ -61,9 +64,9 @@ export function App() {
   return (
     <>
       <main id="venue" className="h-dvh text-cream" data-presentation={playing ? 'play' : 'setup'}>
-        {playing ? <Table key={round} /> : <Lobby reference={reference} />}
+        {playing ? <Table key={round} action={action} /> : <Lobby reference={reference} />}
       </main>
-      {panel && <Panels inlineFirst={!!reference} />}
+      {panel && <Panels inlineFirst={!!(reference || action)} />}
       <Notifications />
     </>
   );

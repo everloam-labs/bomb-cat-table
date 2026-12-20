@@ -1,6 +1,6 @@
 import { useGame, type Panel } from '../../app/store';
 import { Codex, Rules, Detail } from './Reference';
-import { HandPanel, Memory, Order, Placement, Reclaim, Wanted, Reaction } from './Choices';
+import { HandPanel, Memory, Order, Reclaim, Wanted, Reaction } from './Choices';
 import { Results, TracePanel, HistoryPanel, Out } from './Results';
 
 function Content({ panel }: { panel: Panel }) {
@@ -21,8 +21,6 @@ function Content({ panel }: { panel: Panel }) {
       return <Order />;
     case 'wanted':
       return <Wanted />;
-    case 'placement':
-      return <Placement value={panel.value} />;
     case 'reclaim':
       return <Reclaim />;
     case 'reaction':

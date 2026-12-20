@@ -1,0 +1,55 @@
+@layer components {
+  #stage:has(#bombPlacement) {
+    container-type: size;
+  }
+  #bombPlacement {
+    height: calc(2.8 * var(--slot));
+  }
+  @media (min-width: 900px) and (min-height: 600px) {
+    /* Fit the arc, half-exposed face and its lift between seats and controls. */
+    #bombPlacement {
+      --slot: min(13.5dvh, 10vw, 144px, (100cqh + var(--stage-pad) - 12px) / 2.8);
+      margin-top: calc(-1 * var(--stage-pad));
+    }
+  }
+  @media (width < 900px), (height < 600px) {
+    /* Keep the stock in place as the origin and landing point of the fan. */
+    #stage:has(#bombPlacement) {
+      padding-top: 0;
+    }
+    #stage:has(#bombPlacement) .pile,
+    #stage:has(#bombPlacement) + .play-log {
+      visibility: hidden;
+    }
+    #bombPlacement {
+      --slot: min(24cqw, 116px, (100cqh - 18px) / 2.8);
+      width: min(680px, 100% - 0.64 * var(--slot) - 12px);
+    }
+    @media (orientation: landscape) and (max-height: 539px) {
+      .table-scene:has(#bombPlacement) .main-action {
+        padding-inline: 6px;
+        font-size: clamp(14px, 2.4vw, 18px);
+      }
+    }
+    @media (max-height: 740px) and (orientation: portrait) {
+      .table-scene:has(#bombPlacement) {
+        --rail: calc(var(--card) * 1.45 + 22px);
+      }
+    }
+  }
+}
+
+/* Extend both ends equally so grabbing a tilted corner keeps the same depth. */
+.bomb-depth {
+  left: calc(-0.3 * var(--slot));
+  width: calc(100% + 0.6 * var(--slot));
+}
+.bomb-depth::-webkit-slider-thumb {
+  appearance: none;
+  width: calc(1.6 * var(--slot));
+  height: calc(2.8 * var(--slot));
+}
+.bomb-depth::-moz-range-thumb {
+  width: calc(1.6 * var(--slot));
+  height: calc(2.8 * var(--slot));
+}

@@ -152,9 +152,8 @@ test('two players join, send an emote, draw, reconnect and leave independently',
   await page.locator('#draw').tap();
   await expect(guest.locator('#stock')).not.toHaveText(stock);
   await expect(page.locator('#stock')).not.toHaveText(stock);
-  if (await page.getByRole('button', { name: '选位置' }).count()) {
-    await page.getByRole('button', { name: '选位置' }).tap();
-    await page.getByText(/确认位置/).tap();
+  if (await page.getByRole('button', { name: '牌顶', exact: true }).count()) {
+    await page.getByRole('button', { name: /藏在第/ }).tap();
   }
   await expect(guest.locator('#stock')).toBeEnabled();
   await guest.reload();

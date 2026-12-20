@@ -88,6 +88,7 @@ function promptFor(table: View, previous?: View | null) {
   else if (s.event.mode === 'out' && s.event.who === 0) kind = 'out';
   else if (table.humanAction()) {
     if (s.phase === 'alter') kind = 'order';
+    else if (s.phase === 'defuse') kind = 'placement';
     else if (s.phase === 'reclaim') kind = 'reclaim';
     else if (s.event.mode === 'peek' && s.event.who === 0) kind = 'memory';
   }

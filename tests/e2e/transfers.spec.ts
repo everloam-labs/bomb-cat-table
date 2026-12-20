@@ -95,8 +95,7 @@ test('the donor sees only the card they picked travel to the recipient', async (
 test('an inserted bomb returns to the deck face down', async ({ page }) => {
   await restore(page, 0, 'dbdbb');
   await page.locator('#stock').tap();
-  await page.getByText('选位置').tap();
-  await page.getByText(/确认位置/).tap();
+  await page.getByRole('button', { name: /藏在第/ }).tap();
   await expect
     .poll(() => page.evaluate(() => window.transfers.find((t) => t.kind === 'insert')))
     .toMatchObject({ back: true, incoming: false });

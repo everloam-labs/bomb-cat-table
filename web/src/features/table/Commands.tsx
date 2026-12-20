@@ -1,6 +1,6 @@
 import { ActionBar, Seconds } from './ActionBar';
 import { PendingAction } from '../../ui/PendingAction';
-import { open, patch, useGame, useTable, none } from '../../app/store';
+import { back, open, patch, useGame, useTable, none } from '../../app/store';
 import { rules } from '../../game/core';
 import { submit, canPlay } from '../../game/round';
 import {
@@ -13,12 +13,14 @@ import {
   suggest,
 } from '../../game/selection';
 import { hintFor, eventLine } from '../../game/presentation';
+import type { TableAction } from '../../app/store';
+import { ChoiceBar } from './ChoiceBar';
 
 const draw = { label: '摸牌', run: () => submit({ action: 'draw' }), id: 'draw' };
 const clear = { label: '取消', run: clearSelection };
 const details = { label: '详情', run: () => open('reaction') };
 
-export function Commands() {
+export function Commands({ action }: { action?: TableAction }) {
   const table = useTable(),
     { s } = table;
   const choice = useGame((x) => x.choice);
@@ -28,6 +30,7 @@ export function Commands() {
   const cards = selected(table, choice.ids);
   const last = cards.at(-1);
   const kind = rules.classify(cards);
+  if (action && action !== 'reaction') return <ChoiceBar action={action} />;
   if (dealing) return <ActionBar />;
   if (s.phase === 'end')
     return <ActionBar primary={{ label: '查看结算', run: () => open('finish') }} />;
@@ -75,7 +78,7 @@ export function Commands() {
         <ActionBar
           tone="danger"
           left={{ label: '放行', run: () => submit({ action: 'react', stop: false }) }}
-          right={details}
+          right={action === 'reaction' ? { label: '收起详情', run: back } : details}
           primary={{
             label: (
               <>
@@ -113,9 +116,9 @@ export function Commands() {
       return (
         <ActionBar
           tone="mint"
-          left={{ label: '牌顶', run: () => open('placement', { value: 0 }) }}
+          left={{ label: '牌底', run: () => open('placement', { value: s.deck.length }) }}
           primary={{ label: '选位置', run: () => open('placement') }}
-          right={{ label: '牌底', run: () => open('placement', { value: s.deck.length }) }}
+          right={{ label: '牌顶', run: () => open('placement', { value: 0 }) }}
           hint="选择位置后再确认 · 仅你可见"
         />
       );

@@ -53,7 +53,7 @@ interface Plan {
   effect?: React.ComponentProps<typeof TableEffect>;
 }
 
-export function Flights() {
+export function Flights({ returningBomb }: { returningBomb: boolean }) {
   const table = useTable();
   const { s } = table;
   const [gather, setGather] = useState<{ stock: Spot; count: number; serial: number }>();
@@ -127,7 +127,8 @@ export function Flights() {
       setPlan((old) => (old?.opening ? undefined : old));
       return;
     }
-    if (s.serial !== prev.serial + 1) {
+    // The local spread already contains the returning card and its neighbours.
+    if (returningBomb || s.serial !== prev.serial + 1) {
       setGather(undefined);
       setSearch(undefined);
       setPlan(undefined);
@@ -187,7 +188,7 @@ export function Flights() {
               landing: last?.to,
             },
     });
-  }, [dealing, paused, reduced, s, speed, selection, table]);
+  }, [dealing, paused, reduced, returningBomb, s, speed, selection, table]);
   if (!plan || paused || reduced) return null;
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 z-30 overflow-hidden">

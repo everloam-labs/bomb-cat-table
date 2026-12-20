@@ -2,7 +2,8 @@ import { motion } from 'motion/react';
 import clsx from 'clsx';
 import { TurningCard } from './TurningCard';
 import { handOf, rules } from '../../game/core';
-import { useTable, useGame } from '../../app/store';
+import { back, useTable, useGame } from '../../app/store';
+import type { TableAction } from '../../app/store';
 import { CardLift, useCardPreview } from '../../ui/CardLift';
 import type { Card } from '../../game/types';
 import { fanPose, handSpring } from './cardMotion';
@@ -83,7 +84,7 @@ function HandCard({
   );
 }
 
-export function Hand() {
+export function Hand({ action }: { action?: TableAction }) {
   const { s } = useTable();
   const cards = handOf(s);
   const { row, overlap, onScroll, previewOffset } = useHandRail(s);
@@ -98,6 +99,9 @@ export function Hand() {
       <div
         ref={row}
         id="hand"
+        inert={!!action && action !== 'memory'}
+        onPointerDownCapture={action === 'memory' ? back : undefined}
+        onClickCapture={action === 'memory' ? back : undefined}
         role="group"
         aria-label="我的手牌"
         className={clsx(

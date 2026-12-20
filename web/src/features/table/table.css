@@ -72,7 +72,49 @@
       --top: max(55px, 7.1dvh);
     }
     #stage {
-      padding-top: clamp(32px, 4.4dvh, 46px);
+      --stage-pad: clamp(32px, 4.4dvh, 46px);
+      padding-top: var(--stage-pad);
+    }
+    #stage:has(.reclaim-fan) {
+      container-type: size;
+    }
+    #stage:has(.reclaim-fan) .pile {
+      max-width: 8.5vw;
+    }
+    .reclaim-fan {
+      --limit: min(68vw, 100vw - min(var(--stock) * 1.6, 17vw) - 152px, 1120px);
+      /* Leave two whole faces (picked and last), plus each exposed title. */
+      --slot: min(
+        15dvh,
+        10.5vw,
+        160px,
+        (100cqh + var(--stage-pad) - 12px) / 2.35,
+        var(--limit) / (2 + (var(--count) - 2) * 0.36)
+      );
+      margin-top: calc(-1 * var(--stage-pad));
+      width: var(--limit);
+      max-width: calc(var(--slot) * (var(--count) * 1.1 - 0.1));
+    }
+    /* Give the two rows the inactive hand's space without unmounting its scroll rail. */
+    .table-scene:has(.hand-spread) {
+      --rail: 0px;
+      padding-bottom: max(3rem, env(safe-area-inset-bottom));
+    }
+    #stage:has(.hand-spread) {
+      padding-top: 0;
+    }
+    .card-rows {
+      --choice-limit: min(62vw, 100vw - var(--stock) * 1.6 - 180px, 1060px);
+      --choice-gap: clamp(10px, 1vw, 18px);
+      --choice-card: min(14dvh, 9.5vw, 160px);
+      max-width: var(--choice-limit);
+    }
+    .hand-spread {
+      /* Exclude the two side paddings and the gaps before sharing space across columns. */
+      --fit: calc(
+        (var(--choice-limit) - 1rem + var(--choice-gap)) / var(--columns) - var(--choice-gap)
+      );
+      --choice-card: clamp(80px, var(--fit), var(--card));
     }
     .hand-scroll {
       padding-bottom: 0;

@@ -116,11 +116,12 @@ test('five distinct cards and public discard recovery', async ({ page }) => {
 test('draw, defuse, place, play to settlement and start another game', async ({ page }) => {
   await restore(page, 0, 'dbdbb');
   await page.locator('#stock').tap();
-  await page.getByText('选位置').tap();
   const dialog = page.getByRole('dialog');
-  await dialog.getByText('牌顶', { exact: true }).tap();
-  await expect(dialog.getByRole('slider')).toHaveValue('1');
-  await dialog.getByText(/确认位置/).tap();
+  await expect(page.locator('#stage #bombPlacement')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.getByText('牌顶', { exact: true }).tap();
+  await expect(page.locator('#bombPlacement').getByRole('slider')).toHaveValue('1');
+  await page.getByRole('button', { name: '藏在第 1 张' }).tap();
   await expect(page.locator('#draw')).toBeEnabled({ timeout: 10000 });
   await page.locator('#draw').tap();
   await expect(dialog).toContainText('获胜');
