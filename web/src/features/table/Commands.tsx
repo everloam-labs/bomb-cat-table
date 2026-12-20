@@ -1,0 +1,207 @@
+import { ActionBar, Seconds } from './ActionBar';
+import { PendingAction } from '../../ui/PendingAction';
+import { open, patch, useGame, useTable, none } from '../../app/store';
+import { rules } from '../../game/core';
+import { submit, canPlay } from '../../game/round';
+import {
+  clearSelection,
+  cancelTarget,
+  fivePossible,
+  inspect,
+  play,
+  selected,
+  suggest,
+} from '../../game/selection';
+import { hintFor, eventLine } from '../../game/presentation';
+
+const draw = { label: '摸牌', run: () => submit({ action: 'draw' }), id: 'draw' };
+const clear = { label: '取消', run: clearSelection };
+const details = { label: '详情', run: () => open('reaction') };
+const history = { label: '牌谱', run: () => open('history') };
+
+export function Commands() {
+  const table = useTable(),
+    { s } = table;
+  const choice = useGame((x) => x.choice);
+  const dealing = useGame((x) => x.dealing);
+  const incoming = useGame((x) => x.incoming);
+  const cards = selected(table, choice.ids);
+  const kind = rules.classify(cards);
+  if (dealing)
+    return (
+      <ActionBar
+        tone="mint"
+        primary={{ label: '跳过发牌', run: () => patch({ dealing: false }) }}
+        hint="正在发牌…"
+      />
+    );
+  if (s.phase === 'end')
+    return <ActionBar primary={{ label: '查看结算', run: () => open('finish') }} />;
+  if (!table.humanAction())
+    return (
+      <ActionBar
+        left={history}
+        primary={{ label: '查看手牌', run: () => open('hand') }}
+        tone="mint"
+        hint={eventLine(s.event, s, incoming)}
+      />
+    );
+  if (choice.targeting) {
+    const missing = kind === 'triple' && !choice.wanted;
+    const who = choice.aim === undefined ? '' : s.p[choice.aim].name;
+    return (
+      <ActionBar
+        left={{
+          label: '取消',
+          run: cancelTarget,
+        }}
+        primary={{
+          id: 'play',
+          label: missing ? '选择牌名' : '确认出牌',
+          disabled: !who,
+          run: missing ? () => open('wanted') : () => play(),
+        }}
+        hint={
+          !who ? (
+            '点击对手头像选择目标'
+          ) : kind === 'triple' ? (
+            <button onClick={() => open('wanted')}>
+              向 {who} 要「{choice.wanted ? rules.name(choice.wanted) : '选牌'}」 · 更改
+            </button>
+          ) : (
+            rules.name(kind!) + ' → ' + who + ' · 确认后才会打出'
+          )
+        }
+      />
+    );
+  }
+  const q = s.pending;
+  switch (s.phase) {
+    case 'reaction':
+      return (
+        <ActionBar
+          tone="danger"
+          left={{ label: '放行', run: () => submit({ action: 'react', stop: false }) }}
+          right={details}
+          primary={{
+            label: (
+              <>
+                {q?.negated ? '反否决' : '否决'}
+                <Seconds />
+              </>
+            ),
+            run: () => submit({ action: 'react', stop: true }),
+          }}
+          hint={
+            <span className="text-[13px] leading-relaxed text-balance max-[360px]:text-xs desk:text-[1em] desk:leading-tight">
+              <PendingAction state={s} showStatus />
+            </span>
+          }
+        />
+      );
+    case 'favor':
+      return (
+        <ActionBar
+          left={clear}
+          primary={{
+            id: 'play',
+            label: '交给' + s.p[q!.source].name,
+            disabled: cards.length !== 1,
+            run: () => play(),
+          }}
+          hint={
+            cards.length
+              ? '将交出「' + rules.name(cards[0].type) + '」'
+              : '点选手牌后确认，或直接上滑交牌'
+          }
+        />
+      );
+    case 'defuse':
+      return (
+        <ActionBar
+          tone="mint"
+          left={{ label: '牌顶', run: () => open('placement', { value: 0 }) }}
+          primary={{ label: '选位置', run: () => open('placement') }}
+          right={{ label: '牌底', run: () => open('placement', { value: s.deck.length }) }}
+          hint="选择位置后再确认 · 仅你可见"
+        />
+      );
+    case 'alter':
+      return (
+        <ActionBar
+          left={history}
+          primary={{ label: '重排牌顶', run: () => open('order') }}
+          hint="由你决定接下来的摸牌顺序"
+        />
+      );
+    case 'reclaim':
+      return (
+        <ActionBar
+          tone="mint"
+          left={history}
+          primary={{ label: '选弃牌', run: () => open('reclaim') }}
+          hint="从公开弃牌堆拿回一张，再继续你的回合"
+        />
+      );
+  }
+  if (!cards.length && !choice.five) {
+    const five = fivePossible(table);
+    return (
+      <ActionBar
+        primary={draw}
+        tone="mint"
+        left={
+          five
+            ? { label: '凑五种', run: () => patch({ choice: { ...none, five: true } }) }
+            : undefined
+        }
+        hint={
+          s.p[0].known.length ? (
+            <button onClick={() => open('memory')}>
+              牌顶已知 {s.p[0].known.length} 张 · 点此查看
+            </button>
+          ) : (
+            <button onClick={suggest} aria-label="帮我选牌">
+              <span className="pointer-fine:hidden">
+                {s.turn === 1 ? '上滑甩牌直接出 · 点牌也能选 · 不出就摸牌' : '上滑出牌 · 帮我选牌'}
+              </span>
+              <span className="hidden pointer-fine:inline">
+                {s.turn === 1 ? '向上拖动出牌 · 点击选牌 · 不出就摸牌' : '向上拖动出牌 · 帮我选牌'}
+              </span>
+            </button>
+          )
+        }
+      />
+    );
+  }
+  const hint = choice.five
+    ? '凑齐 5 种不同的牌 · 已选 ' + cards.length + '/5'
+    : kind
+      ? hintFor(kind)
+      : rules.C[cards[0].type]?.hint;
+  return (
+    <ActionBar
+      primary={{
+        id: 'play',
+        label: '出牌' + (cards.length > 1 ? ' ×' + cards.length : ''),
+        run: () => play(),
+        disabled: !canPlay(table, kind) || (choice.five && kind !== 'five'),
+      }}
+      left={clear}
+      right={draw}
+      hint={
+        <>
+          {hint}{' '}
+          {cards.length > 0 && (
+            <button
+              className="ml-1 shrink-0 text-gold underline"
+              onClick={() => inspect(cards[0].type)}
+            >
+              说明
+            </button>
+          )}
+        </>
+      }
+    />
+  );
+}
