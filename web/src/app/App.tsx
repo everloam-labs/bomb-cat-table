@@ -3,6 +3,7 @@ import Panels from '../features/panels/Panels';
 import { AnimatePresence, motion } from 'motion/react';
 import { useGame } from './store';
 import { useShortcuts } from './lifecycle';
+import { useLobbyReference } from '../features/lobby/useLobbyReference';
 import { Lobby } from '../features/lobby/Lobby';
 import { useBots } from '../services/bots';
 import { reconnect, leaveRoom } from '../services/rooms';
@@ -51,6 +52,7 @@ function Notifications() {
   );
 }
 export function App() {
+  const reference = useLobbyReference();
   const playing = useGame((x) => !!x.table);
   const panel = useGame((x) => x.panels.length > 0);
   const round = useGame((x) => x.round);
@@ -59,9 +61,9 @@ export function App() {
   return (
     <>
       <main id="venue" className="h-dvh text-cream" data-presentation={playing ? 'play' : 'setup'}>
-        {playing ? <Table key={round} /> : <Lobby />}
+        {playing ? <Table key={round} /> : <Lobby reference={reference} />}
       </main>
-      {panel && <Panels />}
+      {panel && <Panels inlineFirst={!!reference} />}
       <Notifications />
     </>
   );

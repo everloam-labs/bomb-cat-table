@@ -6,6 +6,7 @@ import { restore } from '../game/round';
 import { checkBrain } from '../services/bots';
 import { announce, pauseAudio, unlock } from '../services/audio';
 import { resumeInvite, reconnect } from '../services/rooms';
+import { watchOrientation } from '../services/orientation';
 
 const { MiaoNav } = window as typeof window & {
   MiaoNav: {
@@ -17,6 +18,7 @@ const { MiaoNav } = window as typeof window & {
 };
 export function initialize() {
   mountPlayerTools();
+  watchOrientation();
 
   void checkBrain();
   for (const kind of ['pointerdown', 'keydown'])

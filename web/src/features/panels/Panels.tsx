@@ -44,8 +44,10 @@ function Content({ panel }: { panel: Panel }) {
       return <TracePanel />;
   }
 }
-export default function Panels() {
+export default function Panels({ inlineFirst }: { inlineFirst: boolean }) {
   const panels = useGame((x) => x.panels);
   // Keep the underlying sheet mounted so its selection and scroll survive a drill-down.
-  return panels.map((panel, i) => <Content panel={panel} key={panel.kind + '-' + i} />);
+  return panels.map((panel, i) =>
+    inlineFirst && i === 0 ? null : <Content panel={panel} key={panel.kind + '-' + i} />,
+  );
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { meta } from '../../game/core';
 import { CardView } from '../../ui/CardView';
+import { CardLift, useCardPreview } from '../../ui/CardLift';
 import { CardBack } from '../../ui/Artwork';
 import { cue } from '../../services/audio';
 
@@ -45,33 +46,20 @@ function fanOffset(index: number, active: number | null) {
 
 export function Fan() {
   const [quote, show] = useState(center);
-  const [active, setActive] = useState<number | null>(null);
-  const reduce = useReducedMotion();
+  const { active, bind } = useCardPreview({ touch: true });
   return (
     <div className="relative mx-auto flex w-full flex-col items-center justify-end gap-2 desk:translate-y-[12%]">
       <div className="relative grid h-[clamp(135px,20dvh,190px)] w-full place-items-center short:h-[125px] desk:h-[min(28vw,34dvh,310px)] flat:h-[145px]">
         {spread.map((type, i) => {
           const p = poses[i];
-          function preview() {
-            if (!type) return;
-            show(type);
-            setActive(i);
-          }
-          function release() {
-            setActive((current) => (current === i ? null : current));
-          }
           return (
             <motion.button
               type="button"
               key={type ?? 'back'}
               disabled={!type}
-              onFocus={(event) => {
-                if (event.currentTarget.matches(':focus-visible')) preview();
-              }}
-              onBlur={release}
-              onPointerEnter={preview}
-              onPointerLeave={release}
-              onPointerCancel={release}
+              data-fan-angle={p.angle}
+              data-fan-scale={p.scale}
+              {...(type && bind(i, () => show(type)))}
               onClick={() => {
                 if (type) {
                   show(type);
@@ -79,16 +67,11 @@ export function Fan() {
                 }
               }}
               style={{ x: p.x + '%', y: p.y + '%', rotate: p.angle, scale: p.scale, zIndex: p.z }}
-              className="group absolute top-[8%] w-[min(23vw,10.5dvh)] rounded-lg focus-visible:outline-none short:w-[min(21vw,10dvh)] desk:w-[min(10.8vw,17dvh,156px)] flat:w-[min(11vw,20dvh)]"
+              className="group pointer-events-auto absolute top-[8%] w-[min(23vw,10.5dvh)] rounded-lg focus-visible:outline-none short:w-[min(21vw,10dvh)] desk:w-[min(10.8vw,17dvh,156px)] flat:w-[min(11vw,20dvh)]"
             >
-              <motion.span
-                initial={false}
-                animate={fanOffset(i, reduce ? null : active)}
-                transition={{ type: 'spring', stiffness: 230, damping: 29 }}
-                className="pointer-events-none block rounded-[8%/5.5%] group-hover:pointer-events-auto group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-gold"
-              >
+              <CardLift pose={fanOffset(i, active)}>
                 {type ? <CardView type={type} compact /> : <CardBack className="w-full" />}
-              </motion.span>
+              </CardLift>
             </motion.button>
           );
         })}

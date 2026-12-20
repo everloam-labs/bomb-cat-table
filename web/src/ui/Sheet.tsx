@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import { Button } from './Button';
 
 interface Props {
-  title: string;
+  title: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;

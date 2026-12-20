@@ -1,5 +1,5 @@
 import { Cat, Flame, PawPrint, Scissors, Sparkles, Zap, Shield } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import clsx from 'clsx';
 import { meta, rules } from '../game/core';
 import { Artwork } from './Artwork';
@@ -96,11 +96,22 @@ export function CardView({
     </span>
   );
 }
-export function CardGrid({ children, className }: { children: ReactNode; className?: string }) {
+export function CardGrid({
+  children,
+  className,
+  fitColumns = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  fitColumns?: boolean;
+}) {
   return (
     <div
       className={clsx(
-        'grid grid-cols-3 items-start gap-x-2 gap-y-3 py-1 sm:grid-cols-4 desk:grid-cols-5 desk:gap-x-3 desk:gap-y-5',
+        'grid items-start gap-x-2 gap-y-3 py-1 desk:gap-x-3 desk:gap-y-5',
+        fitColumns
+          ? 'grid-cols-[repeat(auto-fill,minmax(102px,1fr))] min-[1100px]:grid-cols-[repeat(auto-fill,minmax(116px,1fr))]'
+          : 'grid-cols-3 sm:grid-cols-4 desk:grid-cols-5',
         className,
       )}
     >
@@ -114,7 +125,11 @@ export function CardOption({
   onClick,
   selected,
   caption,
-}: {
+  ...props
+}: Pick<
+  ComponentProps<'button'>,
+  'onPointerEnter' | 'onPointerLeave' | 'onFocus' | 'onBlur' | 'aria-describedby'
+> & {
   type: string;
   label?: string;
   onClick: () => void;
@@ -123,6 +138,7 @@ export function CardOption({
 }) {
   return (
     <button
+      {...props}
       type="button"
       aria-label={label ?? rules.name(type)}
       aria-pressed={selected}
