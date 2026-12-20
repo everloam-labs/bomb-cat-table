@@ -15,7 +15,7 @@ function Status() {
     { s } = table;
   const deal = useGame((x) => x.dealing);
   const targeting = useGame((x) => x.choice.targeting);
-  if (deal) return '发牌中';
+  if (deal) return null;
   if (targeting) return '选择目标';
   if (s.phase === 'end') return s.p[s.winner!].name + ' 获胜';
   if (s.phase === 'reaction') {

@@ -1,4 +1,6 @@
-import { none, notify, open, patch, persistentTool, read, type Sheet } from '../app/store';
+import { motionEnabled, tableMotion, fromBottom, bottomMs } from './timing';
+import { useGame, none, notify, open, patch, persistentTool, read, type Sheet } from '../app/store';
+import { desktop } from '../app/desktop';
 import { addedCard } from './presentation';
 import { brain, onlineView, rules, sessions } from './core';
 import { inviteCode, memoryKey, remember, sessionItem, vault } from './storage';
@@ -45,7 +47,8 @@ export function startSolo(n: number, restored?: Session) {
   const table = soloView(solo);
   patch({ ...reset, table, solo, seats: n, round: read().round + 1, dealing, mode: 'solo' });
   if (!restored) vault.save(solo);
-  if (restored && solo.s.serial > 1) notify('已恢复上一局 · ' + n + ' 人桌');
+  if (restored && solo.s.serial > 1 && solo.s.phase !== 'end')
+    notify('已恢复上一局 · ' + n + ' 人桌');
   promptFor(table);
 }
 export function restore() {
@@ -59,7 +62,26 @@ export function home(mode: 'solo' | 'online' = 'solo') {
   }
   patch({ ...reset, mode, table: null, solo: null, room: null, round: read().round + 1 });
 }
-function promptFor(table: View) {
+// Let a live bomb land before moving the stock or covering the table. Opening
+// controls manually, a newer action or leaving the game cancels the pending cue.
+function afterHit(table: View, kind: Sheet, delay: number) {
+  const { round } = read();
+  const timer = window.setTimeout(() => {
+    unsubscribe();
+    open(kind);
+  }, delay);
+  const unsubscribe = useGame.subscribe((next) => {
+    if (
+      next.round !== round ||
+      next.table?.s.serial !== table.s.serial ||
+      next.panels.some((p) => p.kind === kind)
+    ) {
+      window.clearTimeout(timer);
+      unsubscribe();
+    }
+  });
+}
+function promptFor(table: View, previous?: View | null) {
   const { s } = table;
   let kind: Sheet | undefined;
   if (s.phase === 'end') kind = 'finish';
@@ -69,7 +91,18 @@ function promptFor(table: View) {
     else if (s.phase === 'reclaim') kind = 'reclaim';
     else if (s.event.mode === 'peek' && s.event.who === 0) kind = 'memory';
   }
-  if (kind) open(kind);
+  if (!kind) return;
+  if (
+    previous &&
+    s.serial === previous.s.serial + 1 &&
+    motionEnabled() &&
+    (kind === 'placement' || (kind === 'finish' && s.event.mode === 'out'))
+  ) {
+    const flight = tableMotion() && fromBottom(previous.s, s) ? bottomMs : 340;
+    const impact = kind === 'placement' ? 370 : desktop.matches ? 720 : 380;
+    return afterHit(table, kind, flight + impact);
+  }
+  open(kind);
 }
 function arriving(table: View) {
   const { table: prev, paused } = read();
@@ -108,14 +141,15 @@ export function receive(room: Room) {
       : read().panels;
     patch({ room, table, incoming: arriving(table), link: 'open', panels, ...updates });
   }
-  if (changed) promptFor(table);
+  if (changed) promptFor(table, next ? undefined : last);
 }
 export function commitSolo(game: Session) {
   if (read().solo !== game) return;
   const table = soloView(game);
+  const previous = read().table;
   vault.save(game);
   patch({ table, incoming: arriving(table), choice: none, tool: persistentTool(), panels: [] });
-  promptFor(table);
+  promptFor(table, previous);
 }
 function execute(game: Session, m: Move) {
   switch (m.action) {

@@ -3,7 +3,6 @@ import { handOf, rules } from '../game/core';
 import type { Card, View } from '../game/types';
 import {
   activeSeat,
-  dealCount,
   deckCount,
   eventLine,
   remainingBombs,
@@ -147,20 +146,22 @@ export function playerBoard(held: boolean) {
       actorSeat: null,
       alive: true,
       hand: table
-        ? handOf(table.s)
-            .slice(0, dealCount(table.s, 0, dealt))
-            .map((c, i) => ({ ...present(c.type), slot: 'h' + (i + 1), selected: false }))
+        ? Array.from({ length: dealt }, (_, i) => ({
+            slot: 'h' + (i + 1),
+            name: '翻牌中',
+            selected: false,
+          }))
         : [],
       opponents: table
         ? table.s.p.slice(1).map((p, i) => ({
             name: p.name,
             seat: i + 2,
             alive: true,
-            count: dealCount(table.s, i + 1, dealt),
+            count: p.h.length,
           }))
         : [],
       remaining: table ? deckCount(table.s, dealt) : null,
-      message: dealing ? '正在按座位发牌' : '选人数后开始发牌',
+      message: dealing ? '正在发手牌' : '选人数后开始发牌',
       recent: [],
       lastPlay: null,
       selected: [],

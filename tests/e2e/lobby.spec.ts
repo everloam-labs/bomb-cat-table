@@ -128,16 +128,25 @@ test('the music shortcut and menu share one saved switch without changing other 
   await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('opening animation can finish normally or be skipped', async ({ page }) => {
+test('opening and restarting reserve the controls until the deal finishes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
+  const checkOpening = async () => {
+    const commands = page.locator('#commands');
+    await expect(page.locator('[data-opening]')).toBeAttached();
+    await expect(page.locator('#current')).toHaveText('');
+    await expect(commands.locator('button')).toHaveCount(0);
+    await expect(page.locator('#hintline')).toHaveText('');
+    const before = await commands.boundingBox();
+    await expect(page.locator('#draw')).toBeEnabled();
+    await expect(page.locator('#current')).toHaveText('你先手');
+    expect(await commands.boundingBox()).toEqual(before);
+    await expect(page.locator('#hand')).toBeVisible();
+  };
   await page.locator('#lobbyStart').tap();
-  await expect(page.getByText('跳过发牌')).toBeVisible();
-  await expect(page.locator('#draw')).toBeEnabled();
+  await checkOpening();
   await page.getByRole('button', { name: '牌局设置' }).tap();
   await page.getByText('换人数').tap();
   await page.getByRole('button', { name: /开始 .* 人局/ }).tap();
-  await page.getByText('跳过发牌').tap();
-  await expect(page.locator('#draw')).toBeEnabled();
-  await expect(page.locator('#hand')).toBeVisible();
+  await checkOpening();
 });

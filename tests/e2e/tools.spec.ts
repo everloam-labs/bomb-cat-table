@@ -102,18 +102,39 @@ test('known cards are exposed only in their panel, even after restore', async ({
   expect(await invoke(page)).not.toHaveProperty('reveal');
 });
 
-test('a partly dealt table and an incoming draw only reveal cards that have landed', async ({
+test('opening cards arrive one by one but stay masked and locked until the hand opens', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
-  await page.locator('#lobbyStart').tap();
-  await expect.poll(async () => (await invoke(page)).hand.length).toBeGreaterThan(0);
-  const partial = await invoke(page);
-  expect(partial.hand.length).toBeLessThan(4);
-  expect(partial.actions).toEqual([]);
-  await page.getByText('跳过发牌').tap();
-  await expect(page.locator('#hand [data-type]')).toHaveCount(4);
+  const samples = await page.locator('#lobbyStart').evaluate(async (button: HTMLButtonElement) => {
+    const tool = window.playerTools.get('miao_read_table')!;
+    const samples: number[] = [];
+    button.click();
+    const start = performance.now();
+    do {
+      await new Promise(requestAnimationFrame);
+      const board = tool.execute({});
+      const count = board.hand.length;
+      const ready = !!document.getElementById('draw');
+      if (!ready && (board.actions.length || board.hand.some((c) => c.name !== '翻牌中')))
+        throw Error('Opening hand exposed before the spread finished');
+      if (samples.at(-1) !== count) samples.push(count);
+      if (ready) break;
+    } while (performance.now() - start < 2000);
+    return samples;
+  });
+  const count = await page.locator('#hand [data-type]').count();
+  expect(samples[0]).toBe(0);
+  expect(samples.some((n) => n > 0 && n < count)).toBe(true);
+  expect(samples.at(-1)).toBe(count);
+  const board = await invoke(page);
+  expect(board.actions).toContain('miao_select');
+  expect(board.hand.every((card) => card.name !== '翻牌中')).toBe(true);
+});
+
+test('an incoming draw only reveals the card that has landed', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   // Use a known safe opening draw instead of choosing a random deck.
   await restore(page, 0);
   const before = await invoke(page);

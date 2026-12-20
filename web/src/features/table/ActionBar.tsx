@@ -26,6 +26,7 @@ interface BarProps {
 }
 export function ActionBar({ primary, tone = 'gold', left, right, hint }: BarProps) {
   const busy = useGame((x) => x.waiting || x.paused || (!!x.room && x.link !== 'open'));
+  const empty = !primary && !left && !right && hint == null;
   function item(action: Action, main = false) {
     return (
       <Button
@@ -42,7 +43,15 @@ export function ActionBar({ primary, tone = 'gold', left, right, hint }: BarProp
   }
   return (
     <>
-      <div role="group" aria-label="牌桌操作" id="commands" className="flex justify-center gap-1.5">
+      <div
+        role="group"
+        aria-label="牌桌操作"
+        aria-hidden={empty}
+        id="commands"
+        className="flex justify-center gap-1.5"
+      >
+        {/* Reserve the same responsive height while the opening hand is in flight. */}
+        {empty && <span className="main-action" />}
         {left && item(left)}
         {primary && item(primary, true)}
         {right && item(right)}
@@ -51,7 +60,7 @@ export function ActionBar({ primary, tone = 'gold', left, right, hint }: BarProp
         id="hintline"
         className="flex w-full items-center justify-center text-center font-semibold text-[#e1ccb2]"
       >
-        {hint}
+        {empty ? <span aria-hidden className="h-lh" /> : hint}
       </div>
     </>
   );

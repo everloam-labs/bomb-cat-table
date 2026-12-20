@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import { SpeechBubble } from '../../ui/SpeechBubble';
 import { useGame, useTable } from '../../app/store';
 import type { Player } from '../../game/types';
-import { activeSeat, dealCount } from '../../game/presentation';
+import { activeSeat } from '../../game/presentation';
 import { rules } from '../../game/core';
 import { selected, chooseTarget } from '../../game/selection';
 import { Avatar } from '../../ui/Artwork';
@@ -22,7 +22,7 @@ function Opponent({
   const aimed = useGame((x) => x.choice.aim === seat);
   const speaking = useGame((x) => x.speaking.has((seat + (x.room?.mySeat ?? 0)) % s.n));
   const speech = useGame((x) => x.speech ?? x.table?.s.speech);
-  const count = useGame((x) => (x.dealing ? dealCount(s, seat, x.dealt) : player.h.length));
+  const count = player.h.length;
   const crowded = s.n >= 6;
   const active = activeSeat(table) === seat && player.alive;
   const eliminated = !player.alive && 'opacity-60 grayscale';

@@ -1,9 +1,11 @@
+import clsx from 'clsx';
 import { PawPrint } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { discardPose } from './cardMotion';
 import { useGame, useTable } from '../../app/store';
 import { remainingBombs, deckCount, flightTime } from '../../game/presentation';
 import { rules } from '../../game/core';
+import { bottomMs, resolvedBottom, tableMotion } from '../../game/timing';
 import { submit } from '../../game/round';
 import { inspect } from '../../game/selection';
 import { CardBack } from '../../ui/Artwork';
@@ -52,11 +54,14 @@ function Stock() {
     </div>
   );
 }
-function Discard() {
+function Discard({ compact }: { compact: boolean }) {
   const { s } = useTable();
-  const faces = s.face?.faces ?? [];
+  const taken = s.face?.mode === 'reclaim' || (s.face?.mode === 'defuse' && s.phase !== 'defuse');
+  const faces = taken ? s.discard.slice(-1).map((c) => c.type) : (s.face?.faces ?? []);
   const speed = useGame((x) => (x.room ? 1 : x.speed));
   const reduced = useReducedMotion();
+  const bottom =
+    (s.event.mode === 'defuse' || s.event.mode === 'out') && resolvedBottom(s) && tableMotion();
   const stack = s.discard.slice(-faces.length - 3).slice(0, -faces.length);
   return (
     <div className="pile relative flex items-center justify-center" id="centerPlay">
@@ -67,8 +72,13 @@ function Discard() {
         </div>
       ) : (
         <>
-          <span className="absolute -top-[2.1em] w-max max-w-[135%] truncate rounded-full bg-ink/70 px-2 text-cream">
-            {s.p[s.face!.who]?.name} · {rules.name(faces.at(-1)!)}
+          <span
+            className={clsx(
+              'absolute -top-[2.1em] w-max truncate rounded-full bg-ink/70 px-2 text-cream',
+              compact ? 'max-w-[max(135%,120px)]' : 'max-w-[135%]',
+            )}
+          >
+            {taken ? '弃牌堆' : s.p[s.face!.who]?.name} · {rules.name(faces.at(-1)!)}
           </span>
           {stack.map((c, i) => (
             <span
@@ -86,16 +96,17 @@ function Discard() {
         {faces.map((type, i) => {
           const { angle, dx, scale } = discardPose(i, faces.length);
           const { delay, duration } = flightTime(speed, i);
+          const arrival = bottom ? bottomMs + i * 140 : delay + duration;
           const placement = { rotate: angle, x: dx * 100 + '%', scale };
           return (
             <motion.button
               key={s.face!.num + '-' + i}
               className="absolute w-full"
-              initial={reduced ? false : { ...placement, opacity: 0 }}
+              initial={reduced || taken ? false : { ...placement, opacity: 0 }}
               animate={{ ...placement, opacity: 1 }}
               transition={{
                 duration: 0.05,
-                delay: reduced ? 0 : Math.max(0, (delay + duration - 43) / 1000),
+                delay: reduced ? 0 : Math.max(0, (arrival - 43) / 1000),
               }}
               aria-label={'查看' + rules.name(type)}
               onClick={() => inspect(type)}
@@ -119,7 +130,7 @@ export function Board() {
     >
       <div className="flex items-center justify-center gap-[clamp(26px,10vw,115px)] flat:gap-[5vw]">
         <Stock />
-        <Discard />
+        <Discard compact={false} />
       </div>
       {s.phase === 'defuse' && (
         <div className="defuse-notice absolute bottom-1 rounded-full bg-ink/95 px-3 py-1 text-sm text-gold">

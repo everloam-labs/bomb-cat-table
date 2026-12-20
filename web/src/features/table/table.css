@@ -202,3 +202,16 @@
     }
   }
 }
+
+/* The original stock still owns the hit target while its packets move. */
+.table-scene:has([data-covers-stock]) #stock {
+  opacity: 0;
+}
+
+/* Keep the public reveal legible without dimming the seats or controls. */
+.table-scene:has([data-effect='catomic'], [data-effect='search']) #stage .pile {
+  opacity: 0.18;
+}
+.table-scene:has([data-effect='catomic'], [data-effect='search']) #stage .pile > span:first-child {
+  visibility: hidden;
+}

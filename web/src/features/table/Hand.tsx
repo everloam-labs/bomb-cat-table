@@ -1,9 +1,9 @@
 import { motion } from 'motion/react';
 import clsx from 'clsx';
-import { dealCount } from '../../game/presentation';
 import { TurningCard } from './TurningCard';
 import { handOf, rules } from '../../game/core';
 import { useTable, useGame } from '../../app/store';
+import { CardLift, useCardPreview } from '../../ui/CardLift';
 import type { Card } from '../../game/types';
 import { fanPose, handSpring } from './cardMotion';
 import { DragPreview } from './DragPreview';
@@ -15,58 +15,68 @@ function HandCard({
   index,
   count,
   indexed,
+  preview,
+  offset,
 }: {
   card: Card;
   index: number;
   count: number;
   indexed: boolean;
+  preview: ReturnType<typeof useCardPreview>;
+  offset: number;
 }) {
   const selected = useGame((x) => x.choice.ids.includes(card.id));
   const dealing = useGame((x) => x.dealing);
-  const pending = useGame((x) => x.dealing && index >= dealCount(x.table!.s, 0, x.dealt));
   const incoming = useGame((x) => x.incoming === card.id);
   const { drag, x, y, handlers } = useCardGesture(card);
   const { angle, rise } = fanPose(index, count);
+  const lifted = preview.active === card.id && !drag && !dealing && !incoming;
   return (
     <>
       <motion.button
         type="button"
         {...handlers}
+        {...(!dealing && !incoming && preview.bind(card.id))}
         id={'hand-' + card.id}
         data-hand-id={card.id}
         data-act="pick"
         aria-label={
-          pending || incoming ? '翻牌中' : rules.name(card.type) + '，' + rules.C[card.type].hint
+          dealing || incoming ? '翻牌中' : rules.name(card.type) + '，' + rules.C[card.type].hint
         }
         aria-pressed={selected}
         disabled={dealing || incoming}
         className={clsx(
-          'hand-card relative shrink-0 rounded-[8%] select-none focus-visible:z-20',
-          (pending || incoming) && 'invisible',
+          'hand-card group relative z-0 shrink-0 rounded-[8%] select-none focus-visible:outline-none',
+          (dealing || incoming) && 'invisible',
           drag && 'opacity-30',
           count > 6 ? 'touch-pan-x' : 'touch-none',
-          count <= 4 && (selected ? 'z-10' : 'hover:z-10'),
         )}
         initial={false}
         layout="position"
         layoutDependency={count + '-' + index}
         transition={handSpring}
-        whileHover={{ scale: selected ? 1.018 : 1.04 }}
         whileTap={{ scale: 0.985 }}
       >
-        <motion.span
-          className="block perspective-[900px]"
-          initial={false}
-          animate={{ y: selected ? -14 : rise, rotate: selected ? 0 : angle }}
-          transition={handSpring}
+        <CardLift
+          className="perspective-[900px] group-aria-pressed:pointer-events-auto pointer-coarse:pointer-events-auto"
+          pose={{
+            x: offset,
+            y: selected ? -14 : lifted ? -9 : rise,
+            rotate: selected || lifted ? 0 : angle,
+            scale: lifted ? (selected ? 1.015 : 1.035) : 1,
+          }}
         >
-          <TurningCard
-            type={card.type}
-            covered={pending || incoming}
-            selected={selected}
-            indexed={indexed}
-          />
-        </motion.span>
+          {dealing ? (
+            <span className="block aspect-[.69]" />
+          ) : (
+            <TurningCard
+              type={card.type}
+              covered={incoming}
+              selected={selected}
+              indexed={indexed}
+            />
+          )}
+        </CardLift>
       </motion.button>
       <DragPreview drag={drag} x={x} y={y} type={card.type} />
     </>
@@ -76,7 +86,9 @@ function HandCard({
 export function Hand() {
   const { s } = useTable();
   const cards = handOf(s);
-  const { row, overlap, onScroll } = useHandRail(s);
+  const { row, overlap, onScroll, previewOffset } = useHandRail(s);
+  const preview = useCardPreview();
+  const active = cards.findIndex((card) => card.id === preview.active);
   return (
     <div
       id="scrollHand"
@@ -101,6 +113,8 @@ export function Hand() {
             index={i}
             count={cards.length}
             indexed={overlap && i < cards.length - 1}
+            preview={preview}
+            offset={previewOffset(i, active)}
           />
         ))}
       </div>

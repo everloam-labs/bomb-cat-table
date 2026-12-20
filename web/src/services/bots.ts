@@ -1,3 +1,4 @@
+import { motionBeat } from '../game/timing';
 import { useEffect } from 'react';
 import { brain, opening, rules } from '../game/core';
 import { commitSolo, contexts } from '../game/round';
@@ -113,7 +114,10 @@ function schedule(game: Session, speed: number, enabled: boolean) {
       } else if (!game.advanceBots()) return;
       commitSolo(game);
     },
-    active && !reaction && ['turn', 'defuse'].includes(s.phase) ? Math.min(320, beat) : beat,
+    Math.max(
+      motionBeat(s),
+      active && !reaction && ['turn', 'defuse'].includes(s.phase) ? Math.min(320, beat) : beat,
+    ),
   );
   return () => {
     clearTimeout(timer);

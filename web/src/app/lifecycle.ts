@@ -1,3 +1,4 @@
+import { bottomMs, fromBottom } from '../game/timing';
 import { useEffect } from 'react';
 import { read, patch, useGame, back } from './store';
 import { cancelTarget } from '../game/selection';
@@ -53,8 +54,14 @@ export function initialize() {
     if (current.incoming !== previous.incoming) {
       clearTimeout(landing);
       // Suspended animations must never lock a card.
-      if (current.incoming !== undefined)
-        landing = window.setTimeout(() => patch({ incoming: undefined }), 460);
+      if (current.incoming !== undefined) {
+        const bottom =
+          previous.table && current.table && fromBottom(previous.table.s, current.table.s);
+        landing = window.setTimeout(
+          () => patch({ incoming: undefined }),
+          bottom ? bottomMs + 150 : 460,
+        );
+      }
     }
     const spoken = current.room?.state?.speech;
     if (spoken !== previous.room?.state?.speech) {

@@ -10,13 +10,19 @@ export function useHandRail(s: State) {
   const previous = useRef(s);
   const landingOffset = useRef(0);
   const row = useRef<HTMLDivElement>(null);
-  const [overlap, set] = useState(false);
+  const [spacing, setSpacing] = useState({ cover: 0, room: 0, step: 0 });
   useLayoutEffect(() => {
     const rail = row.current;
     if (!rail) return;
     const measure = () => {
-      const card = rail.children[1];
-      set(Boolean(card && parseFloat(getComputedStyle(card).marginLeft) < -8));
+      const card = rail.children[1] as HTMLElement | undefined;
+      const cover = card ? Math.max(0, -parseFloat(getComputedStyle(card).marginLeft)) : 0;
+      const free = (rail.parentElement!.clientWidth - rail.offsetWidth) / 2;
+      // Keep each face within half an exposed card of its original hit area.
+      const exposed = card ? card.offsetWidth - cover : 0;
+      const gap = Math.min(cover + 4, exposed / 2);
+      const step = count > 2 && cover > 0 ? Math.min(4, gap / (count - 2)) : 0;
+      setSpacing({ cover, room: Math.max(0, Math.min(8, free)), step });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -48,5 +54,14 @@ export function useHandRail(s: State) {
       patch({ incoming: undefined });
     }
   };
-  return { row, overlap, onScroll };
+  function previewOffset(index: number, active: number) {
+    if (active < 0) return 0;
+    if (!spacing.step || active === count - 1) {
+      return Math.sign(index - active) * spacing.room;
+    }
+    // The card on the right covers this one. Borrow a few pixels from each
+    // other gap, keeping both ends fixed so previewing never scrolls the rail.
+    return (index <= active ? -index : count - 1 - index) * spacing.step;
+  }
+  return { row, overlap: spacing.cover > 8, onScroll, previewOffset };
 }

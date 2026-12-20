@@ -28,14 +28,7 @@ export function Commands() {
   const cards = selected(table, choice.ids);
   const last = cards.at(-1);
   const kind = rules.classify(cards);
-  if (dealing)
-    return (
-      <ActionBar
-        tone="mint"
-        primary={{ label: '跳过发牌', run: () => patch({ dealing: false }) }}
-        hint="正在发牌…"
-      />
-    );
+  if (dealing) return <ActionBar />;
   if (s.phase === 'end')
     return <ActionBar primary={{ label: '查看结算', run: () => open('finish') }} />;
   if (!table.humanAction())
