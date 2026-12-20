@@ -1,15 +1,19 @@
 import { defineConfig, normalizePath } from 'vite';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 
 const source = (name: string) => normalizePath(path.resolve(import.meta.dirname, name));
-const assets = (dir: string) => ({
-  src: source('dist/' + dir + (dir === 'art' ? '/*.{svg,png}' : '/*')),
+const assets = (dir: string, pattern = '*') => ({
+  src: source('dist/' + dir + '/' + pattern),
   dest: dir,
   rename: { stripBase: true as const },
 });
+const { C } = createRequire(import.meta.url)('./dist/engine.js');
+const art = assets('art', '*.{svg,png}');
+const defuse = assets('art', C.defuse.art + '.svg');
 
 // dist/ includes historical pages exercised by the compatibility tests.
 // Only ship the shared rule/media modules and original art listed here.
@@ -33,7 +37,14 @@ export default defineConfig({
     tailwindcss(),
     viteStaticCopy({
       targets: [
-        ...['art', 'sfx', 'pwa'].map(assets),
+        { ...art, src: [art.src, '!' + defuse.src] },
+        {
+          ...defuse,
+          // The handwritten “忍着点” and its arrow are paths on mint paper.
+          transform: (svg) => svg.replaceAll('stroke="#abebec"', 'stroke="#103e43"'),
+        },
+        assets('sfx'),
+        assets('pwa'),
         { src: source('dist/manifest.webmanifest'), dest: '.', rename: { stripBase: true } },
         {
           src: [
