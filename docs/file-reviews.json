@@ -1,0 +1,81 @@
+{
+  "dist/table.js": {
+    "decision": "keep",
+    "hash": "6f1a8360c7ff4f2ffc57a12f218eba005bba65245729036f1e3aec2c66f293de",
+    "reason": "原版浏览器脚本用作历史交互回放基线。拆动全局脚本的加载顺序会使基线失效。新 Web 已分为 React 组件与服务。",
+    "boundary": "旧 DOM 仅在 tools/surface.cjs 的 VM 载入。Vite 按白名单复制资源，禁止打包此入口。",
+    "verification": "node --test tests/online-and-drag.test.cjs 与 npm run test:web -- api.spec.ts",
+    "revisit": "原版回放迁完时检查所有依赖路径，再一并移除历史入口。"
+  },
+  "dist/style.css": {
+    "decision": "keep",
+    "hash": "1a00857f7156a7bdbb5ed14c9f881533bec6190a77b8e32cbf624098cc134c9c",
+    "reason": "保留原有视觉和首屏断言的输入，改写这些选择器会改变基线。新站的样式独立使用 Tailwind。",
+    "boundary": "旧样式只供原版测试读取。Web 样式入口为 web/src/styles/theme.css。",
+    "verification": "node --test tests/first-paint.test.cjs tests/shared-card-meta.test.cjs 与 npm run test:web -- api.spec.ts",
+    "revisit": "首屏和卡牌断言全部迁移至新入口后，连同历史页面清理。"
+  },
+  "tests/ai-bot.test.cjs": {
+    "decision": "keep",
+    "hash": "04115e54875762fb4afb2f3d457e7f986047b2d919dbb00d79abe7e96085ef60",
+    "reason": "原套件涵盖策略、可见性、限流和复盘。保留完整断言验证本次 Node 模块重构，避免边改实现边改验收标准。",
+    "boundary": "后续可按请求投影与额度、引擎决策、复盘数据集分文件，优先抽出回环服务器和模拟上游。新界面联测已单独放在 tests/e2e/api.spec.ts。",
+    "verification": "node --test tests/ai-bot.test.cjs",
+    "revisit": "下次扩展 AI 用例前先按这三个边界迁移，核对原断言和用例总数。"
+  },
+  "minigame/scenes/table-scene.js": {
+    "decision": "keep",
+    "hash": "501859333254ecda80df11d06b8745f36a3332edbfa64672bf6bcf32a79e6ac2",
+    "reason": "本次明确保留微信客户端。场景的触摸目标和 Canvas 绘制共享帧状态，脱离微信专项验收拆分会有交互风险。",
+    "boundary": "后续微信任务可沿场景生命周期、布局与命中、手牌交互和弹层拆分，规则仍来自同步核心。",
+    "verification": "node --test tests/minigame-table.test.cjs tests/minigame-parity.test.cjs tests/wechat-transport.test.cjs",
+    "revisit": "首次修改微信牌桌前复审，在开发者工具和真机做五屏对照与手势验证。"
+  },
+  "tests/multiplayer.test.cjs": {
+    "decision": "keep",
+    "hash": "1ac7ddaa92939ce6b6a2abfd1ac8808950b38d3f07eeb8fa5c9b3cb86f5d4726",
+    "reason": "联机回归是原协议的对照。服务已按能力拆分，独立加入真实客户端与整局托管测试，避免同时改变原协议用例。",
+    "boundary": "后续抽出虚拟时钟和房间夹具，拆为成员重连、可见状态与回合调度三组。",
+    "verification": "node --test tests/multiplayer.test.cjs tests/room-simulation.test.cjs tests/wechat-transport.test.cjs"
+  },
+  "tests/online-and-drag.test.cjs": {
+    "decision": "keep",
+    "hash": "3de0bb903435af27d6f0301cee6f9dff2969bdf03c9afc37c78d6367139ec931",
+    "reason": "保留原版 VM 中套接字与拖牌的交互契约。React 使用独立的 connection、rooms 和 gameplay 浏览器套件。"
+  },
+  "minigame/scenes/lobby-scene.js": {
+    "decision": "keep",
+    "hash": "84e37a60e65d388a4c6656be0a24cc273a7747d24f1386fc44a47699ee913c7d",
+    "reason": "微信大厅及首屏触摸处理未纳入本次修改，后续同平台任务中再审查场景和网络事件的分工。"
+  },
+  "dist/engine.js": {
+    "decision": "keep",
+    "hash": "a4cdcd615ae2c91bf02935f3b9a9fab7089c277e1aea42d0f5987e032169048b",
+    "reason": "Web、Node 和微信复用同一份确定性状态机。拆分会改变 UMD 加载和微信同步边界，本次保持规则及模块结构不动。"
+  },
+  "tests/minigame-platform.test.cjs": {
+    "decision": "keep",
+    "hash": "94658e9b54a7e29af76bd0e10b0034ef46781bce8d5b7ee23f1b9d3508fcc41f",
+    "reason": "微信适配器的加载、存储和生命周期测试使用同一套 wx 替身，保留原始兼容性基线。"
+  },
+  "dist/motion.js": {
+    "decision": "keep",
+    "hash": "ec1ee9857c7fe0811f8c83869b62bf193fcdf7861065ab6b6bd28b0a2abbf875",
+    "reason": "旧动画回归使用的时间线实现，未进入新 Web 构建。线上入口的动效复用 Motion 和统一发牌计划。"
+  },
+  "tests/rtc.test.cjs": {
+    "decision": "keep",
+    "hash": "a8d7f4052348d9ff81dea0a0d23568289eaff3ef202c4652e95c103f0c8a3190",
+    "reason": "同一套 WebRTC 替身覆盖通话和清理流程，保留作为替换 SDP 实现的对照。浏览器配对另在 rooms.spec.ts。"
+  },
+  "tests/minigame-table.test.cjs": {
+    "decision": "keep",
+    "hash": "5b214ee1df30ab9c53c59f1cdb79069fa0d7289b8683af2530b934e69a94417f",
+    "reason": "微信牌桌场景的手势、状态与绘制共享测试夹具，本次只验证兼容性。"
+  },
+  "tests/minigame-lobby.test.cjs": {
+    "decision": "keep",
+    "hash": "4b0d34f63ed07182276d499068b6fb0c574a86dead59cc1b19c2c129c11eb1dd",
+    "reason": "微信大厅入口、触摸和资源加载的回归基线，与本次 Web 大厅测试保持独立。"
+  }
+}
