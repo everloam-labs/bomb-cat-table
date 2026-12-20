@@ -17,38 +17,78 @@ const poses = [
   { x: 96, y: 23, angle: 25, z: 1, scale: 0.84 },
 ];
 
+const rest = { x: '0%', y: '0%', rotate: 0, scale: 1 };
+
+// The button keeps its original tilt and layer. Slide the face out along that tilt.
+function fanOffset(index: number, active: number | null) {
+  if (active === null) return rest;
+  const selected = poses[active];
+  const side = Math.sign(selected.x);
+  const card = poses[index];
+  if (index === active) {
+    if (!side) return { ...rest, y: '-10%', rotate: -card.angle, scale: 1.045 };
+    const outer = index === 0 || index === poses.length - 1;
+    return {
+      x: side * 8 + '%',
+      y: outer ? '-39%' : '-24%',
+      rotate: side * 5 - card.angle,
+      scale: 1.02 / card.scale,
+    };
+  }
+  if (!side) return rest;
+  // Give the selected card room, keeping the bottom edges slightly overlapped.
+  if (!card.x) return { ...rest, x: -side * 20 + '%' };
+  if (Math.sign(card.x) !== side) return { ...rest, x: -side * 12 + '%' };
+  if (Math.abs(card.x) > Math.abs(selected.x)) return { ...rest, x: side * 12 + '%' };
+  return { ...rest, x: -side * 36 + '%', rotate: -side * 9 };
+}
+
 export function Fan() {
   const [quote, show] = useState(center);
+  const [active, setActive] = useState<number | null>(null);
   const reduce = useReducedMotion();
   return (
     <div className="relative mx-auto flex w-full flex-col items-center justify-end gap-2 desk:translate-y-[12%]">
       <div className="relative grid h-[clamp(135px,20dvh,190px)] w-full place-items-center short:h-[125px] desk:h-[min(28vw,34dvh,310px)] flat:h-[145px]">
         {spread.map((type, i) => {
           const p = poses[i];
-          const lift = reduce
-            ? {}
-            : { y: p.y - 13 + '%', rotate: p.angle * 0.6, scale: p.scale * 1.07, zIndex: 6 };
+          function preview() {
+            if (!type) return;
+            show(type);
+            setActive(i);
+          }
+          function release() {
+            setActive((current) => (current === i ? null : current));
+          }
           return (
             <motion.button
               type="button"
               key={type ?? 'back'}
               disabled={!type}
-              onFocus={() => type && show(type)}
-              onPointerEnter={() => type && show(type)}
+              onFocus={(event) => {
+                if (event.currentTarget.matches(':focus-visible')) preview();
+              }}
+              onBlur={release}
+              onPointerEnter={preview}
+              onPointerLeave={release}
+              onPointerCancel={release}
               onClick={() => {
                 if (type) {
                   show(type);
                   cue('lift');
                 }
               }}
-              initial={false}
-              animate={{ x: p.x + '%', y: p.y + '%', rotate: p.angle, scale: p.scale, zIndex: p.z }}
-              whileHover={lift}
-              whileTap={lift}
-              transition={{ type: 'spring', stiffness: 320, damping: 18 }}
-              className="absolute top-[8%] w-[min(23vw,10.5dvh)] rounded-lg short:w-[min(21vw,10dvh)] desk:w-[min(10.8vw,17dvh,156px)] flat:w-[min(11vw,20dvh)]"
+              style={{ x: p.x + '%', y: p.y + '%', rotate: p.angle, scale: p.scale, zIndex: p.z }}
+              className="group absolute top-[8%] w-[min(23vw,10.5dvh)] rounded-lg focus-visible:outline-none short:w-[min(21vw,10dvh)] desk:w-[min(10.8vw,17dvh,156px)] flat:w-[min(11vw,20dvh)]"
             >
-              {type ? <CardView type={type} compact /> : <CardBack className="w-full" />}
+              <motion.span
+                initial={false}
+                animate={fanOffset(i, reduce ? null : active)}
+                transition={{ type: 'spring', stiffness: 230, damping: 29 }}
+                className="pointer-events-none block rounded-[8%/5.5%] group-hover:pointer-events-auto group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-gold"
+              >
+                {type ? <CardView type={type} compact /> : <CardBack className="w-full" />}
+              </motion.span>
             </motion.button>
           );
         })}
