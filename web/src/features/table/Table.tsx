@@ -1,3 +1,7 @@
+import { useState } from 'react';
+import { selected } from '../../game/selection';
+import { rules } from '../../game/core';
+import { PreviewTarget, type DragTarget } from './Targeting';
 import clsx from 'clsx';
 import { Eye, Layers } from 'lucide-react';
 import { useGame, useTable, back, open } from '../../app/store';
@@ -19,9 +23,14 @@ function Status() {
   const table = useTable(),
     { s } = table;
   const deal = useGame((x) => x.dealing);
-  const targeting = useGame((x) => x.choice.targeting);
+  const choice = useGame((x) => x.choice);
   if (deal) return null;
-  if (targeting) return '选择目标';
+  if (choice.targeting) {
+    const kind = rules.classify(selected(table, choice.ids));
+    const who = choice.aim === undefined ? undefined : s.p[choice.aim];
+    if (!kind || !who) return '点头像选择对手';
+    return rules.name(kind) + ' · ' + who.name;
+  }
   if (s.phase === 'end') return s.p[s.winner!].name + ' 获胜';
   if (s.phase === 'reaction') {
     if (!table.humanAction()) return '等待回应…';
@@ -47,6 +56,7 @@ export function Table({ action }: { action?: TableAction | 'finish' }) {
 function Play({ action }: { action?: TableAction }) {
   const { s } = useTable();
   const placement = usePlacementExit(action);
+  const [drag, setDrag] = useState<DragTarget>();
   const aim = useGame((x) => x.choice.aim);
   const busy = useGame((x) => x.dealing || x.choice.targeting || x.waiting);
   const title =
@@ -68,7 +78,7 @@ function Play({ action }: { action?: TableAction }) {
   return (
     <EmoteLayoutProvider>
       <RevealControls />
-      <Opponents />
+      <Opponents drag={drag} />
       <Board action={action} placement={placement} />
       <PlayLog />
       <section
@@ -113,7 +123,9 @@ function Play({ action }: { action?: TableAction }) {
         </div>
         <Commands action={action} />
       </section>
-      <Hand action={action} />
+      <PreviewTarget.Provider value={setDrag}>
+        <Hand action={action} />
+      </PreviewTarget.Provider>
       <Flights returningBomb={!!placement?.confirmed} />
     </EmoteLayoutProvider>
   );
