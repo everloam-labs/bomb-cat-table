@@ -4,12 +4,13 @@ import { memo } from 'react';
 import { SpeechBubble } from '../../ui/SpeechBubble';
 import { open, useGame, useTable } from '../../app/store';
 import type { Player, State } from '../../game/types';
-import { activeSeat } from '../../game/presentation';
+import { activeSeat, defusedCount } from '../../game/presentation';
 import { rules } from '../../game/core';
 import { selected, chooseTarget } from '../../game/selection';
 import { SeatHand } from './SeatHand';
 import { Avatar } from '../../ui/Artwork';
 import { PlayerName } from '../../ui/PlayerName';
+import { BombMark } from './BombMark';
 import { Sticker } from './Social';
 
 function badgeFor(player: Player, active: boolean, s: State) {
@@ -28,6 +29,7 @@ const Opponent = memo(function Opponent({
   name,
   avatar,
   count,
+  bombed,
   alive,
   shown,
   active,
@@ -42,6 +44,7 @@ const Opponent = memo(function Opponent({
   name: string;
   avatar: number;
   count: number;
+  bombed: number;
   alive: boolean;
   shown: boolean;
   active: boolean;
@@ -86,6 +89,7 @@ const Opponent = memo(function Opponent({
           speaking={speaking}
           className={clsx('seat-avatar', eliminated)}
         />
+        {bombed > 0 && <BombMark count={bombed} name={name} crowded={crowded} />}
         {aimed && cue && (
           <span
             aria-hidden
@@ -171,6 +175,7 @@ export function Opponents({ drag }: { drag?: DragTarget }) {
           name={p.name}
           avatar={p.avatar ?? i + 1}
           count={p.h.length}
+          bombed={p.alive ? defusedCount(s, i + 1) : 0}
           alive={p.alive}
           active={active === i + 1 && p.alive}
           shown={!!p.publicHand}

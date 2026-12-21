@@ -37,6 +37,15 @@ export function remainingBombs(table: View) {
   return Math.max(0, table.alive() - 1 - Number(table.s.phase === 'defuse'));
 }
 
+export function defusedCount(s: State, seat: number) {
+  const count = s.p[seat]?.defusedCount;
+  if (typeof count === 'number' && Number.isInteger(count)) return count;
+  return s.log.reduce(
+    (sum, event) => sum + Number(event.who === seat && event.mode === 'defuse'),
+    0,
+  );
+}
+
 export const requestTypes = rules.keys.filter((type) => type !== 'bomb');
 
 export function discardChoices(table: View) {

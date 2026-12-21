@@ -7,12 +7,13 @@ import { fitsEmoteCaption } from './emoteLayout';
 import { EmoteFace } from './EmoteFace';
 import { MusicToggle } from './MusicToggle';
 import { useGame, useTable } from '../../app/store';
-import { activeSeat } from '../../game/presentation';
+import { activeSeat, defusedCount } from '../../game/presentation';
 import { brain } from '../../game/core';
 import { canEmote, emote } from '../../services/bots';
 import { Artwork, Avatar } from '../../ui/Artwork';
 import { SpeechBubble } from '../../ui/SpeechBubble';
 import { VoiceMenu } from '../../ui/VoiceMenu';
+import { BombMark } from './BombMark';
 
 function EmoteIcon({
   id,
@@ -151,6 +152,7 @@ export function Self() {
   const table = useTable(),
     { s } = table;
   const speaking = useGame((x) => x.speaking.has(x.room?.mySeat ?? 0));
+  const bombed = s.p[0].alive ? defusedCount(s, 0) : 0;
   return (
     <div className="flex w-max items-center gap-1">
       <div className="relative" id="self">
@@ -160,6 +162,7 @@ export function Self() {
           active={activeSeat(table) === 0}
           className="size-7 desk:size-10"
         />
+        {bombed > 0 && <BombMark count={bombed} name="你" self />}
         <Sticker seat={0} />
       </div>
       <Emotes />

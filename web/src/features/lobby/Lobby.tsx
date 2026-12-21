@@ -14,6 +14,7 @@ import { Lanterns } from './Fan';
 import { Showcase } from './Showcase';
 import type { ReferencePage } from './useLobbyReference';
 import { Friends } from './Friends';
+import { PwaLobbyBar } from '../panels/InstallGuide';
 
 function Solo() {
   const n = useGame((x) => x.seats);
@@ -163,6 +164,7 @@ export function Lobby({ reference }: { reference?: ReferencePage }) {
             </Tabs.Content>
           </Tabs.Root>
           {!inRoom && <Dock reference={reference} />}
+          {!inRoom && <PwaLobbyBar />}
         </div>
       </div>
     </section>

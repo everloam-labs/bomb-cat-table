@@ -1,4 +1,3 @@
-import clsx from 'clsx';
 import { ChevronRight } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import { open, patch, useGame, useTable } from '../../app/store';
@@ -7,6 +6,7 @@ import { eventLine } from '../../game/presentation';
 import type { PlayEvent } from '../../game/types';
 import { Avatar } from '../../ui/Artwork';
 import { CardView } from '../../ui/CardView';
+import { LogLine, useLogTokens } from './PlayLog';
 
 // Both clients number the viewer as seat zero. An attack is recorded against
 // the receiving seat. A stolen card is identified only for the two parties.
@@ -36,6 +36,7 @@ function locate(value: number) {
 
 export function HistoryList() {
   const { s } = useTable();
+  const tokens = useLogTokens();
   const panel = useGame((x) => x.panels[1]);
   const personal = panel?.kind === 'highlights';
   const selected = panel?.value;
@@ -77,10 +78,8 @@ export function HistoryList() {
             ) : (
               <Avatar index={s.p[e.who]?.avatar ?? e.who} className="size-9 desk:size-11" />
             )}
-            <span
-              className={clsx(['out', 'defuse', 'nope', 'attack'].includes(e.mode) && 'text-gold')}
-            >
-              {line}
+            <span className="text-[#fff9ee]/85">
+              <LogLine line={line} tokens={tokens} who={e.who} />
             </span>
             {personal ? (
               <button

@@ -27,7 +27,8 @@ export type Sheet =
   | 'finish'
   | 'reveal'
   | 'shown'
-  | 'trace';
+  | 'trace'
+  | 'install';
 export type Panel = { kind: Sheet; card?: string; value?: number; order?: number[] };
 export type Link = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'offline';
 export interface VoiceState {
