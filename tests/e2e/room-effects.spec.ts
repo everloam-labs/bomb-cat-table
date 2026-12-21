@@ -1,5 +1,4 @@
-import type { Page, WebSocketRoute } from '@playwright/test';
-import type { Card, Room } from '../../web/src/game/types';
+import { privateRoom } from './private-room';
 import { test, expect } from './fixtures';
 
 test.use({
@@ -9,70 +8,6 @@ test.use({
   deviceScaleFactor: 1,
   reducedMotion: 'no-preference',
 });
-
-// Deliver actual rotated, masked snapshots, controlling just the transport
-// and the reaction deadline to make every seat's observation reproducible.
-async function privateRoom(page: Page, seed: number, seat = 1) {
-  const { createRoom } = require('../../server/room-core.cjs');
-  const { rand } = require('../helpers.cjs');
-  let resolve: () => void;
-  const room = createRoom('ABCD', {
-    rng: rand(seed),
-    now: () => 1000,
-    scheduleTimer: (cb: () => void) => (resolve = cb),
-  });
-  const seats = ['布丁', '花卷', '小九'].map((name) => room.join({ name }).token);
-  const host = seats[0],
-    viewer = seats[seat];
-  room.configure(host, { maxSeats: 3, fillBots: false });
-  room.start(host);
-  const snapshot = (): Room => room.snapshotFor(viewer);
-  let peer: WebSocketRoute;
-  function broadcast() {
-    const data = snapshot();
-    expect(data.state!.deck.every((c) => c === null)).toBe(true);
-    peer.send(JSON.stringify(data));
-  }
-  await page.routeWebSocket(/\/ws\?room=/, (route) => {
-    peer = route;
-    route.onMessage((msg) => {
-      const m = JSON.parse(String(msg));
-      if (m.type === 'join') {
-        route.send(JSON.stringify({ type: 'joined', code: room.code, token: viewer }));
-        broadcast();
-      } else if (m.type === 'toggleTakeover') {
-        expect(room.toggleTakeover(viewer, m.seat).ok).toBe(true);
-        broadcast();
-      } else if (m.type === 'act') {
-        expect(room.act(viewer, m).ok).toBe(true);
-        broadcast();
-      }
-    });
-  });
-  await page.goto('/?room=' + room.code);
-  await page.locator('#joinRoomBtn').click();
-  await expect(page.locator('#arena')).toBeVisible();
-  return {
-    snapshot,
-    broadcast,
-    draw: () => {
-      expect(room.act(host, { action: 'draw' }).ok).toBe(true);
-      broadcast();
-    },
-    hide: () => {
-      expect(room.act(host, { action: 'hide', at: 0 }).ok).toBe(true);
-      broadcast();
-    },
-    resolveAction: async (type: string) => {
-      const card = room.snapshotFor(host).state.p[0].h.find((c: Card) => c.type === type);
-      expect(room.act(host, { action: 'play', ids: [card.id] }).ok).toBe(true);
-      broadcast();
-      await expect(page.locator('#centerPlay button [data-type="' + type + '"]')).toBeAttached();
-      resolve();
-      broadcast();
-    },
-  };
-}
 
 test('a guest can only delegate their own seat and still sees room controls', async ({ page }) => {
   const guest = await privateRoom(page, 3);

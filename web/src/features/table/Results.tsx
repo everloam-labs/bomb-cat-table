@@ -5,6 +5,7 @@ import { rankOf } from '../../game/presentation';
 import { home, startSolo } from '../../game/round';
 import { leaveRoom, startRoom } from '../../services/rooms';
 import { Avatar, CardBack } from '../../ui/Artwork';
+import { PlayerName } from '../../ui/PlayerName';
 import { Button } from '../../ui/Button';
 import { VoiceMenu } from '../../ui/VoiceMenu';
 import { WinnerHand } from '../panels/SharedHands';
@@ -54,10 +55,7 @@ function Champion() {
           '你赢了！'
         ) : (
           <>
-            <span className="truncate" title={winner.name}>
-              {winner.name}
-            </span>{' '}
-            获胜
+            <PlayerName name={winner.name} /> 获胜
           </>
         )}
       </h1>

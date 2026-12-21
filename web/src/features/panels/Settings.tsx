@@ -8,6 +8,8 @@ import { BrainSwitch } from '../../ui/BrainSwitch';
 import { useAudio, toggleTrack, setVolume, type TrackId } from '../../services/audio';
 import { invite, leaveRoom } from '../../services/rooms';
 import { Button } from '../../ui/Button';
+import { Avatar } from '../../ui/Artwork';
+import { PlayerName } from '../../ui/PlayerName';
 import { OrientationControl } from '../../ui/OrientationControl';
 import { Seats } from '../../ui/Seats';
 import { Roster, DealSummary } from '../../ui/Roster';
@@ -167,11 +169,19 @@ export function Takeover() {
           p.kind !== 'bot' && (
             <Button
               key={i}
+              className="flat:min-h-9! flat:px-2! flat:text-sm!"
               aria-pressed={p.takeover}
-              disabled={!room.isHost && i !== 0}
+              disabled={p.left || (!room.isHost && i !== 0)}
               onClick={() => send({ type: 'toggleTakeover', seat: i })}
             >
-              {p.name} · {p.takeover ? '取消托管' : '开启托管'}
+              <Avatar index={p.avatar ?? i} className="size-7" />
+              <PlayerName name={p.name} />
+              <small className="shrink-0 text-xs text-gold">
+                · {p.left ? '已离场' : p.connected ? '在线' : '离线'}
+              </small>
+              <span className="ml-auto shrink-0">
+                {p.left ? '电脑接手' : p.takeover ? '取消托管' : '开启托管'}
+              </span>
             </Button>
           ),
       )}

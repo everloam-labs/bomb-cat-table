@@ -42,6 +42,7 @@ interface Game {
   ai: boolean;
   available: boolean;
   link: Link;
+  joinError?: string;
   room: Room | null;
   send: (msg: Outbound) => boolean;
   waiting: boolean;

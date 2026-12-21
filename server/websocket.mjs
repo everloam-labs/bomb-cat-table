@@ -31,7 +31,8 @@ export function attachRooms(server, registry, development) {
     const address = URL.parse(req.url, 'http://localhost');
     if (!address) return socket.destroy();
     sockets.handleUpgrade(req, socket, head, (peer) => {
-      const { channel } = registry.open(address.searchParams.get('room') ?? '');
+      const channel =
+        registry.channel(address.searchParams.get('room') ?? '') ?? roomCore.createChannel();
       const session = channel.connect((message) => {
         if (peer.readyState === WebSocket.OPEN) peer.send(JSON.stringify(message));
       });

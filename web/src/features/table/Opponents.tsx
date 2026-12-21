@@ -7,6 +7,7 @@ import { activeSeat } from '../../game/presentation';
 import { rules } from '../../game/core';
 import { selected, chooseTarget } from '../../game/selection';
 import { Avatar } from '../../ui/Artwork';
+import { PlayerName } from '../../ui/PlayerName';
 import { Sticker } from './Social';
 
 function Opponent({
@@ -75,8 +76,8 @@ function Opponent({
           </span>
         )}
       </span>
-      <strong className={clsx('max-w-full truncate leading-tight', eliminated)}>
-        {player.name}
+      <strong className={clsx('flex max-w-[calc(100%_-_6px)] leading-tight', eliminated)}>
+        <PlayerName name={player.name} />
       </strong>
       <span className="flex items-center justify-center gap-1 text-[.9em]">
         {player.alive && count > 0 && !player.publicHand && (

@@ -13,6 +13,7 @@ export interface Player {
   connected?: boolean;
   kind?: string;
   takeover?: boolean;
+  left?: boolean;
   defusedCount?: number;
   nopeCount?: number;
 }

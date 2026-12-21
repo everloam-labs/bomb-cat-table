@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { rules, deckSize } from '../game/core';
 import { Avatar } from './Artwork';
+import { PlayerName } from './PlayerName';
 
 interface Member {
   name: string;
@@ -53,10 +54,11 @@ export function Roster(props: Props) {
               active={isMe}
               className={online ? 'size-6' : 'size-5 desk:size-6 rounded-full! border-0! ring-0!'}
             />
-            <span className={online ? 'truncate' : 'flat:hidden'}>
-              {name}
-              {isHost && name !== '房主' ? ' · 房主' : ''}
-            </span>
+            {online ? (
+              <PlayerName name={name} after={isHost && name !== '房主' ? ' · 房主' : ''} />
+            ) : (
+              <span className="flat:hidden">{name}</span>
+            )}
           </span>
         ),
       )}

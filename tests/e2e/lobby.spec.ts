@@ -90,7 +90,10 @@ for (const [width, height, n] of [
         'true',
       );
       await page.getByRole('button', { name: '声音设置' }).tap();
-      await dropdown.getByRole('button', { name: '背景音乐开关' }).tap();
+      await expect(dropdown.getByRole('button', { name: '背景音乐开关' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
       await page.getByRole('button', { name: '牌局设置' }).tap();
       await dropdown.getByText('返回主页').tap();
       await dropdown.getByText('确认离开').tap();
@@ -100,33 +103,35 @@ for (const [width, height, n] of [
   );
 }
 
-test('the music shortcut and menu share one saved switch without changing other tracks', async ({
-  page,
-}) => {
-  await restore(page, 7, '', 3);
-  const shortcut = page.getByRole('button', { name: '背景音乐', exact: true });
-  await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
-  await shortcut.tap();
-  await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.reload();
-  await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
+test(
+  'the music shortcut and menu share one saved switch without changing other tracks',
+  { tag: '@music-controls' },
+  async ({ page }) => {
+    await restore(page, 7, '', 3);
+    const shortcut = page.getByRole('button', { name: '背景音乐', exact: true });
+    await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
+    await shortcut.tap();
+    await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.reload();
+    await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
 
-  await page.getByRole('button', { name: '声音设置' }).tap();
-  const menu = page.getByRole('region', { name: '声音设置' });
-  const music = menu.getByRole('button', { name: '背景音乐开关' });
-  await expect(music).toHaveAttribute('aria-pressed', 'false');
-  for (const name of ['牌桌音效开关', '角色语音开关']) {
-    await expect(menu.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
-  }
-  await music.tap();
-  await page.getByRole('button', { name: '声音设置' }).tap();
-  await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
-  await shortcut.press('Space');
-  await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
-  await shortcut.press('Enter');
-  await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
-});
+    await page.getByRole('button', { name: '声音设置' }).tap();
+    const menu = page.getByRole('region', { name: '声音设置' });
+    const music = menu.getByRole('button', { name: '背景音乐开关' });
+    await expect(music).toHaveAttribute('aria-pressed', 'false');
+    for (const name of ['牌桌音效开关', '角色语音开关']) {
+      await expect(menu.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+    }
+    await music.tap();
+    await page.getByRole('button', { name: '声音设置' }).tap();
+    await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
+    await shortcut.press('Space');
+    await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
+    await shortcut.press('Enter');
+    await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
+  },
+);
 
 test('opening and restarting reserve the controls until the deal finishes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });

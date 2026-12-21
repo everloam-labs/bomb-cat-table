@@ -55,6 +55,7 @@ function createSnapshot(
         avatar: info.avatar,
         kind: info.kind,
         connected: info.connected,
+        ...(info.left && { left: true }),
         takeover: !!info.takeover,
         alive: p.alive,
         defusedCount: p.defusedCount,

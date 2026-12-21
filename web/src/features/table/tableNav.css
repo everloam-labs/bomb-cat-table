@@ -71,6 +71,10 @@
     width: min(390px, 100vw - 20px);
     max-height: clamp(106px, 100dvh - var(--rail) - 422px - env(safe-area-inset-bottom), 244px);
   }
+  /* Leave another seat in view so the host can tell that the list scrolls. */
+  .table-dropdown[data-table-dropdown='takeover'] {
+    max-height: min(44dvh, 390px);
+  }
   @media (min-width: 900px) and (min-height: 600px) {
     .table-dropdown {
       width: clamp(300px, 29vw, 390px);
@@ -94,6 +98,9 @@
     .table-dropdown {
       width: min(390px, 54vw - 24px);
       max-height: max(54px, 16dvh);
+    }
+    .table-dropdown[data-table-dropdown='takeover'] {
+      max-height: clamp(56px, 30dvh - 28px, 118px);
     }
   }
 }
