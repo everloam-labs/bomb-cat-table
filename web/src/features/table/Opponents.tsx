@@ -3,10 +3,11 @@ import clsx from 'clsx';
 import { SpeechBubble } from '../../ui/SpeechBubble';
 import { open, useGame, useTable } from '../../app/store';
 import type { Player } from '../../game/types';
-import { activeSeat } from '../../game/presentation';
+import { activeSeat, defusedCount } from '../../game/presentation';
 import { rules } from '../../game/core';
 import { selected, chooseTarget } from '../../game/selection';
 import { Avatar } from '../../ui/Artwork';
+import { BombMark } from './BombMark';
 import { Sticker } from './Social';
 
 function Opponent({
@@ -30,6 +31,7 @@ function Opponent({
   const speaking = useGame((x) => x.speaking.has((seat + (x.room?.mySeat ?? 0)) % s.n));
   const speech = useGame((x) => x.speech ?? x.table?.s.speech);
   const count = player.h.length;
+  const bombed = player.alive ? defusedCount(s, seat) : 0;
   const crowded = s.n >= 6;
   const active = activeSeat(table) === seat && player.alive;
   const eliminated = !player.alive && 'opacity-60 grayscale';
@@ -65,6 +67,7 @@ function Opponent({
           speaking={speaking}
           className={clsx('seat-avatar', eliminated)}
         />
+        {bombed > 0 && <BombMark count={bombed} name={player.name} crowded={crowded} />}
         {aimed && cue && (
           <span
             aria-hidden
