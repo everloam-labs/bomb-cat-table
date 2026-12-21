@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { trading } from '../../game/transfers';
 import { selected } from '../../game/selection';
 import { rules } from '../../game/core';
+import { PlayerName } from '../../ui/PlayerName';
 import { PreviewTarget, type DragTarget } from './Targeting';
 import clsx from 'clsx';
 import { Eye, Layers } from 'lucide-react';
@@ -29,20 +31,46 @@ function Status() {
     const kind = rules.classify(selected(table, choice.ids));
     const who = choice.aim === undefined ? undefined : s.p[choice.aim];
     if (!kind || !who) return '点头像选择对手';
-    return rules.name(kind) + ' · ' + who.name;
+    return <PlayerName name={who.name} before={rules.name(kind) + ' · '} />;
   }
-  if (s.phase === 'end') return s.p[s.winner!].name + ' 获胜';
+  if (s.phase === 'end') return <PlayerName name={s.p[s.winner!].name} after=" 获胜" />;
   if (s.phase === 'reaction') {
     if (!table.humanAction()) return '等待回应…';
     return s.pending?.negated ? '要反否决吗？' : '要否决吗？';
   }
-  if (s.phase === 'favor') return s.p[s.pending!.target!].name + ' 选牌';
-  if (s.actor !== 0) return s.p[s.actor].name + ' 的回合';
+  if (s.phase === 'favor') return <PlayerName name={s.p[s.pending!.target!].name} after=" 选牌" />;
+  if (s.actor !== 0) return <PlayerName name={s.p[s.actor].name} after=" 的回合" />;
   if (s.phase === 'defuse') return '藏好炸弹';
   if (s.phase === 'reclaim') return '回收弃牌';
   if (s.phase === 'alter') return '改写未来';
   if (s.due > 1) return '还要打 ' + s.due + ' 个回合';
   return s.serial === 1 ? '你先手' : '轮到你';
+}
+function NextTurn() {
+  const table = useTable();
+  const { s } = table;
+  const hidden = useGame((x) => x.dealing || x.choice.targeting);
+  if (hidden || s.phase === 'end') return null;
+  const next = s.due > 1 ? s.actor : table.next(s.actor);
+  const direction = s.dir === 1 ? '顺时针' : '逆时针';
+  return (
+    <span
+      data-turn-order=""
+      className="flex max-w-[min(100%,36vw)] truncate text-[11px] leading-tight text-cream/90 desk:text-sm flat:text-[10px]"
+    >
+      <PlayerName
+        name={s.p[next].name}
+        before={
+          <>
+            <span aria-label={direction} title={direction}>
+              {s.dir === 1 ? '↻' : '↺'}
+            </span>
+            {s.due > 1 ? ' 连打 ' + s.due + ' · ' : ' '}下一位{' '}
+          </>
+        }
+      />
+    </span>
+  );
 }
 export function Table({ action }: { action?: TableAction | 'finish' }) {
   return (
@@ -58,7 +86,7 @@ function Play({ action }: { action?: TableAction }) {
   const placement = usePlacementExit(action);
   const [drag, setDrag] = useState<DragTarget>();
   const aim = useGame((x) => x.choice.aim);
-  const busy = useGame((x) => x.dealing || x.choice.targeting || x.waiting);
+  const busy = useGame((x) => trading(x.transfer) || x.dealing || x.choice.targeting || x.waiting);
   const title =
     action &&
     {
@@ -70,7 +98,9 @@ function Play({ action }: { action?: TableAction }) {
         </>
       ),
       reclaim: '回收弃牌',
-      wanted: '向' + (aim === undefined ? '对手' : s.p[aim].name) + '索取',
+      wanted: (
+        <PlayerName name={aim === undefined ? '对手' : s.p[aim].name} before="向" after="索取" />
+      ),
       hand: '我的手牌 · ' + s.p[0].h.length + ' 张',
       reaction: '',
       out: '你被炸出局了',
@@ -87,26 +117,33 @@ function Play({ action }: { action?: TableAction }) {
       >
         <div
           className={clsx(
-            'player-bar mb-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5',
+            'player-bar mb-1.5 grid grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-1.5',
             action === 'placement' && 'flat:grid-cols-[auto_1fr] flat:[&_#spread]:hidden',
           )}
         >
           <Self />
-          <span role="status" className="truncate text-center text-gold" id="current">
-            {title ? (
-              <span className="flex items-center justify-center gap-2">
-                <span className="max-w-[38vw] truncate">{title}</span>
-                {action !== 'reclaim' && action !== 'wanted' && action !== 'out' && (
-                  <span className="flex items-center gap-1 text-sm text-cream">
-                    <Eye size={17} aria-hidden />
-                    {action === 'hand' && s.p[0].publicHand ? '全桌可见' : '仅你可见'}
-                  </span>
-                )}
-              </span>
-            ) : (
-              <Status />
-            )}
-          </span>
+          <div className="grid min-w-0 grid-cols-1 justify-items-center text-center leading-tight">
+            <span
+              role="status"
+              className="max-w-full truncate text-center text-gold flat:text-xs"
+              id="current"
+            >
+              {title ? (
+                <span className="flex items-center justify-center gap-2">
+                  <span className="max-w-[38vw] truncate">{title}</span>
+                  {action !== 'reclaim' && action !== 'wanted' && action !== 'out' && (
+                    <span className="flex items-center gap-1 text-sm text-cream">
+                      <Eye size={17} aria-hidden />
+                      {action === 'hand' && s.p[0].publicHand ? '全桌可见' : '仅你可见'}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <Status />
+              )}
+            </span>
+            {!action && <NextTurn />}
+          </div>
           <button
             id="spread"
             aria-label="展开手牌"

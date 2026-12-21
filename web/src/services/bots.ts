@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { brain, opening, rules } from '../game/core';
 import { commitSolo, contexts } from '../game/round';
 import { memoryKey, sessionItem, wantsBrain } from '../game/storage';
-import { notify, patch, read, sticker, useGame } from '../app/store';
+import { patch, playbackRate, read, sticker, useGame } from '../app/store';
 import type { Session, Trace } from '../game/types';
 
 export function model() {
@@ -64,6 +64,7 @@ async function decide(
     if (reason === 'round_budget') ctx.budget = 0;
     if (signal.aborted || read().solo !== game || !Number.isInteger(index) || !picks[index])
       return null;
+    ctx.recorded = true;
     sessionItem(memoryKey + '.trace', ctx.id);
     return { index, key: picks[index].key, quip, seat };
   } catch {
@@ -92,6 +93,9 @@ function schedule(game: Session, speed: number, enabled: boolean) {
   const active = enabled && !!seat && !!contexts.get(game)?.budget;
   const rate = Math.max(speed, 1);
   const delay = rules.interval(s, rate);
+  // Even in fast-forward, finish a handoff or the player's bomb insertion.
+  const { transfer, fast } = read();
+  const keepBeat = !fast || (s.event.mode === 'insert' && s.event.who === 0);
   const beat =
     (reaction && s.pending?.order?.includes(0)
       ? delay
@@ -117,7 +121,8 @@ function schedule(game: Session, speed: number, enabled: boolean) {
       commitSolo(game);
     },
     Math.max(
-      motionBeat(s),
+      transfer?.settledAt ?? 0,
+      keepBeat ? motionBeat(s) : 0,
       active && !reaction && ['turn', 'defuse'].includes(s.phase) ? Math.min(320, beat) : beat,
     ),
   );
@@ -130,7 +135,7 @@ function schedule(game: Session, speed: number, enabled: boolean) {
 export function useBots() {
   const game = useGame((x) => x.solo);
   const table = useGame((x) => x.table);
-  const speed = useGame((x) => x.speed);
+  const speed = useGame(playbackRate);
   const enabled = useGame((x) => x.ai && x.available);
   const paused = useGame((x) => x.paused || x.dealing || !!x.panels.length);
   useEffect(() => {
@@ -162,21 +167,34 @@ export function emote(id: string) {
   });
 }
 
+export function hasTrace({ solo, table }: ReturnType<typeof read>) {
+  return solo ? !!contexts.get(solo)?.recorded : !!table?.s.aiTrace?.length;
+}
+
 export async function loadTrace(signal: AbortSignal): Promise<Trace[]> {
   const { solo, table } = read();
   if (!table || table.s.phase !== 'end') return [];
   if (!solo) return table.s.aiTrace ?? [];
-  const id = contexts.get(solo)?.id;
-  if (!id || sessionItem(memoryKey + '.trace') !== id) return [];
-  try {
-    const res = await fetch('/api/ai-trace?roundId=' + encodeURIComponent(id), {
-      headers: { 'X-Final-Seats': [...table.s.dead, table.s.winner].join('') },
-      cache: 'no-store',
-      signal,
-    });
-    if (res.ok) return (await res.json()).aiTrace ?? [];
-  } catch {
-    if (!signal.aborted) notify('复盘暂时不可用');
-  }
-  return [];
+  const ctx = contexts.get(solo);
+  if (!ctx?.recorded) return [];
+  const res = await fetch('/api/ai-trace?roundId=' + encodeURIComponent(ctx.id), {
+    headers: { 'X-Final-Seats': [...table.s.dead, table.s.winner].join('') },
+    cache: 'no-store',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+  });
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error('复盘请求失败');
+  const rows = (await res.json()).aiTrace;
+  if (
+    !Array.isArray(rows) ||
+    !rows.every(
+      (row) =>
+        typeof row?.decision === 'string' &&
+        typeof row.seatName === 'string' &&
+        typeof row.personaTitle === 'string' &&
+        (row.quip == null || typeof row.quip === 'string'),
+    )
+  )
+    throw new Error('复盘内容无效');
+  return rows;
 }

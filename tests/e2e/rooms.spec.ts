@@ -40,6 +40,9 @@ const test = base.extend<{ guest: Page; relay: RTCIceServer }>({
       reducedMotion: 'reduce',
     });
     const errors: string[] = [];
+    await context.addInitScript(() => {
+      if (location.protocol === 'http:') localStorage.setItem('miao.bgm', 'off');
+    });
     context.on('weberror', (error) => errors.push(error.error().message));
     await context.route('**/*', (route) =>
       new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort(),
@@ -168,7 +171,7 @@ test('two players join, send an emote, draw, reconnect and leave independently',
   expect(
     await guest.evaluate((code) => sessionStorage.getItem('bombcat.room.token:' + code), code),
   ).toBeNull();
-  await expect(page.locator('#seat-1')).toContainText(/托管|离线/);
+  await expect(page.locator('#seat-1')).toContainText('托管');
 });
 
 test('a dropped WebSocket rejoins the original seat without replaying a move', async ({
@@ -262,35 +265,36 @@ test('two browser WebRTC peers connect using virtual microphones, mute and hang 
   await expect(guest.locator('#roomCodeText')).toBeVisible();
 });
 
-test('a call lowers the music without losing manual volume or mute preferences', async ({
-  page,
-  guest,
-}) => {
-  await virtualMic(page);
-  await lobby(page, guest);
-  await page.locator('#roomMic').tap();
-  await expect(page.locator('#roomMic')).toHaveAttribute('aria-label', '语音中');
-  expect(await page.evaluate(() => localStorage.getItem('miao.bgmVol'))).toBeNull();
-  await page.locator('#startRoomBtn').tap();
-  await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '语音中');
-  await page.getByRole('button', { name: '声音设置' }).tap();
-  await page.getByRole('button', { name: '背景音乐开关' }).tap();
-  const music = page.locator('#bgm');
-  await expect(music).toHaveValue('24');
-  await music.press('ArrowRight');
-  await expect(music).toHaveValue('25');
-  const preference = () =>
-    page.evaluate(() => [localStorage.getItem('miao.bgm'), localStorage.getItem('miao.bgmVol')]);
-  expect(await preference()).toEqual(['off', '0.25']);
-  await page.getByRole('button', { name: '声音设置' }).tap();
-  const shortcut = page.locator('#bgmBtn');
-  await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
-  await shortcut.tap();
-  expect(await preference()).toEqual(['on', '0.25']);
-  await shortcut.tap();
-  await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '语音中');
-  await page.locator('#micBtn').tap();
-  await page.getByRole('button', { name: '退出语音' }).tap();
-  await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '加入语音');
-  expect(await preference()).toEqual(['off', '0.25']);
-});
+test(
+  'a call lowers the music without losing manual volume or mute preferences',
+  { tag: '@music-controls' },
+  async ({ page, guest }) => {
+    await virtualMic(page);
+    await lobby(page, guest);
+    await page.locator('#roomMic').tap();
+    await expect(page.locator('#roomMic')).toHaveAttribute('aria-label', '语音中');
+    expect(await page.evaluate(() => localStorage.getItem('miao.bgmVol'))).toBeNull();
+    await page.locator('#startRoomBtn').tap();
+    await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '语音中');
+    await page.getByRole('button', { name: '声音设置' }).tap();
+    await page.getByRole('button', { name: '背景音乐开关' }).tap();
+    const music = page.locator('#bgm');
+    await expect(music).toHaveValue('24');
+    await music.press('ArrowRight');
+    await expect(music).toHaveValue('25');
+    const preference = () =>
+      page.evaluate(() => [localStorage.getItem('miao.bgm'), localStorage.getItem('miao.bgmVol')]);
+    expect(await preference()).toEqual(['off', '0.25']);
+    await page.getByRole('button', { name: '声音设置' }).tap();
+    const shortcut = page.locator('#bgmBtn');
+    await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
+    await shortcut.tap();
+    expect(await preference()).toEqual(['on', '0.25']);
+    await shortcut.tap();
+    await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '语音中');
+    await page.locator('#micBtn').tap();
+    await page.getByRole('button', { name: '退出语音' }).tap();
+    await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '加入语音');
+    expect(await preference()).toEqual(['off', '0.25']);
+  },
+);

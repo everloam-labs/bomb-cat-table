@@ -32,6 +32,8 @@ function createChannel(room) {
       if (closed || !msg || typeof msg !== 'object') return;
       if (token && clients.get(token) !== client) return;
       if (msg.type === 'ping') return send({ type: 'pong', t: Date.now() });
+      if (!room || room.retired)
+        return send({ type: 'error', message: '房间不存在或已失效，请核对房号或让房主重新邀请。' });
       if (msg.type === 'join' && !token) {
         const r = room.join({ name: msg.name, token: msg.token, isAgent: !!msg.isAgent });
         if (!r.ok) return send({ type: 'error', message: r.error });

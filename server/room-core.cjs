@@ -4,7 +4,7 @@
 const { game } = require('../dist/engine.js');
 const { createChannel } = require('./room/channel.cjs');
 const { createVoice } = require('./room/voice.cjs');
-const { createMembers } = require('./room/members.cjs');
+const { createMembers, uniqueName } = require('./room/members.cjs');
 const { createEvents } = require('./room/events.cjs');
 const { createSnapshot } = require('./room/snapshot.cjs');
 const { createBrain } = require('./room/brain.cjs');
@@ -16,9 +16,11 @@ const MAX_MESSAGE_BYTES = 65536;
 
 function randomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
-  return out;
+  // Room reservations must not advance the game's random stream.
+  return Array.from(
+    globalThis.crypto.getRandomValues(new Uint8Array(4)),
+    (b) => chars[b % chars.length],
+  ).join('');
 }
 
 function createRoom(
@@ -29,6 +31,7 @@ function createRoom(
     code,
     seats: [],
     phase: 'lobby',
+    retired: false,
     maxSeats: 4,
     fillBots: true,
     hostToken: null,
@@ -48,7 +51,10 @@ function createRoom(
     chat: null,
     roundKey: null,
   };
-  const notify = (viewer) => onBroadcast?.(viewer);
+  const notify = (viewer) => {
+    if (room.retired) stopAllTimers();
+    onBroadcast?.(viewer);
+  };
   const members = createMembers(room, {
     notify,
     scheduleTimer,
@@ -128,13 +134,9 @@ function createRoom(
       avatar: i % 8,
       takeover: false,
     }));
-    const usedNames = new Set(finalSeats.map((s) => s.name));
     let botCursor = 0;
     while (finalSeats.length < targetCount) {
-      let bn = BOT_NAMES[botCursor % BOT_NAMES.length];
-      botCursor++;
-      if (usedNames.has(bn)) bn = bn + (finalSeats.length + 1);
-      usedNames.add(bn);
+      const bn = uniqueName(BOT_NAMES[botCursor++ % BOT_NAMES.length], finalSeats);
       const idx = finalSeats.length;
       finalSeats.push({
         seat: idx,
@@ -194,6 +196,9 @@ function createRoom(
 
   return {
     code: room.code,
+    get retired() {
+      return room.retired;
+    },
     join,
     leave,
     configure,

@@ -5,9 +5,9 @@ export function flightTime(speed: number, index = 0) {
   return { delay: index * 26, duration: Math.max(155, 340 / Math.max(speed, 1)) };
 }
 
-// Opponents already have their hands. Only our undelivered cards remain in the stock.
+// Each wave deals one card to every seat.
 export function deckCount(s: State, dealt?: number) {
-  return s.deck.length + (dealt === undefined ? 0 : s.openingHand - dealt);
+  return s.deck.length + (dealt === undefined ? 0 : (s.openingHand - dealt) * s.n);
 }
 // A reconnect can skip several moves. Never replay an old draw as a fresh transfer.
 export function addedCard(before: State, now: State) {

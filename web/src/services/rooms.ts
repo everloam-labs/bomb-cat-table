@@ -39,7 +39,7 @@ export function cancelConnection() {
   const stale = socket;
   socket = undefined;
   stale?.close();
-  patch({ link: 'idle', send: () => false, waiting: false });
+  patch({ link: 'idle', joinError: undefined, send: () => false, waiting: false });
 }
 export function leaveRoom() {
   call.leave();
@@ -61,7 +61,7 @@ export function leaveRoom() {
 export function join(raw: string, nick: string) {
   const code = normalizeCode(raw);
   if (code.length < 4) return notify('请输入正确的房号');
-  const name = nick.trim().slice(0, 12) || '玩家';
+  const name = nick.trim().slice(0, 12);
   remember('nick', name);
   cancelConnection();
   const url = new URL('/ws', location.href);
@@ -79,7 +79,7 @@ export function join(raw: string, nick: string) {
   function offline() {
     cancelConnection();
     call.leave();
-    patch({ link: 'offline' });
+    patch({ link: 'offline', joinError: '连接超时，请检查网络后重试。' });
   }
   function send(message: Outbound) {
     if (socket !== peer || !joined || peer.readyState !== WebSocket.OPEN) return false;
@@ -103,12 +103,14 @@ export function join(raw: string, nick: string) {
       return;
     }
     if (msg?.type === 'error') {
-      notify(msg.message);
-      patch({ waiting: false });
-      if (!joined) {
-        if (read().room) offline();
-        else cancelConnection();
+      if (!joined && !read().room) {
+        cancelConnection();
+        patch({ joinError: msg.message });
+        return;
       }
+      if (!joined) offline();
+      patch({ waiting: false });
+      notify(msg.message);
       return;
     }
     if (msg?.type === 'joined' && msg.code === code) {
@@ -125,7 +127,18 @@ export function join(raw: string, nick: string) {
       case 'room': {
         if (msg.code !== code) return;
         const retry = read().link === 'reconnecting';
+        const prev = read().room;
         receive(msg);
+        if (prev?.code === msg.code && prev.phase === msg.phase) {
+          if (!prev.isHost && msg.isHost) notify('你已接任房主');
+          else if (
+            msg.isHost &&
+            msg.phase === 'lobby' &&
+            msg.maxSeats > prev.maxSeats &&
+            msg.roster.length > prev.roster.length
+          )
+            notify('好友已加入，自动扩至 ' + msg.maxSeats + ' 人');
+        }
         call.sync(msg.voicePeers ?? [], msg.mySeat, msg.seatRevision);
         if (retry && read().call.joined) call.reannounce();
         else if (
@@ -172,7 +185,7 @@ export async function createRoom(nick: string) {
     const data = await res.json();
     if (ctrl.signal.aborted) return;
     if (!res.ok || !data?.ok || !data.code) throw Error();
-    join(data.code, nick || '房主');
+    join(data.code, nick);
   } catch {
     if (ctrl.signal.aborted) return;
     cancelConnection();

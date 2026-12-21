@@ -27,12 +27,19 @@ export class RoomDurableObject {
   async fetch(request) {
     const url = new URL(request.url);
     const code = (url.searchParams.get('room') || 'ROOM').toUpperCase();
-    const room = this.ensureRoom(code);
+    if (request.method === 'POST' && url.pathname === '/api/rooms') {
+      if (this.room && !this.room.retired) return new Response(null, { status: 409 });
+      this.room = null;
+      this.ensureRoom(code);
+      return Response.json({ ok: true, code }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+    const room = this.room?.retired ? null : this.room;
 
     if (request.headers.get('Upgrade') !== 'websocket') {
-      return new Response(JSON.stringify({ ok: true, ...room.getMeta() }), {
-        headers: { 'Content-Type': 'application/json; charset=utf-8' }
-      });
+      const headers = { 'Cache-Control': 'no-store' };
+      return room
+        ? Response.json({ ok: true, ...room.getMeta() }, { headers })
+        : Response.json({ ok: false, error: '房间不存在' }, { status: 404, headers });
     }
 
     const pair = new WebSocketPair();
@@ -41,7 +48,7 @@ export class RoomDurableObject {
     const send = obj => {
       try { server.send(JSON.stringify(obj)); } catch {}
     };
-    const session = this.channel.connect(send);
+    const session = (this.channel ?? createChannel()).connect(send);
     server.addEventListener('message', ({ data }) => {
       // Avoid encoding a giant string just to measure its UTF-8 byte length.
       if (typeof data !== 'string' || data.length > MAX_MESSAGE_BYTES ||
@@ -63,11 +70,23 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    if (request.method === 'POST' && url.pathname === '/api/rooms') {
-      return new Response(JSON.stringify({ ok: true, code: randomCode() }), {
-        headers: { 'Content-Type': 'application/json; charset=utf-8' }
-      });
+    function route(code) {
+      url.searchParams.set('room', code);
+      const id = env.ROOMS.idFromName(code);
+      return env.ROOMS.get(id).fetch(new Request(url, request.method === 'POST' ? { method: 'POST' } : request));
     }
+
+    if (request.method === 'POST' && url.pathname === '/api/rooms') {
+      // Reserve in the room object itself. A code collision cannot silently
+      // put the creator into an existing game.
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const response = await route(randomCode());
+        if (response.status !== 409) return response;
+      }
+      return Response.json({ ok: false }, { status: 503 });
+    }
+    const lookup = url.pathname.match(/^\/api\/rooms\/([a-z0-9]{4,6})$/i);
+    if (request.method === 'GET' && lookup) return route(lookup[1].toUpperCase());
 
     if (url.pathname === '/api/health') {
       return new Response(JSON.stringify({ ok: true, online: true }), {
@@ -77,9 +96,7 @@ export default {
 
     if (url.pathname === '/ws') {
       const code = (url.searchParams.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || randomCode();
-      url.searchParams.set('room', code);
-      const id = env.ROOMS.idFromName(code);
-      return env.ROOMS.get(id).fetch(new Request(url, request));
+      return route(code);
     }
 
     if (env.ASSETS) {

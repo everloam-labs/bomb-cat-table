@@ -1,21 +1,45 @@
 import * as Popover from '@radix-ui/react-popover';
 import clsx from 'clsx';
 import { useId, useState } from 'react';
-import { open } from '../../app/store';
+import { open, useGame } from '../../app/store';
 import { meta, rules } from '../../game/core';
 import { Button } from '../../ui/Button';
 import { CardGrid, CardOption } from '../../ui/CardView';
 
-export function CardDescription({ type, compact = false }: { type: string; compact?: boolean }) {
+interface DescriptionProps {
+  type: string;
+  compact?: boolean;
+  collapsible?: boolean;
+}
+export function CardDescription({ type, compact = false, collapsible }: DescriptionProps) {
+  const count = useGame(
+    ({ table }) => table && '本局初始 ' + rules.count(type, table.s.n, table.s.legacyDeck) + ' 张',
+  );
+  const { note, hint } = rules.C[type];
+  if (collapsible)
+    return (
+      <details className="group w-full text-xs leading-snug open:pb-1">
+        <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+          <span className="block">{hint}</span>
+          <span className="flex items-center justify-between gap-1 pt-0.5">
+            <span className="text-mint">{count}</span>
+            <span className="text-gold underline underline-offset-2">
+              <span className="group-open:hidden">详解</span>
+              <span className="hidden group-open:inline">简版</span>
+            </span>
+          </span>
+        </summary>
+        <p className="my-2 text-sm">{note}</p>
+        <p className="text-gold">“{meta.QUIPS[type]}”</p>
+        <p className="text-cream/75">{meta.deckCountSummary(type)}</p>
+      </details>
+    );
   return (
     <>
+      {count && <p className={clsx('text-mint', !compact && 'mt-3 text-center')}>{count}</p>}
       <p className={clsx('text-gold', !compact && 'mt-5 text-center')}>“{meta.QUIPS[type]}”</p>
-      <p className={compact ? 'order-first desk:text-base' : 'my-3 text-center'}>
-        {rules.C[type].note}
-      </p>
-      <p className={clsx('text-xs text-cream/75', !compact && 'text-center')}>
-        {meta.deckCountSummary(type)}
-      </p>
+      <p className={compact ? 'order-first desk:text-base' : 'my-3 text-center'}>{note}</p>
+      {!count && <p className="text-center text-xs text-cream/75">{meta.deckCountSummary(type)}</p>}
     </>
   );
 }

@@ -1,9 +1,10 @@
 import clsx from 'clsx';
-import { type ReactNode, useCallback, useLayoutEffect, useRef } from 'react';
+import { type ReactNode, memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGame, useTable } from '../../app/store';
 import { meta, rules } from '../../game/core';
 import { eventLine } from '../../game/presentation';
-import type { PlayEvent, State } from '../../game/types';
+import type { PlayEvent } from '../../game/types';
 import { inspect } from '../../game/selection';
 
 type TokenTone = 'self' | 'player' | 'skill' | 'bomb' | 'defuse' | 'cat';
@@ -56,18 +57,25 @@ function renderToken(key: string, tone: TokenTone, text: string) {
   );
 }
 
-export function LogLine({ line, state, who }: { line: string; state: State; who: number }) {
-  const actor = state.p[who]?.name ?? '';
+// Only a roster change should invalidate token colors in old rows.
+export function useLogTokens() {
+  const players = useGame(useShallow((x) => x.table?.s.p.map((p) => p.name) ?? []));
+  return useMemo(() => {
+    const names = Array.from(new Set(players.filter(Boolean))).sort((a, b) => b.length - a.length);
+    const parts: string[] = ['「[^」]+」'];
+    if (bareKeywords.length) parts.push(bareKeywords.map(escapeRegExp).join('|'));
+    if (names.length) parts.push('(对|与|从|给了|给)(' + names.map(escapeRegExp).join('|') + ')');
+    return { players, matcher: new RegExp(parts.join('|'), 'g') };
+  }, [players]);
+}
+
+type LineProps = { line: string; who: number; tokens: ReturnType<typeof useLogTokens> };
+
+export function LogLine({ line, who, tokens: { players, matcher } }: LineProps) {
+  const actor = players[who] ?? '';
   const hasActorPrefix = Boolean(actor) && line.startsWith(actor);
   const rest = hasActorPrefix ? line.slice(actor.length) : line;
-  const selfName = state.p[0]?.name ?? '你';
-  const names = Array.from(new Set(state.p.map((p) => p.name).filter(Boolean))).sort(
-    (a, b) => b.length - a.length,
-  );
-  const parts: string[] = ['「[^」]+」'];
-  if (bareKeywords.length) parts.push(bareKeywords.map(escapeRegExp).join('|'));
-  if (names.length) parts.push('(对|与|从|给了|给)(' + names.map(escapeRegExp).join('|') + ')');
-  const matcher = new RegExp(parts.join('|'), 'g');
+  const selfName = players[0] ?? '你';
 
   const nodes: ReactNode[] = [];
   if (hasActorPrefix) {
@@ -102,7 +110,40 @@ export function LogLine({ line, state, who }: { line: string; state: State; who:
   return <>{nodes}</>;
 }
 
+// Fresh snapshots replace every event. Keep unchanged rows memoized.
+const LogRow = memo(function LogRow({
+  turn,
+  card,
+  bombRow,
+  ...line
+}: LineProps & { turn: number; card?: string; bombRow: boolean }) {
+  const text = <LogLine {...line} />;
+  return (
+    <li
+      title={'第 ' + turn + ' 回合'}
+      data-log-tone={bombRow ? 'bomb' : undefined}
+      className={clsx(
+        bombRow &&
+          '-ml-2 rounded-[4px] border-l-[2.5px] border-[#ff6b57] bg-linear-to-r from-[#e03a2a]/22 via-[#e03a2a]/5 to-transparent py-0.5 pl-1.5',
+      )}
+    >
+      {card ? (
+        <button
+          type="button"
+          className="block text-left hover:text-cream"
+          onClick={() => inspect(card, 'reference')}
+        >
+          {text}
+        </button>
+      ) : (
+        text
+      )}
+    </li>
+  );
+});
+
 export function PlayLog() {
+  const tokens = useLogTokens();
   const { s } = useTable();
   const incoming = useGame((x) => x.incoming);
   const viewport = useRef<HTMLDivElement>(null);
@@ -140,35 +181,17 @@ export function PlayLog() {
         {s.log
           .slice()
           .reverse()
-          .map((event) => {
-            const line = eventLine(event, s, incoming);
-            const text = <LogLine line={line} state={s} who={event.who} />;
-            const card = event.faces.at(-1);
-            const bombRow = isBombEvent(event);
-            return (
-              <li
-                key={event.num}
-                title={'第 ' + event.turn + ' 回合'}
-                data-log-tone={bombRow ? 'bomb' : undefined}
-                className={clsx(
-                  bombRow &&
-                    '-ml-2 rounded-[4px] border-l-[2.5px] border-[#ff6b57] bg-linear-to-r from-[#e03a2a]/22 via-[#e03a2a]/5 to-transparent py-0.5 pl-1.5',
-                )}
-              >
-                {card ? (
-                  <button
-                    type="button"
-                    className="block text-left hover:text-cream"
-                    onClick={() => inspect(card, 'reference')}
-                  >
-                    {text}
-                  </button>
-                ) : (
-                  text
-                )}
-              </li>
-            );
-          })}
+          .map((event) => (
+            <LogRow
+              key={event.num}
+              line={eventLine(event, s, incoming)}
+              who={event.who}
+              tokens={tokens}
+              turn={event.turn}
+              card={event.faces.at(-1)}
+              bombRow={isBombEvent(event)}
+            />
+          ))}
       </ol>
     </div>
   );

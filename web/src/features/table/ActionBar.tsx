@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { trading } from '../../game/transfers';
 import { useGame } from '../../app/store';
 import { Button } from '../../ui/Button';
 export function Seconds() {
@@ -25,7 +26,9 @@ interface BarProps {
   hint?: ReactNode;
 }
 export function ActionBar({ primary, tone = 'gold', left, right, hint }: BarProps) {
-  const busy = useGame((x) => x.waiting || x.paused || (!!x.room && x.link !== 'open'));
+  const busy = useGame(
+    (x) => trading(x.transfer) || x.waiting || x.paused || (!!x.room && x.link !== 'open'),
+  );
   const empty = !primary && !left && !right && hint == null;
   function item(action: Action, main = false) {
     return (

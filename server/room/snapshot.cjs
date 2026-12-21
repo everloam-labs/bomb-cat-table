@@ -55,6 +55,7 @@ function createSnapshot(
         avatar: info.avatar,
         kind: info.kind,
         connected: info.connected,
+        ...(info.left && { left: true }),
         takeover: !!info.takeover,
         alive: p.alive,
         defusedCount: p.defusedCount,
@@ -138,7 +139,9 @@ function createSnapshot(
       attacked: s.attacked,
       turn: s.turn,
       discard: s.discard.map((c) => ({ id: c.id, type: c.type })),
-      log: s.log.slice(0, 80).map(mapEvent),
+      // Keep live updates small. A player eliminated early still needs their
+      // own turns at settlement, through the same per-viewer projection.
+      log: (s.phase === 'end' ? s.log : s.log.slice(0, 80)).map(mapEvent),
       dead: s.dead.map(toLocal),
       pending: filteredPending,
       event: mapEvent(s.event),

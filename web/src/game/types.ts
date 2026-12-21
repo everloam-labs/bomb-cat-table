@@ -13,6 +13,7 @@ export interface Player {
   connected?: boolean;
   kind?: string;
   takeover?: boolean;
+  left?: boolean;
   defusedCount?: number;
   nopeCount?: number;
 }
@@ -55,6 +56,7 @@ export interface State {
   deck: (Card | null)[];
   discard: Card[];
   openingHand: number;
+  legacyDeck?: boolean;
   fiveEnabled: boolean;
   face: PlayEvent | null;
   event: PlayEvent;

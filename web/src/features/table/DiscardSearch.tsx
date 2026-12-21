@@ -1,6 +1,7 @@
 import { motion } from 'motion/react';
 import { searchMs, takeMs } from '../../game/timing';
 import { CardView } from '../../ui/CardView';
+import { FlipFace } from './DeckEffects';
 import { rules } from '../../game/core';
 import { discardArc, gatherDelay, type Spot } from './cardMotion';
 
@@ -44,8 +45,8 @@ export function DiscardSearch({ search, onComplete }: { search: Search; onComple
           ? {
               x: [x, 0, 0, seat.x - center],
               y: [y, 0, 0, seat.y - pile.y],
-              rotate: [angle, 0, 0, 0],
-              scale: [1, 1.14, 1.14, 0.38],
+              rotate: [angle, 0, 0, seat.angle ?? 0],
+              scale: [1, 1.14, 1.14, seat.width / width],
               opacity: [1, 1, 1, 0],
             }
           : taken
@@ -75,7 +76,7 @@ export function DiscardSearch({ search, onComplete }: { search: Search; onComple
                     duration,
                     times: [0, 0.25, 0.67, 1],
                     ease: 'easeInOut',
-                    opacity: { duration, times: [0, 0.25, 0.92, 1] },
+                    opacity: { duration, times: [0, 0.25, 0.98, 1] },
                   }
                 : {
                     duration: taken ? 0.36 : (searchMs / 1000) * 0.61,
@@ -85,11 +86,17 @@ export function DiscardSearch({ search, onComplete }: { search: Search; onComple
             }
             onAnimationComplete={chosen ? onComplete : undefined}
           >
-            <CardView
-              type={type}
-              selected={chosen}
-              indexed={!chosen && i < options.length - 1 && gap < width * 0.76}
-            />
+            {chosen ? (
+              <FlipFace
+                type={type}
+                turn={[180, 0]}
+                selected
+                delay={duration * 0.72}
+                duration={duration * 0.2}
+              />
+            ) : (
+              <CardView type={type} indexed={i < options.length - 1 && gap < width * 0.76} />
+            )}
           </motion.div>
         );
       })}

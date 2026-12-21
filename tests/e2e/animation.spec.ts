@@ -8,42 +8,46 @@ test.use({
   reducedMotion: 'no-preference',
 });
 
-test('the music note follows playback, silence and reduced motion', async ({ page }) => {
-  await restore(page, 15, '', 3);
-  const button = page.locator('#bgmBtn');
-  const note = button.locator('svg');
-  const animations = () => note.evaluate((el) => el.getAnimations().length);
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
-  expect(await animations()).toBe(0);
-  await page.getByRole('button', { name: '声音设置' }).click();
-  await expect.poll(animations).toBe(1);
-  const timing = await note.evaluate((el) => {
-    const effect = el.getAnimations()[0].effect as KeyframeEffect;
-    const frames = effect.getKeyframes();
-    return {
-      duration: effect.getTiming().duration,
-      peaks: frames
-        .filter((frame) => frame.transform !== frames[0].transform)
-        .map((frame) => frame.computedOffset),
-    };
-  });
-  expect(timing.duration).toBe(1500);
-  expect(timing.peaks).toHaveLength(2);
-  expect(timing.peaks[1] - timing.peaks[0]).toBeCloseTo(0.5);
-  await page.locator('#bgm').press('Home');
-  await expect.poll(animations).toBe(0);
-  await page.locator('#bgm').press('ArrowRight');
-  await expect.poll(animations).toBe(1);
-  await button.click();
-  await expect.poll(animations).toBe(0);
-  await expect(note).toHaveCSS('transform', 'none');
-  await button.click();
-  await expect.poll(animations).toBe(1);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect.poll(animations).toBe(0);
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await expect.poll(animations).toBe(1);
-});
+test(
+  'the music note follows playback, silence and reduced motion',
+  { tag: '@music-controls' },
+  async ({ page }) => {
+    await restore(page, 15, '', 3);
+    const button = page.locator('#bgmBtn');
+    const note = button.locator('svg');
+    const animations = () => note.evaluate((el) => el.getAnimations().length);
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(await animations()).toBe(0);
+    await page.getByRole('button', { name: '声音设置' }).click();
+    await expect.poll(animations).toBe(1);
+    const timing = await note.evaluate((el) => {
+      const effect = el.getAnimations()[0].effect as KeyframeEffect;
+      const frames = effect.getKeyframes();
+      return {
+        duration: effect.getTiming().duration,
+        peaks: frames
+          .filter((frame) => frame.transform !== frames[0].transform)
+          .map((frame) => frame.computedOffset),
+      };
+    });
+    expect(timing.duration).toBe(1500);
+    expect(timing.peaks).toHaveLength(2);
+    expect(timing.peaks[1] - timing.peaks[0]).toBeCloseTo(0.5);
+    await page.locator('#bgm').press('Home');
+    await expect.poll(animations).toBe(0);
+    await page.locator('#bgm').press('ArrowRight');
+    await expect.poll(animations).toBe(1);
+    await button.click();
+    await expect.poll(animations).toBe(0);
+    await expect(note).toHaveCSS('transform', 'none');
+    await button.click();
+    await expect.poll(animations).toBe(1);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(animations).toBe(0);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect.poll(animations).toBe(1);
+  },
+);
 
 test('a released card continues from the drag position and meets the discard once', async ({
   page,

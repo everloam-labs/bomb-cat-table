@@ -117,10 +117,10 @@ test('clicking the spread slides the bomb, then dragging can change the target b
     const until = performance.now() + 2500;
     while (performance.now() < until) {
       await new Promise(requestAnimationFrame);
-      // The exposed half extends past the row. Measure the bottom edge at the slot.
+      // Undo the quarter-card lift along the tilted card's own axis.
       const css = getComputedStyle(bomb);
       const pose = new DOMMatrix(css.transform);
-      const x = pose.e + (pose.c * parseFloat(css.height)) / 2;
+      const x = pose.e + (pose.c * parseFloat(css.height)) / 4;
       positions.push(x);
       if (Math.abs(x) < 0.1) break;
     }
@@ -133,11 +133,11 @@ test('clicking the spread slides the bomb, then dragging can change the target b
   await expect(slider).toHaveValue(String(game.s.deck.length));
 
   const bottom = (await bomb.boundingBox())!;
-  const y = bottom.y + bottom.height / 4;
+  const y = bottom.y + bottom.height / 8;
   const sweep = row.evaluate(async (row) => {
     const cards = Array.from(row.querySelectorAll('[data-spread-card]'));
     const face = cards.pop()!;
-    const height = parseFloat(getComputedStyle(face).height);
+    const lift = parseFloat(getComputedStyle(face).height) / 4;
     const matrix = (el: Element) => new DOMMatrix(getComputedStyle(el).transform);
     const travel =
       parseFloat(getComputedStyle(row).width) - parseFloat(getComputedStyle(face).width);
@@ -148,16 +148,16 @@ test('clicking the spread slides the bomb, then dragging can change the target b
     while (performance.now() < end) {
       await new Promise(requestAnimationFrame);
       const m = matrix(face);
-      // Project the bottom midpoint back onto the fan. The neighbouring
+      // Undo the quarter-card lift to recover the slot. The neighbouring
       // backs must bracket both its angle and its height at every depth.
-      const x = m.e + (m.c * height) / 2;
-      const y = m.f + (m.d * height) / 2;
+      const x = m.e + m.c * lift;
+      const y = m.f + m.d * lift;
       const backs = cards.map(matrix);
       const hi = backs.find((b) => b.e >= x) ?? right;
       const lo = backs.findLast((b) => b.e <= x) ?? {
         e: 0,
         b: left.b,
-        f: left.f + (left.d * height) / 2,
+        f: left.f + left.d * lift,
       };
       const u = hi.e === lo.e ? 0 : (x - lo.e) / (hi.e - lo.e);
       const error = Math.abs(m.b - (lo.b + u * (hi.b - lo.b)));
@@ -219,6 +219,7 @@ test('the spread follows an arc, turns the bomb into the gap, then lifts the fre
     }
     const arc = Math.min(center(first).y, center(last).y) - center(backs[6]).y;
     const bombY = center(middle).y;
+    const seatedY = bombY + middle.offsetHeight / 4;
     document.querySelector<HTMLButtonElement>('.main-action')!.click();
     const states = new Set<string>();
     while (row.isConnected && performance.now() < until) {
@@ -237,7 +238,7 @@ test('the spread follows an arc, turns the bomb into the gap, then lifts the fre
         if (Math.abs(direction) < 0.8) states.add('turning');
         if (direction < -0.95) states.add('face down');
       }
-      if (tucked && direction && direction < -0.95 && center(middle).y >= bombY + width * 0.65)
+      if (tucked && direction && direction < -0.95 && center(middle).y >= seatedY - 1)
         states.add('inserted');
       if (
         transform &&
@@ -288,6 +289,7 @@ test('a bomb drawn from an otherwise empty deck returns as a single card', async
   await restore(page, 1, 'dbdbdbdbdbbdbbbbdbdbdbdbbbdbbd');
   await expect(page.getByRole('slider', { name: '藏雷位置' })).toBeDisabled();
   await expect(page.locator('[data-spread-card]')).toHaveCount(1);
+  await expect(page.locator('#risk')).toHaveText('等待藏回');
   await page.locator('.main-action').click();
   await expect(page.locator('[data-flight=insert]')).toHaveCount(1);
   await expect(page.locator('#bombPlacement')).toHaveCount(0);

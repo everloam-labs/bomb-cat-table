@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import clsx from 'clsx';
-import { notify, useGame } from '../../app/store';
+import { notify, patch, useGame } from '../../app/store';
 import { codeFromInvite, inviteCode, normalizeCode, preference } from '../../game/storage';
 import {
   cancelConnection,
@@ -20,6 +20,7 @@ const field = 'min-h-11 min-w-0 rounded-xl border-2 border-[#50372b] bg-[#180f0c
 export function Friends() {
   const room = useGame((x) => x.room);
   const link = useGame((x) => x.link);
+  const error = useGame((x) => x.joinError);
   const [nick, setNick] = useState(() => preference('nick', ''));
   const [code, setCode] = useState(inviteCode);
   const busy = link === 'connecting' || link === 'reconnecting';
@@ -66,21 +67,21 @@ export function Friends() {
             const pasted = codeFromInvite(e.clipboardData.getData('text/plain'));
             if (pasted === undefined) return;
             e.preventDefault();
+            if (error) patch({ joinError: undefined });
             if (pasted) setCode(pasted);
             else notify('邀请链接中没有有效房号');
           }}
-          onChange={(e) => setCode(codeFromInvite(e.target.value) ?? normalizeCode(e.target.value))}
+          onChange={(e) => {
+            if (error) patch({ joinError: undefined });
+            setCode(codeFromInvite(e.target.value) ?? normalizeCode(e.target.value));
+          }}
         />
         <Button id="joinRoomBtn" type="submit" tone="mint" disabled={busy}>
           加入房间
         </Button>
       </div>
-      <p role="status" className="py-1 text-center text-cream/75">
-        {busy
-          ? '正在连接牌桌…'
-          : link === 'offline'
-            ? '连接已断开，请重新加入房间'
-            : '发链接给朋友免登录直接入座，空位可由电脑补齐。'}
+      <p role="status" className={clsx('py-1 text-center', error ? 'text-gold' : 'text-cream/75')}>
+        {busy ? '正在连接牌桌…' : (error ?? '发链接给朋友免登录直接入座，空位可由电脑补齐。')}
       </p>
       {busy && (
         <Button size="compact" onClick={cancelConnection}>
@@ -118,6 +119,9 @@ function Lounge() {
             min={roster.length}
             onSelect={(n) => send({ type: 'configure', maxSeats: n })}
           />
+          <small className="text-center text-xs text-cream/80">
+            已入座 {roster.length} 人 · {maxSeats < 8 ? '好友超出所选人数会自动扩座' : '最多 8 人'}
+          </small>
           <div className="flex items-center justify-between gap-1 text-xs">
             <label className="flex items-center gap-1.5">
               <input

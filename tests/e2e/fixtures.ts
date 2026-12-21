@@ -6,7 +6,7 @@ const sessions: {
   resume(raw: string): Session | null;
 } = require('../../dist/session.js');
 export const test = base.extend({
-  page: async ({ page, context }, use) => {
+  page: async ({ page, context }, use, info) => {
     const errors: string[] = [];
     context.on('weberror', (err) => errors.push(err.error().message));
     context.on('response', (res) => {
@@ -18,12 +18,27 @@ export const test = base.extend({
       errors.push('Unexpected external request ' + target.origin);
       return route.abort();
     });
-    await context.addInitScript(() => {
+    await context.addInitScript((checkMusic) => {
       if (location.href === 'about:blank') return;
+      if (!checkMusic) localStorage.setItem('miao.bgm', 'off');
+      // Clock/volume tests still need a real AudioContext. Silence only the
+      // hardware output, keeping the virtual mic and its MediaStream intact.
+      const destination = Object.getOwnPropertyDescriptor(
+        BaseAudioContext.prototype,
+        'destination',
+      )!.get!;
+      Object.defineProperty(AudioContext.prototype, 'destination', {
+        get() {
+          const silent = new GainNode(this, { gain: 0 });
+          silent.connect(destination.call(this));
+          Object.defineProperty(this, 'destination', { value: silent });
+          return silent;
+        },
+      });
       // Seed a fast first game without overwriting a speed chosen before reload.
       const key = 'miaoyu.3.speedChoiceR11';
       if (localStorage.getItem(key) === null) localStorage.setItem(key, '4');
-    });
+    }, info.tags.includes('@music-controls'));
     await use(page);
     expect(errors).toEqual([]);
   },

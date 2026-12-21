@@ -1,33 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { table, seeded, makeClock } = require('./room-fixture.cjs');
 const { createRoom } = require('../server/room-core.cjs');
-
-function makeClock() {
-  let id = 0;
-  const jobs = new Map();
-  return {
-    scheduleTimer(fn, ms) { const k = ++id; jobs.set(k, { fn, ms }); return k; },
-    clearTimer(k) { jobs.delete(k); },
-    flushOne() {
-      const first = jobs.entries().next();
-      if (first.done) return false;
-      const [k, job] = first.value;
-      jobs.delete(k);
-      job.fn();
-      return true;
-    },
-    delay() { return jobs.values().next().value?.ms; },
-    pending() { return jobs.size; }
-  };
-}
-
-function seeded(seed) {
-  return () => {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-}
 
 test('multiplayer room: join, bot fill, strict per-seat privacy, rotated turns and reconnect', () => {
   const clock = makeClock();
@@ -125,21 +100,6 @@ test('multiplayer room: defusedCount increments publicly when a player survives 
   assert.equal(sawDefuse, true, 'should reach a bomb defuse in 2-player draw loop');
 });
 
-function table(seed, humans = 3, n = humans) {
-  const clock = makeClock();
-  let time = 1000;
-  const room = createRoom('TEST', { ...clock, rng: seeded(seed), now: () => time });
-  const players = Array.from({ length: humans }, () => room.join());
-  const tokens = players.map(p => p.token);
-  room.configure(tokens[0], { maxSeats: n });
-  assert.ok(room.start(tokens[0]).ok);
-  const state = i => room.snapshotFor(tokens[i]).state;
-  const hand = i => state(i).p[0].h;
-  const act = (i, action, args) => room.act(tokens[i], { action, ...args }).ok;
-  const play = (i, type, target) => act(i, 'play', { ids: hand(i).filter(c => c.type === type).map(c => c.id), target });
-  return { room, players, tokens, state, hand, act, play, clock, advance(ms) { time += ms; } };
-}
-
 test('join is silent until bound, and empty or unknown identities have no privileges', () => {
   let broadcasts = 0;
   const room = createRoom('TEST', { onBroadcast: () => broadcasts++ });
@@ -212,38 +172,6 @@ test('two-player deadline and timer do not disclose nope, and passing preserves 
   assert.deepEqual(state(0).pending.chain, [2]);
 });
 
-test('late lobby close, grace reconnect, explicit exit, host succession and offline takeover', () => {
-  const clock = makeClock();
-  const lobby = createRoom('TEST', clock);
-  const a = lobby.join(), b = lobby.join();
-  const fresh = lobby.join(a);
-  lobby.leave(a.token, a.connId);
-  assert.equal(lobby.getMeta().players, 2);
-  lobby.leave(a.token, fresh.connId);
-  assert.equal(clock.delay(), 5000);
-  assert.equal(lobby.getMeta().players, 2);
-  const again = lobby.join(a);
-  assert.equal(clock.pending(), 0);
-  lobby.leave(a.token, again.connId, { explicitLeave: true });
-  assert.equal(clock.pending(), 0);
-  assert.equal(lobby.snapshotFor(b.token).isHost, true);
-  assert.equal(lobby.getMeta().players, 1);
-
-  const t = table(2);
-  const [host, next, third] = t.players;
-  t.room.leave(host.token, host.connId);
-  assert.equal(t.clock.delay(), 5000);
-  assert.equal(t.room.snapshotFor(next.token).isHost, false);
-  t.clock.flushOne();
-  assert.ok(t.room.snapshotFor(next.token).isHost);
-  assert.ok(t.room.toggleTakeover(next.token, 2).ok);
-  t.clock.flushOne();
-  assert.ok(t.state(1).serial > 1);
-  t.room.leave(next.token, next.connId, { explicitLeave: true });
-  assert.ok(t.room.snapshotFor(third.token).isHost);
-  assert.match(t.room.backToLobby(third.token).error, /进行中/);
-});
-
 test('only finished rounds can restart directly, including when host is eliminated first', () => {
   const { state, room, tokens, act } = table(3);
   let eliminated = false;
@@ -290,211 +218,6 @@ test('nonzero draw, steal and gift show exact card only to participants, includi
       assert.deepEqual(s.stamps, kind === 'steal' && i === 1 ? ['combo'] : []);
     }
   }
-});
-
-test('worker forwards the same canonical code used to route the durable object', async () => {
-  const worker = (await import('../cloudflare/worker.mjs')).default;
-  for (const raw of ['ab-12cd789', '!!!']) {
-    let routed;
-    const ROOMS = {
-      idFromName(code) { routed = code; return code; },
-      get() { return { fetch: req => new URL(req.url).searchParams.get('room') }; }
-    };
-    const code = await worker.fetch(new Request('https://test/ws?room=' + raw), { ROOMS });
-    assert.equal(code, routed);
-    assert.match(code, raw === '!!!' ? /^[A-Z0-9]{4}$/ : /^AB12CD$/);
-  }
-});
-
-const { once } = require('node:events');
-const { spawn } = require('node:child_process');
-const net = require('node:net');
-
-async function localServer(t, seed = 23) {
-  const child = spawn(process.execPath, ['--input-type=module', '-e',
-    `Math.random = (${seeded})(${seed}); await import('./server/local-server.mjs');`], {
-    cwd: require('node:path').resolve(__dirname, '..'),
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0' },
-    stdio: ['ignore', 'pipe', 'inherit']
-  });
-  t.after(() => child.kill());
-  const [line] = await once(child.stdout, 'data');
-  return Number(String(line).match(/127\.0\.0\.1:(\d+)/)[1]);
-}
-
-async function peer(t, port) {
-  const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws?room=TEST');
-  t.after(() => socket.close());
-  const queue = [];
-  let wake;
-  socket.onmessage = e => { queue.push(JSON.parse(e.data)); wake?.(); };
-  await once(socket, 'open');
-  return {
-    socket,
-    send(msg) { socket.send(JSON.stringify(msg)); },
-    async next(type, match = () => true) {
-      for (;;) {
-        if (!queue.length) await new Promise(resolve => { wake = resolve; });
-        const msg = queue.shift();
-        if (msg.type === type && match(msg)) return msg;
-        assert.equal(msg.type, 'room', JSON.stringify(msg));
-        assert.equal(type, 'room', 'unexpected broadcast while waiting for ' + type);
-      }
-    }
-  };
-}
-
-test('HTTP and live sockets isolate strangers, reconnect safely, serialize vetoes and reject restart', { timeout: 10000 }, async t => {
-  const port = await localServer(t);
-  const base = 'http://127.0.0.1:' + port;
-  for (const path of ['/%ZZ', '/%00', '/%E0%A4']) assert.equal((await fetch(base + path)).status, 400);
-  assert.equal((await fetch(base + '/..%2fserver/room-core.cjs')).status, 404);
-  assert.equal((await fetch(base + '/')).status, 200);
-  assert.equal((await fetch(base + '/api/health')).status, 200);
-
-  const audio = await fetch(base + '/sfx/v-boom-1.mp3');
-  assert.equal(audio.status, 200);
-  assert.equal(audio.headers.get('content-type'), 'audio/mpeg');
-  assert.ok((await audio.arrayBuffer()).byteLength > 0);
-
-  const [guest, old, b, c] = await Promise.all(Array.from({ length: 4 }, () => peer(t, port)));
-  old.send({ type: 'join' });
-  const { token } = await old.next('joined');
-  for (const p of [b, c]) {
-    p.send({ type: 'join' });
-    await p.next('joined');
-  }
-  old.send({ type: 'configure', maxSeats: 3 });
-  old.send({ type: 'start' });
-  const started = await old.next('room', m => m.phase === 'play');
-  guest.send({ type: 'join' });
-  await guest.next('error');
-  const host = await peer(t, port);
-  host.send({ type: 'join', token });
-  await host.next('joined');
-  const resumed = (await host.next('room')).state;
-  assert.ok(resumed.serverNow >= started.state.serverNow);
-  assert.deepEqual(resumed, { ...started.state, serverNow: resumed.serverNow });
-  old.socket.close();
-  await once(old.socket, 'close');
-  host.send({ type: 'start' });
-  assert.match((await host.next('error')).message, /进行中/);
-  const id = started.state.p[0].h.find(card => card.type === 'target').id;
-  host.send({ type: 'act', action: 'play', ids: [id], target: 1 });
-  const window = await host.next('room');
-  assert.ok(window.roster[0].connected);
-  const stop = { type: 'act', action: 'react', reactionId: window.state.reactionId, stop: true };
-  for (const p of [b, c]) await p.next('room', m => m.state?.canReact);
-  b.send(stop);
-  c.send(stop);
-  const counter = await host.next('room');
-  assert.equal(counter.state.pending.chain.length, 1);
-  assert.equal(counter.state.p[counter.state.pending.chain[0]].nopeCount, 1);
-  const loser = counter.state.pending.chain[0] === 1 ? c : b;
-  await loser.next('room');
-  await loser.next('error');
-  guest.send({ type: 'ping' });
-  await guest.next('pong');
-  host.send({ type: 'emote', emoteId: 'nice' });
-  assert.deepEqual(await host.next('emote'), { type: 'emote', seat: 0, emoteId: 'nice' });
-  host.send({ type: 'backToLobby' });
-  assert.match((await host.next('error')).message, /进行中/);
-  host.send({ type: 'start' });
-  assert.match((await host.next('error')).message, /进行中/);
-});
-
-function frame(opcode, data, fin = true) {
-  const raw = Buffer.from(data);
-  const header = Buffer.alloc(raw.length < 126 ? 2 : raw.length < 65536 ? 4 : 10);
-  header[0] = opcode | (fin ? 128 : 0);
-  header[1] = 128 | (header.length === 2 ? raw.length : header.length === 4 ? 126 : 127);
-  if (header.length === 4) header.writeUInt16BE(raw.length, 2);
-  if (header.length === 10) header.writeBigUInt64BE(BigInt(raw.length), 2);
-  const mask = Buffer.from([1, 2, 3, 4]);
-  for (let i = 0; i < raw.length; i++) raw[i] ^= mask[i % 4];
-  return Buffer.concat([header, mask, raw]);
-}
-
-test('upgrade head, fragmented text, interleaved binary ping and protocol rejection', { timeout: 10000 }, async t => {
-  const port = await localServer(t);
-  async function exchange(frames, done, host = 'localhost') {
-    const socket = net.connect(port, '127.0.0.1');
-    const head = Buffer.from('GET /ws HTTP/1.1\r\nHost: ' + host + '\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
-      'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n');
-    socket.write(Buffer.concat([head, ...frames]));
-    let buf = Buffer.alloc(0);
-    for await (const chunk of socket) {
-      buf = Buffer.concat([buf, chunk]);
-      const end = buf.indexOf('\r\n\r\n');
-      if (end < 0) continue;
-      if (host !== 'localhost') return assert.match(buf.toString(), /^HTTP\/1.1 400/);
-      assert.match(buf.toString(), /^HTTP\/1.1 101/);
-      const body = buf.subarray(end + 4);
-      if (done(body)) return body;
-    }
-    assert.fail('missing response');
-  }
-  await exchange([], null, '[');
-  const body = await exchange([frame(1, '{"type":', false), frame(9, [255, 0, 128]), frame(0, '"join"}')],
-    buf => buf.includes('"joined"'));
-  assert.deepEqual([...body.subarray(0, 5)], [138, 3, 255, 0, 128]);
-  const ping = '{"type":"ping"}'.padEnd(65536);
-  await exchange([frame(1, ping)], buf => buf.includes('"pong"'));
-  for (const oversized of [
-    [frame(1, ping + ' ')],
-    [frame(1, ping.slice(0, 32768), false), frame(0, ping.slice(32768) + ' ')],
-    [frame(1, Buffer.alloc(131072), false), frame(0, Buffer.alloc(131073))]
-  ]) {
-    const response = await exchange(oversized, buf => buf.length >= 4);
-    assert.equal(response[0], 136);
-    assert.equal(response.readUInt16BE(2), 1009);
-  }
-  for (const bad of [
-    [Buffer.from([129, 0])], [frame(0, '')], [frame(9, '', false)], [frame(9, Buffer.alloc(126))]
-  ]) {
-    const close = await exchange(bad, buf => buf.length >= 2);
-    assert.equal(close[0], 136);
-  }
-});
-
-test('live nonzero transfers preserve privacy and a pass cannot be reversed', { timeout: 15000 }, async t => {
-  const port = await localServer(t, 13);
-  const peers = [];
-  for (let i = 0; i < 3; i++) {
-    const p = await peer(t, port);
-    peers.push(p);
-    p.send({ type: 'join' });
-    await p.next('joined');
-  }
-  const [host, actor] = peers;
-  const states = () => Promise.all(peers.map(async p => (await p.next('room', m => m.phase === 'play')).state));
-  host.send({ type: 'configure', maxSeats: 3 });
-  host.send({ type: 'start' });
-  await states();
-  host.send({ type: 'act', action: 'draw' });
-  const initial = await states();
-  const hand = snapshots => snapshots[1].p[0].h;
-  const ids = hand(initial).filter(c => c.type === 'ramen').map(c => c.id);
-  actor.send({ type: 'act', action: 'play', ids, target: 1 });
-  const reaction = await states();
-  const react = { type: 'act', action: 'react', reactionId: reaction[0].reactionId };
-  host.send({ ...react, stop: false });
-  assert.equal((await host.next('room')).state.canReact, false);
-  host.send({ ...react, stop: true });
-  await host.next('error');
-  const stolen = await states();
-  actor.send({ type: 'act', action: 'draw' });
-  const drawn = await states();
-  for (const [before, after, mode] of [[initial, stolen, 'steal'], [stolen, drawn, 'draw']]) {
-    const gained = hand(after).find(c => !hand(before).some(old => old.id === c.id));
-    const label = '「' + require('../dist/engine.js').name(gained.type) + '」';
-    after.forEach((s, i) => {
-      assert.equal(s.event.mode, mode);
-      assert.equal(s.event.text.includes(label), i === 1 || (i === 2 && mode === 'steal'));
-    });
-  }
-  host.send({ type: 'leave', explicitLeave: true });
-  assert.equal((await actor.next('room')).isHost, true);
 });
 
 test('emotes are seat-relative, room-only, allowlisted and throttled per sender', () => {
@@ -723,34 +446,6 @@ test('last-seat reuse and voice rejoin reject stale, missing or mistyped epochs 
     send(valid);
   }
   assert.deepEqual(newcomer.inbox.filter(m => m.type === 'rtc_signal').map(m => m.signal.type), ['offer','candidate']);
-});
-
-test('worker rejects oversized UTF-8 and binary messages before JSON parsing', async t => {
-  const {RoomDurableObject} = await import('../cloudflare/worker.mjs');
-  const listeners = {}, replies = [];
-  const socket = {
-    accept() {}, send(text) { replies.push(JSON.parse(text)); },
-    addEventListener(type, fn) { listeners[type] = fn; }
-  };
-  const request = new Request('https://test/ws?room=CAP', {headers:{Upgrade:'websocket'}});
-  const original = {WebSocketPair:globalThis.WebSocketPair, Response:globalThis.Response};
-  t.after(() => {
-    globalThis.Response = original.Response;
-    if (original.WebSocketPair) globalThis.WebSocketPair = original.WebSocketPair;
-    else delete globalThis.WebSocketPair;
-  });
-  globalThis.WebSocketPair = class { constructor() { return [{}, socket]; } };
-  globalThis.Response = class {};
-  await new RoomDurableObject().fetch(request);
-  const parse = t.mock.method(JSON, 'parse');
-  const ping = '{"type":"ping"}'.padEnd(65536);
-  for (const data of [ping + ' ', JSON.stringify({type:'ping', padding:'猫'.repeat(22000)}), new ArrayBuffer(10)]) {
-    listeners.message({data});
-    assert.equal(replies.at(-1).type, 'error');
-    assert.ok(!parse.mock.calls.some(call => call.arguments[0] === data));
-  }
-  listeners.message({data:ping});
-  assert.equal(replies.at(-1).type, 'pong');
 });
 
 test('new powers resolve in rotated room snapshots and hand swaps never disclose cards to spectators',()=>{

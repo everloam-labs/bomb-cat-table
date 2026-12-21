@@ -1,5 +1,6 @@
 import { Eye, GalleryHorizontalEnd } from 'lucide-react';
 import { revealMode } from '../../../../shared/hand-visibility.mjs';
+import { trading } from '../../game/transfers';
 import { open, useGame, useTable } from '../../app/store';
 import { Button } from '../../ui/Button';
 import { CardView } from '../../ui/CardView';
@@ -7,7 +8,7 @@ import { CardView } from '../../ui/CardView';
 export function RevealControls() {
   const table = useTable();
   const { s } = table;
-  const dealing = useGame((x) => x.dealing);
+  const dealing = useGame((x) => x.dealing || trading(x.transfer));
   const mine = revealMode(table, 0) === 'duel';
   const shown = !!s.p[0].publicHand;
   const others = s.p.slice(1).some((p) => p.publicHand);

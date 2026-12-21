@@ -1,16 +1,11 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect } from 'react';
 import { back, read, type Sheet } from './store';
-import { desktop } from './desktop';
+import { useLayoutMode, inlinePanel } from './desktop';
 
 // Keep a single history entry and the same panel state across the desk breakpoint.
-function subscribe(listener: () => void) {
-  desktop.addEventListener('change', listener);
-  return () => desktop.removeEventListener('change', listener);
-}
-
 export function useInlinePanel<T extends Sheet>(kind: T | undefined) {
-  const wide = useSyncExternalStore(subscribe, () => desktop.matches);
-  const page = wide || kind === 'finish' || kind === 'placement' ? kind : undefined;
+  const wide = useLayoutMode() === 'desk';
+  const page = inlinePanel(kind, wide);
   useEffect(() => {
     if (!page) return;
     function escape(event: KeyboardEvent) {

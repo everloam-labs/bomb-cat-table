@@ -6,7 +6,7 @@
     height: calc(2.8 * var(--slot));
   }
   @media (min-width: 900px) and (min-height: 600px) {
-    /* Fit the arc, half-exposed face and its lift between seats and controls. */
+    /* Reserve enough space for the full lift during the confirmation flip. */
     #bombPlacement {
       --slot: min(13.5dvh, 10vw, 144px, (100cqh + var(--stage-pad) - 12px) / 2.8);
       margin-top: calc(-1 * var(--stage-pad));

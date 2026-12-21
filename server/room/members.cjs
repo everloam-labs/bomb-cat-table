@@ -8,6 +8,18 @@ function sanitizeName(raw, fallback) {
   return s || fallback;
 }
 
+// Assign the display name once, before rotating any player views. Keep an
+// existing suffix on reconnect even if another player has left in the meantime.
+function uniqueName(name, seats, self) {
+  const used = new Set(seats.filter((seat) => seat !== self).map((seat) => seat.name));
+  if (!used.has(name)) return name;
+  for (let num = 2; ; num++) {
+    const suffix = '·' + num;
+    const candidate = name.slice(0, 12 - suffix.length).replace(/[\uD800-\uDBFF]$/, '') + suffix;
+    if (!used.has(candidate)) return candidate;
+  }
+}
+
 function createMembers(room, { notify, scheduleTimer, clearTimer, scheduleNext }) {
   let nextConnId = 0;
   const grace = new Map();
@@ -20,16 +32,11 @@ function createMembers(room, { notify, scheduleTimer, clearTimer, scheduleNext }
     return token ? room.seats.find((s) => s.token === token) || null : null;
   }
 
-  function findFreeHumanSlot() {
-    if (room.phase === 'lobby') {
-      return room.seats.length < 8 ? room.seats.length : -1;
-    }
-    return -1;
-  }
-
   function join({ name: rawName, token, isAgent = false } = {}) {
     // 1. Reconnect existing token
     const existing = seatByToken(token);
+    if (room.retired || existing?.left)
+      return { ok: false, error: '席位已失效，请让房主重新邀请。' };
     if (existing) {
       const wasJoined = existing.connected && room.voicePeers.delete(token);
       cancelGrace(token);
@@ -37,7 +44,13 @@ function createMembers(room, { notify, scheduleTimer, clearTimer, scheduleNext }
       existing.left = false;
       existing.connId = ++nextConnId;
       if (!room.hostToken) room.hostToken = token;
-      if (rawName && room.phase === 'lobby') existing.name = sanitizeName(rawName, existing.name);
+      if (rawName && room.phase === 'lobby') {
+        const name = sanitizeName(rawName, existing.name);
+        if (name !== existing.requestedName) {
+          existing.name = uniqueName(name, room.seats, existing);
+          existing.requestedName = name;
+        }
+      }
       return {
         ok: true,
         connId: existing.connId,
@@ -54,13 +67,14 @@ function createMembers(room, { notify, scheduleTimer, clearTimer, scheduleNext }
     if (room.seats.length >= 8) {
       return { ok: false, error: '房间已满（最多 8 人）。' };
     }
-    const idx = findFreeHumanSlot();
+    const idx = room.seats.length;
     const newToken = globalThis.crypto.randomUUID();
     const nickname = sanitizeName(rawName, (isAgent ? 'Agent ' : '玩家 ') + (idx + 1));
     const entry = {
       seat: idx,
       kind: isAgent ? 'agent' : 'human',
-      name: nickname,
+      requestedName: nickname,
+      name: uniqueName(nickname, room.seats),
       connId: ++nextConnId,
       token: newToken,
       connected: true,
@@ -87,6 +101,13 @@ function createMembers(room, { notify, scheduleTimer, clearTimer, scheduleNext }
     entry.connected = false;
     entry.left = explicitLeave;
     scheduleDeparture(entry, explicitLeave);
+    const s = room.game?.s;
+    if (explicitLeave && s && s.phase !== 'end' && s.p[entry.seat].alive) {
+      entry.takeover = true;
+      // Preserve a running reaction deadline and unrelated players' timers.
+      const actor = s.phase === 'favor' ? s.pending.target : s.actor;
+      if (!room.retired && actor === entry.seat && s.phase !== 'reaction') scheduleNext();
+    }
     notify();
     return wasJoined;
   }
@@ -110,6 +131,7 @@ function createMembers(room, { notify, scheduleTimer, clearTimer, scheduleNext }
           s.avatar = i % 8;
         });
       }
+      if (!room.seats.some((seat) => seat.token && !seat.left)) room.retired = true;
     };
     if (explicitLeave || !scheduleTimer) return expire();
     if (room.phase === 'lobby' || token === room.hostToken || room.voicePeers.has(token)) {
@@ -146,6 +168,7 @@ function createMembers(room, { notify, scheduleTimer, clearTimer, scheduleNext }
     const globalSeat = (Number(targetLocalSeat) + actor.seat) % n;
     const target = room.seats[globalSeat];
     if (!target || target.kind === 'bot') return { ok: false, error: '无效席位。' };
+    if (target.left) return { ok: false, error: '玩家已离场，本局由电脑接管。' };
     if (!isHostOnline(token) && token !== target.token)
       return { ok: false, error: '仅房主或本人可切换托管。' };
     target.takeover = !target.takeover;
@@ -186,4 +209,4 @@ function createMembers(room, { notify, scheduleTimer, clearTimer, scheduleNext }
     stopDepartures,
   };
 }
-module.exports = { createMembers };
+module.exports = { createMembers, uniqueName };

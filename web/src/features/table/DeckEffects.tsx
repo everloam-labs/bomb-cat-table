@@ -30,12 +30,14 @@ export function FlipFace({
   duration,
   delay = 0,
   indexed = false,
+  selected = false,
 }: {
   type: string;
   turn: number[];
   duration: number;
   delay?: number;
   indexed?: boolean;
+  selected?: boolean;
 }) {
   return (
     <div className="relative aspect-[.69] perspective-[850px]">
@@ -53,7 +55,7 @@ export function FlipFace({
         animate={{ rotateY: turn.map((angle) => angle - 180) }}
         transition={{ duration, delay }}
       >
-        <CardView type={type} indexed={indexed} />
+        <CardView type={type} indexed={indexed} selected={selected} />
       </motion.div>
     </div>
   );

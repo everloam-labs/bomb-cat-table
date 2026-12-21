@@ -1,7 +1,9 @@
 import { useLayoutEffect, useState, useRef } from 'react';
 import { useReducedMotion } from 'motion/react';
-import { useGame, useTable, patch, read } from '../../app/store';
-import { opening, handOf } from '../../game/core';
+import { useGame, playbackRate, useTable, patch, read } from '../../app/store';
+import { SwapFlight, exchange } from './SwapFlight';
+import { openingGap, openingMs, rackSpot } from './seatMotion';
+import { handOf } from '../../game/core';
 import type { State } from '../../game/types';
 import { desktop } from '../../app/desktop';
 import { remainingBombs, discardChoices } from '../../game/presentation';
@@ -50,6 +52,7 @@ interface Plan {
   serial: number;
   paths: Path[];
   opening?: Spot[];
+  swap?: ReturnType<typeof exchange>;
   effect?: React.ComponentProps<typeof TableEffect>;
 }
 
@@ -61,11 +64,12 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
   const [plan, setPlan] = useState<Plan>();
   const dealing = useGame((x) => x.dealing);
   const paused = useGame((x) => x.paused);
-  const speed = useGame((x) => (x.room ? 1 : x.speed));
+  const speed = useGame(playbackRate);
   const reduced = useReducedMotion();
   const previous = useRef(s);
   const lastHand = useRef(new Map<number, Spot>());
   const selection = useGame((x) => x.choice.ids);
+  const lastSelection = useRef(selection);
   useLayoutEffect(() => {
     const rail = document.getElementById('scrollHand');
     const update = () => {
@@ -76,26 +80,40 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
       setGather(undefined);
       setSearch(undefined);
       setPlan(undefined);
-      if (read().dealing) patch({ dealing: false });
-      if (read().incoming !== undefined) patch({ incoming: undefined });
+      patch({ dealing: false, incoming: undefined, transfer: undefined });
     };
+    const size = new ResizeObserver(update);
+    if (rail) size.observe(rail);
     rail?.addEventListener('scroll', update);
     window.addEventListener('resize', resized);
     return () => {
+      size.disconnect();
       rail?.removeEventListener('scroll', update);
       window.removeEventListener('resize', resized);
     };
   }, []);
 
   useLayoutEffect(() => {
-    const center = point('stock');
     const before = lastHand.current,
       prev = previous.current;
-    const now = handSpots(s);
+    // An opponent's move or a presence update can't move an unchanged hand.
+    const same =
+      lastSelection.current === selection &&
+      before.size === s.p[0].h.length &&
+      s.p[0].h.every((card) => before.has(card.id));
+    const now = same ? before : handSpots(s);
+    lastSelection.current = selection;
     lastHand.current = now;
     previous.current = s;
-    if (!center || reduced || paused) {
-      if (dealing) patch({ dealing: false });
+    if (!dealing && !reduced && !paused && prev.serial === s.serial) {
+      // A repeated state broadcast must not restart a flight already in progress.
+      setPlan((old) => (old?.opening ? undefined : old));
+      return;
+    }
+    const center = !reduced && !paused ? point('stock') : undefined;
+    if (!center) {
+      if (dealing || read().transfer || read().incoming !== undefined)
+        patch({ dealing: false, incoming: undefined, transfer: undefined });
       setGather(undefined);
       setSearch(undefined);
       setPlan(undefined);
@@ -108,23 +126,15 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
         return;
       }
       const slots = [...now.values()];
-      const { steps } = opening.plan(s.n, { cardsPerSeat: s.openingHand });
-      const paths: Path[] = steps
-        .filter((step) => step.seat === 0)
-        .map(({ card, duration }) => ({
-          kind: 'deal',
-          count: card + 1,
-          from: stock,
-          to: slots[card],
-          delay: card * 100,
-          duration,
-        }));
-      setPlan({ serial: s.serial, paths, opening: slots });
-      return;
-    }
-    if (prev.serial === s.serial) {
-      // A repeated state broadcast must not restart a flight already in progress.
-      setPlan((old) => (old?.opening ? undefined : old));
+      const paths: Path[] = slots.map((to, card) => ({
+        kind: 'deal',
+        count: card + 1,
+        from: stock,
+        to,
+        delay: card * openingGap,
+        duration: openingMs,
+      }));
+      setPlan((old) => (old?.opening ? old : { serial: s.serial, paths, opening: slots }));
       return;
     }
     // The local spread already contains the returning card and its neighbours.
@@ -153,7 +163,7 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
           options: current?.options.includes(taken) ? current.options : [taken],
           taken,
           pile,
-          seat: actor,
+          seat: rackSpot(s.event.who, s.p[s.event.who].h.length) ?? actor,
           player: s.p[s.event.who].name,
         }));
         setPlan({ serial: s.serial, paths: [] });
@@ -161,6 +171,11 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
       } else
         setSearch((current) => (current?.taken && s.event.mode === 'play' ? current : undefined));
     } else setSearch(undefined);
+    const transfer = read().transfer;
+    if (transfer?.swap) {
+      setPlan({ serial: s.serial, paths: [], swap: exchange(transfer, prev, before, now, stock) });
+      return;
+    }
     const paths = movePaths(prev, s, {
       stock,
       pile,
@@ -201,6 +216,7 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
         />
       )}
       {search && <DiscardSearch search={search} onComplete={() => setSearch(undefined)} />}
+      {plan.swap && <SwapFlight key={plan.serial} plan={plan.swap} />}
       {plan.opening && dealing && <OpeningDeal slots={plan.opening} />}
       {plan.paths.map((p, i) => (
         <Flight key={plan.serial + '-' + i} path={p} />

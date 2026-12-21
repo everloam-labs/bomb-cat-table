@@ -10,7 +10,7 @@ interface Rules {
   cats: string[];
   singles: string[];
   combos: Record<string, { name: string; hint: string }>;
-  count(type: string, n: number): number;
+  count(type: string, n: number, legacy?: boolean): number;
   name(type: string): string;
   classify(cards: Card[]): string | null;
   match(cards: Card[]): boolean;
@@ -98,8 +98,17 @@ export const {
 export const sizes = rules.names.slice(1).map((_, i) => i + 2);
 export const deckSize = (n: number) =>
   rules.keys.reduce((sum, key) => sum + rules.count(key, n), 0) - n * rules.startingHandSize;
-export const handOf = (s: State) =>
-  s.p[0].h.slice().sort((a, b) => rank(a) - rank(b) || a.id - b.id);
+// React views are immutable snapshots. Share one ordered hand per snapshot
+// across the rail, hit testing, landing measurements and auxiliary panels.
+const ordered = new WeakMap<State, readonly Card[]>();
+export function handOf(s: State) {
+  let cards = ordered.get(s);
+  if (!cards) {
+    cards = s.p[0].h.slice().sort((a, b) => rank(a) - rank(b) || a.id - b.id);
+    ordered.set(s, cards);
+  }
+  return cards;
+}
 const rank = (c: Card) => (c.type === 'defuse' ? rules.keys.length : rules.keys.indexOf(c.type));
 
 // Masked online snapshots expose the read-only engine queries. The only

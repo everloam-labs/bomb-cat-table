@@ -3,6 +3,7 @@ import { Ban, Bomb, Scissors } from 'lucide-react';
 import { useTable } from '../../app/store';
 import type { State } from '../../game/types';
 import { Avatar } from '../../ui/Artwork';
+import { PlayerName } from '../../ui/PlayerName';
 
 const stamps = { save: '泻火', counter: '反制', combo: '巧取', last: '守擂' };
 
@@ -112,9 +113,7 @@ export function Standings() {
                           : 'size-7 desk:size-[clamp(30px,4.5dvh,52px)] flat:size-6'
                       }
                     />
-                    <span className="truncate" title={player.name}>
-                      {player.name}
-                    </span>
+                    <PlayerName name={player.name} />
                   </span>
                 </th>
                 <td>{player.defusedCount ?? 0}</td>
