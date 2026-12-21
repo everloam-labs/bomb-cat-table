@@ -1,56 +1,76 @@
 import { AttackLine, targetCue, type DragTarget } from './Targeting';
 import clsx from 'clsx';
+import { memo } from 'react';
 import { SpeechBubble } from '../../ui/SpeechBubble';
 import { open, useGame, useTable } from '../../app/store';
-import type { Player } from '../../game/types';
+import type { Player, State } from '../../game/types';
 import { activeSeat } from '../../game/presentation';
 import { rules } from '../../game/core';
 import { selected, chooseTarget } from '../../game/selection';
+import { SeatHand } from './SeatHand';
 import { Avatar } from '../../ui/Artwork';
 import { PlayerName } from '../../ui/PlayerName';
 import { Sticker } from './Social';
 
-function Opponent({
+function badgeFor(player: Player, active: boolean, s: State) {
+  if (player.takeover) return '托管';
+  if (player.connected === false) return '离线';
+  if (!active || !player.alive) return;
+  if (s.phase === 'end') return '获胜';
+  return s.due > 1 ? s.due + ' 回合' : '行动中';
+}
+
+// Pass only public primitives. Fresh snapshots also replace every untouched
+// player object, even when a single opponent drew a card.
+const Opponent = memo(function Opponent({
   seat,
-  player,
+  n,
+  name,
+  avatar,
+  count,
+  alive,
+  shown,
+  active,
+  badge,
   targetable,
   cue,
   lock,
   dragging,
 }: {
   seat: number;
-  player: Player;
+  n: number;
+  name: string;
+  avatar: number;
+  count: number;
+  alive: boolean;
+  shown: boolean;
+  active: boolean;
+  badge?: string;
   targetable: boolean;
   cue?: ReturnType<typeof targetCue>;
   lock?: number;
   dragging: boolean;
 }) {
-  const table = useTable(),
-    { s } = table;
   const aimed = targetable && lock === seat;
-  const speaking = useGame((x) => x.speaking.has((seat + (x.room?.mySeat ?? 0)) % s.n));
-  const speech = useGame((x) => x.speech ?? x.table?.s.speech);
-  const count = player.h.length;
-  const crowded = s.n >= 6;
-  const active = activeSeat(table) === seat && player.alive;
-  const eliminated = !player.alive && 'opacity-60 grayscale';
-  const badge = !targetable && (player.takeover || player.connected === false || active);
-  const align = seat <= s.n / 2 ? 'left' : 'right';
+  const speaking = useGame((x) => x.speaking.has((seat + (x.room?.mySeat ?? 0)) % n));
+  const speech = useGame((x) => {
+    const current = x.speech ?? x.table?.s.speech;
+    return current?.seat === seat ? current : undefined;
+  });
+  const crowded = n >= 6;
+  const eliminated = !alive && 'opacity-60 grayscale';
+  const align = seat <= n / 2 ? 'left' : 'right';
   return (
     <button
       type="button"
       data-seat={seat}
       id={'seat-' + seat}
-      disabled={dragging || (!targetable && (!!cue || !player.publicHand))}
+      disabled={dragging || (!targetable && (!!cue || !shown))}
       data-focus={
         !cue ? undefined : aimed ? 'locked' : !targetable ? 'off' : lock ? 'other' : 'ready'
       }
       aria-label={
-        (targetable ? '选择目标 ' : player.publicHand ? '查看明牌 ' : '') +
-        player.name +
-        '，' +
-        count +
-        ' 张牌'
+        (targetable ? '选择目标 ' : shown ? '查看明牌 ' : '') + name + '，' + count + ' 张牌'
       }
       aria-pressed={targetable ? aimed : undefined}
       onClick={() => (targetable ? chooseTarget(seat) : open('shown'))}
@@ -61,7 +81,7 @@ function Opponent({
     >
       <span className="relative inline-flex shrink-0 rounded-[30%]">
         <Avatar
-          index={player.avatar ?? seat}
+          index={avatar}
           active={active}
           speaking={speaking}
           className={clsx('seat-avatar', eliminated)}
@@ -77,37 +97,24 @@ function Opponent({
         )}
       </span>
       <strong className={clsx('flex max-w-[calc(100%_-_6px)] leading-tight', eliminated)}>
-        <PlayerName name={player.name} />
+        <PlayerName name={name} />
       </strong>
-      <span className="flex items-center justify-center gap-1 text-[.9em]">
-        {player.alive && count > 0 && !player.publicHand && (
-          <span aria-hidden className={clsx('flex -space-x-0.5', badge && 'desk:hidden')}>
-            {Array.from({ length: Math.min(crowded ? 2 : 4, count) }, (_, i) => (
-              <i
-                key={i}
-                className="h-[1.25em] w-[.82em] rounded-[2px] border border-[#f6b667] bg-[#142c30] shadow-md"
-                style={{ transform: 'rotate(' + (i * 10 - 15) + 'deg)' }}
-              />
-            ))}
-          </span>
-        )}
-        <span
-          data-seat-badge={targetable ? '' : undefined}
-          className={clsx(
-            'rounded-full border border-white/20 bg-[#122e2f] px-1 leading-tight',
-            eliminated,
-          )}
-        >
-          {player.publicHand && <span className="text-gold">明 · </span>}
-          {player.alive ? count : '出局'}
-        </span>
+      <span className="flex items-center justify-center gap-[.24em] text-[.9em]">
+        <SeatHand
+          seat={seat}
+          count={count}
+          n={n}
+          shown={shown}
+          alive={alive}
+          targetable={targetable}
+        />
         <Sticker seat={seat} />
-        {badge && (
+        {!targetable && badge && (
           <span
             data-seat-badge
             className={clsx(
               'absolute top-[104%] rounded-full bg-ink/90 px-1.5 py-0.5 text-[.95em] whitespace-nowrap text-gold',
-              'desk:static desk:px-1 desk:py-0 desk:text-[14px] desk:leading-tight',
+              'desk:top-full desk:px-1 desk:py-0 desk:text-[14px] desk:leading-tight',
               eliminated,
               'flat:peer-data-[emote-side]:top-0 flat:peer-data-[emote-side]:px-0.5',
               align === 'left'
@@ -115,29 +122,21 @@ function Opponent({
                 : 'flat:peer-data-[emote-side]:left-[calc(50%+4dvh+2px)]',
             )}
           >
-            {player.takeover
-              ? '托管'
-              : player.connected === false
-                ? '离线'
-                : s.phase === 'end'
-                  ? '获胜'
-                  : s.due > 1
-                    ? s.due + ' 回合'
-                    : '行动中'}
+            {badge}
           </span>
         )}
       </span>
-      {!cue && speech?.seat === seat && (
+      {!cue && speech && (
         <SpeechBubble
           key={speech.id ?? speech.text}
-          align={seat === 1 ? 'left' : seat === s.n - 1 ? 'right' : undefined}
+          align={seat === 1 ? 'left' : seat === n - 1 ? 'right' : undefined}
         >
           {speech.thinking ? '思考中…' : speech.text}
         </SpeechBubble>
       )}
     </button>
   );
-}
+});
 
 export function Opponents({ drag }: { drag?: DragTarget }) {
   const table = useTable(),
@@ -149,6 +148,7 @@ export function Opponents({ drag }: { drag?: DragTarget }) {
   const card = choice.targeting ? choice.ids.at(-1) : drag?.card;
   const targets = kind ? table.targets(kind) : [];
   const count = s.n - 1;
+  const active = activeSeat(table);
   return (
     <div
       id="opponents"
@@ -167,7 +167,14 @@ export function Opponents({ drag }: { drag?: DragTarget }) {
       {s.p.slice(1).map((p, i) => (
         <Opponent
           key={i}
-          player={p}
+          n={s.n}
+          name={p.name}
+          avatar={p.avatar ?? i + 1}
+          count={p.h.length}
+          alive={p.alive}
+          active={active === i + 1 && p.alive}
+          shown={!!p.publicHand}
+          badge={badgeFor(p, active === i + 1, s)}
           seat={i + 1}
           targetable={targets.includes(i + 1)}
           cue={cue}

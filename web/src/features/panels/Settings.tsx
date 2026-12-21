@@ -29,7 +29,7 @@ export function ComputerSettings() {
               className="flex-col gap-0! rounded-xl! leading-none flat:min-h-9!"
               onClick={() => {
                 remember('speedChoiceR11', rate);
-                patch({ speed: rate });
+                patch({ speed: rate, fast: false });
               }}
             >
               {rate}×

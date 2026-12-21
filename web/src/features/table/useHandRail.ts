@@ -22,7 +22,10 @@ export function useHandRail(s: State) {
       const exposed = card ? card.offsetWidth - cover : 0;
       const gap = Math.min(cover + 4, exposed / 2);
       const step = count > 2 && cover > 0 ? Math.min(4, gap / (count - 2)) : 0;
-      setSpacing({ cover, room: Math.max(0, Math.min(8, free)), step });
+      const room = Math.max(0, Math.min(8, free));
+      setSpacing((old) =>
+        old.cover === cover && old.room === room && old.step === step ? old : { cover, room, step },
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);

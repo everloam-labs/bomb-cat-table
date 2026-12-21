@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Transfer } from '../game/transfers';
 import type { Room, Session, View, Speech, Outbound, Peer } from '../game/types';
 import { inviteCode, preferences, wantsBrain } from '../game/storage';
 
@@ -39,6 +40,8 @@ interface Game {
   mode: 'solo' | 'online';
   seats: number;
   speed: number;
+  fast: boolean;
+  transfer?: Transfer;
   ai: boolean;
   available: boolean;
   link: Link;
@@ -66,6 +69,7 @@ export const useGame = create<Game>(() => ({
   mode: inviteCode ? 'online' : 'solo',
   seats: preferences.seats,
   speed: preferences.speed,
+  fast: false,
   ai: wantsBrain(),
   available: false,
   link: 'idle',
@@ -85,6 +89,7 @@ export const useGame = create<Game>(() => ({
   stickers: {},
   toast: '',
 }));
+export const playbackRate = (state: Game) => (state.room ? 1 : state.fast ? 4 : state.speed);
 export const read = useGame.getState;
 export const patch = useGame.setState;
 

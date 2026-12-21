@@ -1,8 +1,19 @@
 import { motionEnabled, tableMotion, fromBottom, bottomMs } from './timing';
 import { publicHand, revealMode } from '../../../shared/hand-visibility.mjs';
-import { useGame, none, notify, open, patch, persistentTool, read, type Sheet } from '../app/store';
+import {
+  useGame,
+  playbackRate,
+  none,
+  notify,
+  open,
+  patch,
+  persistentTool,
+  read,
+  type Sheet,
+} from '../app/store';
 import { desktop } from '../app/desktop';
 import { addedCard } from './presentation';
+import { transfers, trading } from './transfers';
 import { brain, onlineView, rules, sessions } from './core';
 import { inviteCode, memoryKey, remember, sessionItem, vault } from './storage';
 import type { Move, Room, Session, View } from './types';
@@ -51,6 +62,8 @@ const reset = {
   dealing: false,
   dealt: 0,
   incoming: undefined,
+  transfer: undefined,
+  fast: false,
 };
 export function startSolo(n: number, restored?: Session) {
   const solo = restored ?? sessions.create(n);
@@ -65,8 +78,7 @@ export function startSolo(n: number, restored?: Session) {
   contexts.set(solo, { id, revealed, chat: brain.createChat(), budget: brain.roundBudget });
   sessionItem(memoryKey + '.aiRound', id);
   remember('seats', n);
-  const dealing =
-    !restored && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden;
+  const dealing = !restored && motionEnabled();
   const table = soloView(solo);
   patch({ ...reset, table, solo, seats: n, round: read().round + 1, dealing, mode: 'solo' });
   if (!restored) vault.save(solo);
@@ -129,11 +141,13 @@ function promptFor(table: View, previous?: View | null) {
   }
   open(kind);
 }
-function arriving(table: View) {
-  const { table: prev, paused } = read();
+function arrivals(table: View) {
+  const { table: prev, paused, transfer, incoming } = read();
   const { s } = table;
-  if (!prev || paused || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  return prev.s.serial === s.serial ? read().incoming : addedCard(prev.s, s);
+  if (!prev || paused || !motionEnabled()) return { incoming: undefined, transfer: undefined };
+  if (prev.s.serial === s.serial) return { incoming, transfer };
+  const rate = read().fast && table.humanAction() ? read().speed : playbackRate(read());
+  return { incoming: addedCard(prev.s, s), transfer: transfers(prev.s, s, rate) };
 }
 export function receive(room: Room) {
   const { table: last, room: old, round } = read();
@@ -157,14 +171,39 @@ export function receive(room: Room) {
     last.s.phase !== table.s.phase ||
     last.humanAction() !== table.humanAction() ||
     last.s.reactionId !== table.s.reactionId;
-  if (next)
-    patch({ ...reset, round: round + 1, table, room, solo: null, link: 'open', mode: 'online' });
-  else {
+  if (next) {
+    // A restored or mid-game connection already has a hand. Only a fresh
+    // round seen from the lobby or the previous result gets an opening deal.
+    const dealing =
+      old?.code === room.code &&
+      read().link === 'open' &&
+      table.s.serial === 1 &&
+      table.s.event.mode === 'deal' &&
+      motionEnabled();
+    patch({
+      ...reset,
+      dealing,
+      round: round + 1,
+      table,
+      room,
+      solo: null,
+      link: 'open',
+      mode: 'online',
+    });
+  } else {
     const updates = changed ? { waiting: false, choice: none, tool: persistentTool() } : {};
     const panels = changed
       ? read().panels.filter((p) => ['rules', 'codex'].includes(p.kind))
       : read().panels;
-    patch({ room, table, incoming: arriving(table), link: 'open', panels, ...updates });
+    patch({
+      room,
+      table,
+      ...arrivals(table),
+      dealing: read().dealing && !changed,
+      link: 'open',
+      panels,
+      ...updates,
+    });
   }
   if (changed) promptFor(table, next ? undefined : last);
 }
@@ -173,7 +212,14 @@ export function commitSolo(game: Session) {
   const table = soloView(game);
   const previous = read().table;
   vault.save(game);
-  patch({ table, incoming: arriving(table), choice: none, tool: persistentTool(), panels: [] });
+  patch({
+    table,
+    ...arrivals(table),
+    fast: read().fast && !table.humanAction() && table.s.phase !== 'end',
+    choice: none,
+    tool: persistentTool(),
+    panels: [],
+  });
   promptFor(table, previous);
 }
 function execute(game: Session, m: Move) {
@@ -196,8 +242,8 @@ function execute(game: Session, m: Move) {
 }
 
 export function blocked() {
-  const { room, link, dealing, paused, waiting } = read();
-  return dealing || paused || waiting || Boolean(room && link !== 'open');
+  const { room, link, dealing, paused, waiting, transfer } = read();
+  return dealing || trading(transfer) || paused || waiting || Boolean(room && link !== 'open');
 }
 export function submit(move: Move) {
   const { solo, table, send, room } = read();

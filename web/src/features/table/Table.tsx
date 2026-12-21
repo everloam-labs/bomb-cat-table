@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { trading } from '../../game/transfers';
 import { selected } from '../../game/selection';
 import { rules } from '../../game/core';
 import { PlayerName } from '../../ui/PlayerName';
@@ -45,6 +46,32 @@ function Status() {
   if (s.due > 1) return '还要打 ' + s.due + ' 个回合';
   return s.serial === 1 ? '你先手' : '轮到你';
 }
+function NextTurn() {
+  const table = useTable();
+  const { s } = table;
+  const hidden = useGame((x) => x.dealing || x.choice.targeting);
+  if (hidden || s.phase === 'end') return null;
+  const next = s.due > 1 ? s.actor : table.next(s.actor);
+  const direction = s.dir === 1 ? '顺时针' : '逆时针';
+  return (
+    <span
+      data-turn-order=""
+      className="flex max-w-[min(100%,36vw)] truncate text-[11px] leading-tight text-cream/90 desk:text-sm flat:text-[10px]"
+    >
+      <PlayerName
+        name={s.p[next].name}
+        before={
+          <>
+            <span aria-label={direction} title={direction}>
+              {s.dir === 1 ? '↻' : '↺'}
+            </span>
+            {s.due > 1 ? ' 连打 ' + s.due + ' · ' : ' '}下一位{' '}
+          </>
+        }
+      />
+    </span>
+  );
+}
 export function Table({ action }: { action?: TableAction | 'finish' }) {
   return (
     <section id="arena" className="table-scene relative grid h-dvh overflow-hidden select-none">
@@ -59,7 +86,7 @@ function Play({ action }: { action?: TableAction }) {
   const placement = usePlacementExit(action);
   const [drag, setDrag] = useState<DragTarget>();
   const aim = useGame((x) => x.choice.aim);
-  const busy = useGame((x) => x.dealing || x.choice.targeting || x.waiting);
+  const busy = useGame((x) => trading(x.transfer) || x.dealing || x.choice.targeting || x.waiting);
   const title =
     action &&
     {
@@ -115,6 +142,7 @@ function Play({ action }: { action?: TableAction }) {
                 <Status />
               )}
             </span>
+            {!action && <NextTurn />}
           </div>
           <button
             id="spread"

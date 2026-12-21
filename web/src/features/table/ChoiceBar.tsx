@@ -7,7 +7,9 @@ import { usePlacement } from './BombPlacement';
 import { useReclaim } from './ReclaimCards';
 
 function PlaceBomb() {
-  const { at, top, bottom, random } = usePlacement();
+  const { at, max, top, bottom, random, deeper, shallower } = usePlacement();
+  const step =
+    'h-8 min-w-11 rounded-full border border-cream/30 bg-ink/50 text-sm text-gold active:bg-ink disabled:opacity-40';
   return (
     <ActionBar
       tone="mint"
@@ -19,8 +21,17 @@ function PlaceBomb() {
       right={{ label: '牌顶', run: top }}
       hint={
         <>
-          从右往左数 · 拖动炸弹<span className="hidden desk:inline">或点击牌背</span>选位置 ·{' '}
-          <button className="px-2 py-1 text-gold underline" onClick={random}>
+          <span className="mr-2 hidden desk:inline">拖动炸弹或点击牌背</span>
+          <button className={step} aria-label="靠近牌底一张" disabled={at === max} onClick={deeper}>
+            ← 1
+          </button>
+          <span className="mx-2 tabular-nums">
+            从顶数第 {at + 1} / {max + 1} 张
+          </span>
+          <button className={step} aria-label="靠近牌顶一张" disabled={!at} onClick={shallower}>
+            1 →
+          </button>
+          <button className="ml-1 min-h-8 px-2 text-gold underline" onClick={random}>
             随机
           </button>
         </>

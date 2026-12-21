@@ -26,6 +26,7 @@ interface Spread {
 }
 
 interface Track extends Spread {
+  atEnd: boolean;
   size: MotionValue<{
     compact: boolean;
     width: number;
@@ -50,11 +51,16 @@ function slotOffset(
   close: number,
 ) {
   if (!max) return 0;
-  // Show the middle of the original artwork and the lower left corner.
-  // Equal gaps keep a central selection centred under the finger.
-  const extra = Math.max(0, Math.min(width * 0.54, travel * 0.24) - travel / max);
-  const left = extra * clamp(depth);
-  const right = extra * clamp(max - depth);
+  // Taper the gap near either end so the last back has less distance to
+  // cross. Use the animated depth to keep the spacing continuous on reversal.
+  const inside = smooth((Math.min(depth, max - depth) - 1) / 2);
+  const fullGap = Math.min(width * 0.54, travel * 0.24);
+  // Leave room for the vertical index even when the cards shrink.
+  const endGap = Math.min(fullGap, Math.max(32, width * 0.4));
+  const gap = endGap + (fullGap - endGap) * inside;
+  const extra = Math.max(0, gap - travel / max);
+  const left = extra * smooth(depth);
+  const right = extra * smooth(max - depth);
   const step = (travel - left - right) / max;
   // Keep the face on its own axis while the backs move aside for the flip.
   if (index === undefined) {
@@ -71,7 +77,7 @@ function slotOffset(
 
 // A packet travels along the same curve both ways. On the way out it leaves
 // each back at its slot. On the way in it picks them up in reverse order.
-function pose({ size, position, max, open, fold }: Track, index?: number) {
+function pose({ size, position, max, open, fold, atEnd }: Track, index?: number) {
   const { compact, width, travel, start, stockY, scale } = size.get();
   const d = position.get();
   const t = fold.get();
@@ -81,7 +87,8 @@ function pose({ size, position, max, open, fold }: Track, index?: number) {
   const front = compact ? travel * sweep : start + (travel - start) * sweep;
   const bomb = index === undefined;
   const close = smooth((t - 0.53) / (gather - 0.53));
-  const target = slotOffset(index, d, max, width, travel, pull, close);
+  // At an open end the card can turn in place with very little clearance.
+  const target = slotOffset(index, d, max, width, travel, atEnd ? pull * 0.18 : pull, close);
   // The phone stock lives inside the row. Slide the origin to the left as
   // the packet opens so the right edge still picks cards up one by one.
   const onStock = compact ? 1 - smooth(sweep * 2) : start ? clamp(front / start) : 0;
@@ -94,25 +101,26 @@ function pose({ size, position, max, open, fold }: Track, index?: number) {
   const wave = smooth(1 - Math.abs(front - target) / width) * Math.sin(Math.PI * sweep);
   const y = (rise - 0.055 * wave) * width + stockY * onStock;
   const angle = -2 * onStock + edge * arc * 11;
-  // Slide out along the card's own axis. Its base stays in the same radial
-  // slot as its neighbours throughout the drag, flip and insertion.
-  const exposed = max ? 50 * smooth((open.get() - 0.5) / 0.45) : 0;
-  const lift = bomb ? exposed * (1 - pull) + 62 * (pull - insert) : 0;
+  // Show the top quarter along the card's own axis until the flip begins.
+  const exposed = max ? 25 * smooth((open.get() - 0.5) / 0.45) : 0;
+  const lift = bomb ? exposed * (1 - pull) + (atEnd ? 32 : 62) * (pull - insert) : 0;
   const zoom = 1 + (scale - 1) * onStock;
   return `translate3d(${x}px, ${y}px, 0) rotate(${angle}deg) translateY(${-lift}%) scale(${zoom})`;
 }
 
 // Hinge at the left edge. The shadow separates first, then the light travels
 // off the free right edge as the packet settles flat on the stock.
-function LiftEdge({ children, fold }: { children: ReactNode; fold: MotionValue<number> }) {
+function LiftEdge({ children, track }: { children: ReactNode; track: Track }) {
+  const { fold, atEnd } = track;
   // Use the insertion clock so the top cannot lift before the bomb lands.
   const times = [0, seated, 0.7, 0.83, 0.94, 1];
-  const opacity = useTransform(fold, times, [0, 0, 0.8, 0.65, 0.2, 0]);
-  const x = useTransform(fold, times, [0, 0, 5, 6, 1, 0]);
-  const y = useTransform(fold, times, [0, 0, 9, 8, 2, 0]);
-  const rotateY = useTransform(fold, times, [0, 0, -26, -19, -7, 0]);
-  const rotateZ = useTransform(fold, times, [0, 0, -9, -6, -2, 0]);
-  const shine = useTransform(fold, times, [0, 0, 0.95, 0.58, 0.18, 0]);
+  const amplitude = (values: number[]) => (atEnd ? values.map((n) => n * 0.5) : values);
+  const opacity = useTransform(fold, times, amplitude([0, 0, 0.8, 0.65, 0.2, 0]));
+  const x = useTransform(fold, times, amplitude([0, 0, 5, 6, 1, 0]));
+  const y = useTransform(fold, times, amplitude([0, 0, 9, 8, 2, 0]));
+  const rotateY = useTransform(fold, times, amplitude([0, 0, -26, -19, -7, 0]));
+  const rotateZ = useTransform(fold, times, amplitude([0, 0, -9, -6, -2, 0]));
+  const shine = useTransform(fold, times, amplitude([0, 0, 0.95, 0.58, 0.18, 0]));
   return (
     <div className="perspective-[580px]">
       <motion.div
@@ -162,7 +170,7 @@ function SpreadCard({ track, index }: { track: Track; index?: number }) {
       className="absolute top-0 left-0 w-(--slot)"
       style={{ transform, zIndex, opacity }}
     >
-      {finish && top ? <LiftEdge fold={track.fold}>{card}</LiftEdge> : card}
+      {finish && top ? <LiftEdge track={track}>{card}</LiftEdge> : card}
     </motion.div>
   );
 }
@@ -180,8 +188,9 @@ export function BombSpread(props: Spread) {
   });
   const open = useMotionValue(reduced ? 1 : 0);
   const fold = useMotionValue(0);
-  const { finish, max } = props;
-  const track = { ...props, open, fold, size };
+  const { finish, max, slot } = props;
+  const atEnd = max > 0 && (slot === 0 || slot === max);
+  const track = { ...props, open, fold, size, atEnd };
 
   useLayoutEffect(() => {
     const el = row.current!;

@@ -24,6 +24,8 @@ const details = { label: '详情', run: () => open('reaction') };
 export function Commands({ action }: { action?: TableAction }) {
   const table = useTable(),
     { s } = table;
+  const fast = useGame((x) => x.fast);
+  const canSpeedUp = useGame((x) => !!x.solo && x.speed < 4);
   const choice = useGame((x) => x.choice);
   const dealing = useGame((x) => x.dealing);
   const incoming = useGame((x) => x.incoming);
@@ -39,6 +41,14 @@ export function Commands({ action }: { action?: TableAction }) {
     return (
       <ActionBar
         primary={{ label: '查看手牌', run: () => open('hand') }}
+        right={
+          canSpeedUp
+            ? {
+                label: fast ? '恢复原速' : s.p[0].alive ? '加速到我' : '加速观战',
+                run: () => patch({ fast: !fast }),
+              }
+            : undefined
+        }
         tone="mint"
         hint={eventLine(s.event, s, incoming)}
       />

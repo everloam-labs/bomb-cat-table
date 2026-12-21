@@ -26,6 +26,7 @@ test('long duplicate names keep their identifiers when selecting and managing ei
   await page.locator('#commands').getByText('取消').tap();
   room.draw();
   await expect(page.locator('#current [data-name-suffix]')).toHaveText('·2');
+  await expect(page.locator('[data-turn-order] [data-name-suffix]')).toHaveText('·3');
   await page.getByRole('button', { name: '电脑托管' }).tap();
   const last = page.locator('#tableDropdown button').filter({ hasText: name + '·8' });
   await last.tap();

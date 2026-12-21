@@ -1,5 +1,5 @@
 import { Cat, Flame, PawPrint, Scissors, Sparkles, Zap, Shield } from 'lucide-react';
-import type { ComponentProps, CSSProperties, ReactNode } from 'react';
+import { memo, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { meta, rules } from '../game/core';
 import { Artwork } from './Artwork';
@@ -26,7 +26,7 @@ interface Props {
   indexed?: boolean;
   className?: string;
 }
-export function CardView({
+export const CardView = memo(function CardView({
   type,
   selected = false,
   compact = false,
@@ -95,7 +95,7 @@ export function CardView({
       </span>
     </span>
   );
-}
+});
 export function CardGrid({
   children,
   className,

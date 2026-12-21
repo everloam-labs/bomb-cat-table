@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { brain, opening, rules } from '../game/core';
 import { commitSolo, contexts } from '../game/round';
 import { memoryKey, sessionItem, wantsBrain } from '../game/storage';
-import { notify, patch, read, sticker, useGame } from '../app/store';
+import { notify, patch, playbackRate, read, sticker, useGame } from '../app/store';
 import type { Session, Trace } from '../game/types';
 
 export function model() {
@@ -92,6 +92,9 @@ function schedule(game: Session, speed: number, enabled: boolean) {
   const active = enabled && !!seat && !!contexts.get(game)?.budget;
   const rate = Math.max(speed, 1);
   const delay = rules.interval(s, rate);
+  // Even in fast-forward, finish a handoff or the player's bomb insertion.
+  const { transfer, fast } = read();
+  const keepBeat = !fast || (s.event.mode === 'insert' && s.event.who === 0);
   const beat =
     (reaction && s.pending?.order?.includes(0)
       ? delay
@@ -117,7 +120,8 @@ function schedule(game: Session, speed: number, enabled: boolean) {
       commitSolo(game);
     },
     Math.max(
-      motionBeat(s),
+      transfer?.settledAt ?? 0,
+      keepBeat ? motionBeat(s) : 0,
       active && !reaction && ['turn', 'defuse'].includes(s.phase) ? Math.min(320, beat) : beat,
     ),
   );
@@ -130,7 +134,7 @@ function schedule(game: Session, speed: number, enabled: boolean) {
 export function useBots() {
   const game = useGame((x) => x.solo);
   const table = useGame((x) => x.table);
-  const speed = useGame((x) => x.speed);
+  const speed = useGame(playbackRate);
   const enabled = useGame((x) => x.ai && x.available);
   const paused = useGame((x) => x.paused || x.dealing || !!x.panels.length);
   useEffect(() => {

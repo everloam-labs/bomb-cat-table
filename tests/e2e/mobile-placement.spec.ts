@@ -23,6 +23,59 @@ for (const side of ['left', 'right']) {
   });
 }
 
+for (const end of ['top', 'bottom']) {
+  test('the last step eases into the ' + end + ' and flips with a small lift', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now + 1000);
+    const game = await restore(page, 0, 'dbdbbd');
+    const row = page.locator('#bombPlacement');
+    const slider = row.getByRole('slider');
+    const top = end === 'top';
+    const edge = top ? 'Home' : 'End';
+    await slider.press(edge);
+    await slider.press(top ? 'ArrowLeft' : 'ArrowRight');
+    await page.clock.runFor(1200);
+    const sample = () =>
+      row.evaluate((el, top) => {
+        const backs = el.querySelectorAll('[data-spread-card]:not([data-spread-card=bomb])');
+        const face = el.querySelector<HTMLElement>('[data-spread-card=bomb]')!;
+        const pose = (node: Element) => new DOMMatrix(getComputedStyle(node).transform);
+        const bomb = pose(face);
+        const neighbor = pose(backs[top ? backs.length - 1 : 0]);
+        return {
+          x: bomb.e / face.offsetWidth,
+          y: bomb.f / face.offsetHeight,
+          back: neighbor.e / face.offsetWidth,
+        };
+      }, top);
+    const near = await sample();
+    await slider.press(edge);
+    await expect(slider).toHaveValue(String(top ? 1 : game.s.deck.length + 1));
+    await page.clock.runFor(80);
+    const midway = await sample();
+    await page.clock.runFor(300);
+    const resting = await sample();
+    const travel = resting.x - near.x;
+    expect(Math.abs(travel)).toBeLessThan(0.48);
+    const progress = (midway.x - near.x) / travel;
+    expect(progress).toBeGreaterThan(0);
+    expect(progress).toBeLessThan(1);
+    await page.locator('.main-action').tap();
+    await page.clock.runFor(440);
+    const lifted = await sample();
+    expect(resting.y - lifted.y).toBeGreaterThan(0.03);
+    expect(resting.y - lifted.y).toBeLessThan(0.12);
+    expect(Math.abs(lifted.back - resting.back)).toBeLessThan(0.15);
+    await page.clock.runFor(1400);
+    await expect(row).toHaveCount(0);
+    expect((await lastMoves(page)).filter(([move]) => move === 'insert')).toEqual([
+      ['insert', top ? 0 : game.s.deck.length],
+    ]);
+  });
+}
+
 test('the mobile preview follows the selected depth along the table arc', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await restore(page, 0, 'dbdbb');
@@ -44,7 +97,7 @@ test('the mobile preview follows the selected depth along the table arc', async 
     bomb.evaluate((el) => {
       const css = getComputedStyle(el.parentElement!);
       const pose = new DOMMatrix(css.transform);
-      const x = pose.e + (pose.c * parseFloat(css.height)) / 2;
+      const x = pose.e + (pose.c * parseFloat(css.height)) / 4;
       return { x, right: x + parseFloat(css.width), tilt: pose.b };
     });
   await expect.poll(async () => (await anchor()).x).toBeCloseTo(0, 0);
@@ -99,7 +152,7 @@ test('drag on a narrow eight-seat table, rotate and confirm exactly once', async
   await expect(bomb).toBeInViewport({ ratio: 0.99 });
   const card = (await bomb.boundingBox())!;
   const x = card.x + card.width / 2,
-    y = card.y + card.height / 4;
+    y = card.y + card.height / 8;
   const to = box.x + 4;
   if (browserName === 'chromium') {
     const cdp = await page.context().newCDPSession(page);

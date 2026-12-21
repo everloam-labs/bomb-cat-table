@@ -6,7 +6,8 @@ import { TopCards } from './TopCards';
 import { BombPlacement, type PlacementExit } from './BombPlacement';
 import { ReclaimCards } from './ReclaimCards';
 import { HandCards, ReactionDetails, WantedCards } from './CardChoices';
-import { useGame, useTable, type TableAction } from '../../app/store';
+import { trading } from '../../game/transfers';
+import { useGame, playbackRate, useTable, type TableAction } from '../../app/store';
 import { remainingBombs, deckCount, flightTime } from '../../game/presentation';
 import { rules } from '../../game/core';
 import { bottomMs, resolvedBottom, tableMotion } from '../../game/timing';
@@ -20,28 +21,42 @@ function Stock({ locked }: { locked: boolean }) {
   const table = useTable(),
     { s } = table;
   const disabled = useGame(
-    (x) => x.dealing || x.choice.targeting || x.waiting || (!!x.room && x.link !== 'open'),
+    (x) =>
+      trading(x.transfer) ||
+      x.dealing ||
+      x.choice.targeting ||
+      x.waiting ||
+      (!!x.room && x.link !== 'open'),
   );
   const left = useGame((x) => deckCount(s, x.dealing ? x.dealt : undefined));
   const bombs = remainingBombs(table);
+  const top = s.p[0].known[0]?.type;
   const risk = left ? Math.round((bombs / left) * 100) : 0;
   return (
     <div className="pile relative">
       <span
         id="risk"
-        className="absolute inset-x-0 -top-[2.15em] mx-auto flex w-max items-center gap-1 rounded-full bg-black/30 px-1 text-[#f4f7ed] desk:px-3 desk:py-0.5 [text-shadow:0_1px_3px_#191711]"
+        className="absolute left-1/2 -top-[2.15em] -translate-x-1/2 flex w-max items-center gap-1 rounded-full bg-black/30 px-1 text-[#f4f7ed] desk:px-3 desk:py-0.5 [text-shadow:0_1px_3px_#191711]"
       >
-        🔥 {bombs}/{left} ·{' '}
-        <strong className={risk >= 33 ? 'text-orange-300' : 'text-gold'}>{risk}%</strong>
-        <span className="flex items-end gap-0.5">
-          {[0, 15, 33].map((v, i) => (
-            <i
-              key={v}
-              className={'w-0.5 rounded bg-mint ' + (risk < v ? 'opacity-20' : '')}
-              style={{ height: 6 + i * 3 + 'px' }}
-            />
-          ))}
-        </span>
+        {!left ? (
+          s.phase === 'defuse' ? (
+            '等待藏回'
+          ) : (
+            '牌堆已空'
+          )
+        ) : top ? (
+          <>
+            下一张
+            <strong className={top === 'bomb' ? 'text-orange-300' : 'text-mint'}>
+              {rules.name(top)}
+            </strong>
+          </>
+        ) : (
+          <>
+            炸弹占比 {bombs}/{left} ·
+            <strong className={risk >= 33 ? 'text-orange-300' : 'text-gold'}>{risk}%</strong>
+          </>
+        )}
       </span>
       <motion.button
         id="stock"
@@ -64,7 +79,7 @@ function Discard({ compact }: { compact: boolean }) {
   const { s } = useTable();
   const taken = s.face?.mode === 'reclaim' || (s.face?.mode === 'defuse' && s.phase !== 'defuse');
   const faces = taken ? s.discard.slice(-1).map((c) => c.type) : (s.face?.faces ?? []);
-  const speed = useGame((x) => (x.room ? 1 : x.speed));
+  const speed = useGame(playbackRate);
   const reduced = useReducedMotion();
   const bottom =
     (s.event.mode === 'defuse' || s.event.mode === 'out') && resolvedBottom(s) && tableMotion();
@@ -162,8 +177,7 @@ export function Board({ action, placement }: { action?: TableAction; placement?:
       <div
         className={clsx(
           'flex items-center justify-center gap-[clamp(26px,10vw,115px)] flat:gap-[5vw]',
-          spread &&
-            'desk:gap-[clamp(52px,4vw,72px)] desk:[&_.pile]:w-[calc(var(--stock)*.8)] desk:[&_#risk]:left-1/2 desk:[&_#risk]:-translate-x-1/2',
+          spread && 'desk:gap-[clamp(52px,4vw,72px)] desk:[&_.pile]:w-[calc(var(--stock)*.8)] ',
         )}
       >
         <motion.div {...slide}>

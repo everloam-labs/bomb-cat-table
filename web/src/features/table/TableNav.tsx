@@ -116,7 +116,7 @@ function Dropdown({ tool, title }: { tool: TableTool; title: string }) {
 
 export function TableNav() {
   const online = useGame((x) => !!x.room);
-  const speed = useGame((x) => x.speed);
+  const speed = useGame((x) => (x.fast ? 4 : x.speed));
   const tool = useGame((x) => x.tool?.kind);
   const showingCard = useGame((x) => !!x.tool?.card);
   const nav = useRef<HTMLElement>(null);

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { memo, useCallback, useLayoutEffect, useRef } from 'react';
 import { useGame, useTable } from '../../app/store';
 import { eventLine } from '../../game/presentation';
 import { inspect } from '../../game/selection';
@@ -13,6 +13,39 @@ function message(line: string, name: string, mine: boolean) {
     </>
   );
 }
+
+// Snapshots contain fresh event objects even for history that hasn't
+// changed. Stable primitives keep long games from repainting old rows.
+const LogLine = memo(function LogLine({
+  line,
+  name,
+  mine,
+  card,
+  turn,
+}: {
+  line: string;
+  name: string;
+  mine: boolean;
+  card?: string;
+  turn: number;
+}) {
+  const text = message(line, name, mine);
+  return (
+    <li title={'第 ' + turn + ' 回合'}>
+      {card ? (
+        <button
+          type="button"
+          className="block text-left hover:text-cream"
+          onClick={() => inspect(card, 'reference')}
+        >
+          {text}
+        </button>
+      ) : (
+        text
+      )}
+    </li>
+  );
+});
 
 export function PlayLog() {
   const { s } = useTable();
@@ -52,27 +85,16 @@ export function PlayLog() {
         {s.log
           .slice()
           .reverse()
-          .map((event) => {
-            const line = eventLine(event, s, incoming);
-            const name = s.p[event.who].name;
-            const text = message(line, name, event.who === 0);
-            const card = event.faces.at(-1);
-            return (
-              <li key={event.num} title={'第 ' + event.turn + ' 回合'}>
-                {card ? (
-                  <button
-                    type="button"
-                    className="block text-left hover:text-cream"
-                    onClick={() => inspect(card, 'reference')}
-                  >
-                    {text}
-                  </button>
-                ) : (
-                  text
-                )}
-              </li>
-            );
-          })}
+          .map((event) => (
+            <LogLine
+              key={event.num}
+              line={eventLine(event, s, incoming)}
+              name={s.p[event.who].name}
+              mine={event.who === 0}
+              turn={event.turn}
+              card={event.faces.at(-1)}
+            />
+          ))}
       </ol>
     </div>
   );

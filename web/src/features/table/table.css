@@ -6,9 +6,6 @@
     --top: max(7.4dvh, 55px, calc(48px + env(safe-area-inset-top, 0px)));
     grid-template-rows: auto minmax(0, 1fr) auto var(--rail);
     padding-block: var(--top) env(safe-area-inset-bottom);
-    background:
-      linear-gradient(180deg, transparent 56%, #180e0a40 73%, #120a08bd 100%),
-      url('../../../../dist/art/bg-table.jpg') center/100% 100% no-repeat #184530;
   }
   #opponents {
     padding-inline: 3.5vw;

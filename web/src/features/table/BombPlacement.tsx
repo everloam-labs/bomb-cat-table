@@ -39,9 +39,12 @@ export function usePlacement() {
   const { s } = useTable();
   const max = s.deck.length;
   const value = useGame((x) => x.panels[0]?.value);
+  const at = value ?? Math.floor(max / 2);
   return {
     max,
-    at: value ?? Math.floor(max / 2),
+    at,
+    deeper: () => set(Math.min(max, at + 1)),
+    shallower: () => set(Math.max(0, at - 1)),
     top: () => set(0),
     bottom: () => set(max),
     random: () => set(Math.floor(Math.random() * (max + 1))),
@@ -66,11 +69,15 @@ export function BombPlacement({ exit }: { exit?: PlacementExit }) {
   // current position, with a shorter glide for adjacent steps while dragging.
   useLayoutEffect(() => {
     if (reduced || !max) return position.jump(slot);
-    const distance = Math.abs(slot - position.get());
+    const from = position.get();
+    const distance = Math.abs(slot - from);
     if (!distance) return;
+    // The outermost back crosses the entire gap. Ease into and out of that
+    // last step without adding lag to a drag through the middle.
+    const edge = slot === 0 || slot === max || from === 0 || from === max;
     const slide = animate(position, slot, {
-      duration: 0.06 + (0.18 * distance) / max,
-      ease: easeFlight,
+      duration: (edge ? 0.15 : 0.06) + (0.18 * distance) / max,
+      ease: edge ? [0.32, 0, 0.28, 1] : easeFlight,
     });
     return () => slide.stop();
   }, [slot, position, max, reduced]);
@@ -104,7 +111,8 @@ export function BombPlacement({ exit }: { exit?: PlacementExit }) {
             // WebKit and Chromium disagree on the direction of RTL range keys.
             if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
             e.preventDefault();
-            set(e.key === 'ArrowLeft' ? Math.min(max, at + 1) : Math.max(0, at - 1));
+            if (e.key === 'ArrowLeft') placement.deeper();
+            else placement.shallower();
           }}
           className="bomb-depth absolute top-0 z-10 h-full cursor-grab touch-none appearance-none opacity-0 active:cursor-grabbing"
         />

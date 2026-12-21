@@ -26,12 +26,15 @@ export function initialize() {
     document.addEventListener(kind, unlock, { once: true, capture: true });
   function visible() {
     const paused = document.hidden;
-    patch({ paused, ...(paused ? { dealing: false, incoming: undefined } : {}) });
+    patch({
+      paused,
+      ...(paused ? { dealing: false, incoming: undefined, transfer: undefined } : {}),
+    });
     pauseAudio(paused);
   }
   document.addEventListener('visibilitychange', visible);
   window.addEventListener('pagehide', () => {
-    patch({ paused: true, dealing: false, incoming: undefined });
+    patch({ paused: true, dealing: false, incoming: undefined, transfer: undefined });
     pauseAudio(true);
   });
   window.addEventListener('pageshow', (event) => {
@@ -49,8 +52,18 @@ export function initialize() {
     },
   });
   let landing: number;
+  let handoff: number;
   let speech: number;
   useGame.subscribe((current, previous) => {
+    if (current.transfer !== previous.transfer) {
+      clearTimeout(handoff);
+      if (current.transfer) {
+        handoff = window.setTimeout(
+          () => patch({ transfer: undefined }),
+          current.transfer.settledAt + 25,
+        );
+      }
+    }
     if (current.incoming !== previous.incoming) {
       clearTimeout(landing);
       // Suspended animations must never lock a card.

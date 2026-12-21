@@ -1,0 +1,40 @@
+@layer components {
+  .table-scene {
+    background:
+      linear-gradient(180deg, transparent 56%, #180e0a40 73%, #120a08bd 100%),
+      var(--table-art, url('../../../../dist/art/bg-table.jpg')) center/cover no-repeat #184530;
+  }
+  @media (orientation: portrait) {
+    .table-scene {
+      --table-art: url('./art/table-portrait.jpg');
+    }
+  }
+  /* Keep the carved corners in frame. On extra tall phones the dark wood
+     behind the local player's hand continues into the safe area. */
+  @media (max-aspect-ratio: 55/100) {
+    .table-scene {
+      background:
+        linear-gradient(180deg, transparent 104vw, #180e0a55 136vw, #160c08 180vw),
+        var(--table-art) center top / 100% auto no-repeat #160c08;
+    }
+  }
+  @media (min-aspect-ratio: 19/10) {
+    .table-scene {
+      --table-art: url('./art/table-wide.jpg');
+    }
+  }
+  .seat-hand {
+    font-size: clamp(6.4px, calc((90vw / var(--players) - 20px) / 2.55), 11px);
+    height: 1.68em;
+  }
+  @media (min-width: 900px) and (min-height: 600px) {
+    .seat-hand {
+      font-size: clamp(12px, 1.15vw, 17px);
+    }
+  }
+  @media (orientation: landscape) and (max-height: 539px) {
+    .seat-hand {
+      font-size: clamp(7px, 2.15dvh, 10px);
+    }
+  }
+}
