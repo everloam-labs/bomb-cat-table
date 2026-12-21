@@ -11,6 +11,7 @@ import { Avatar } from '../../ui/Artwork';
 import { Button } from '../../ui/Button';
 import { CardView } from '../../ui/CardView';
 import { CardDescription } from '../panels/CodexCards';
+import { LogLine } from './PlayLog';
 import { Standings } from './Standings';
 
 function HistoryList() {
@@ -32,8 +33,8 @@ function HistoryList() {
             ) : (
               <Avatar index={s.p[e.who]?.avatar ?? e.who} className="size-9 desk:size-11" />
             )}
-            <span className={['out', 'defuse', 'nope'].includes(e.mode) ? 'text-gold' : ''}>
-              {eventLine(e, s)}
+            <span className="text-[#fff9ee]/85">
+              <LogLine line={eventLine(e, s)} state={s} who={e.who} />
             </span>
             <small className="ml-auto text-cream/75">#{e.turn}</small>
           </li>
