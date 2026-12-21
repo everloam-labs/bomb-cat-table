@@ -2,6 +2,7 @@ import { useGame, type Panel } from '../../app/store';
 import { Codex, Rules, Detail } from './Reference';
 import { HandPanel, Memory, Order, Reclaim, Wanted, Reaction, Out } from './Choices';
 import { RevealPanel, ShownPanel } from './SharedHands';
+import { InstallSheet } from './InstallGuide';
 
 function Content({ panel }: { panel: Panel }) {
   switch (panel.kind) {
@@ -29,6 +30,8 @@ function Content({ panel }: { panel: Panel }) {
       return <ShownPanel />;
     case 'out':
       return <Out />;
+    case 'install':
+      return <InstallSheet />;
   }
 }
 export default function Panels({ inlineFirst }: { inlineFirst: boolean }) {

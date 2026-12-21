@@ -17,7 +17,16 @@ export type TableTool = 'codex' | 'rules' | 'audio' | 'speed' | 'takeover' | 'ga
 type OpenTool =
   { kind: TableTool; card?: never } | { kind: 'codex'; card: string; followsSelection: boolean };
 export type Sheet =
-  TableAction | 'rules' | 'codex' | 'detail' | 'history' | 'finish' | 'reveal' | 'shown' | 'trace';
+  | TableAction
+  | 'rules'
+  | 'codex'
+  | 'detail'
+  | 'history'
+  | 'finish'
+  | 'reveal'
+  | 'shown'
+  | 'trace'
+  | 'install';
 export type Panel = { kind: Sheet; card?: string; value?: number; order?: number[] };
 export type Link = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'offline';
 export interface VoiceState {
