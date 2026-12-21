@@ -16,6 +16,7 @@ export default defineConfig({
     isMobile: true,
     deviceScaleFactor: 2,
     reducedMotion: 'reduce',
+    serviceWorkers: 'block',
     actionTimeout: 5000,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

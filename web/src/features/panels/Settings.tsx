@@ -11,6 +11,7 @@ import { Button } from '../../ui/Button';
 import { OrientationControl } from '../../ui/OrientationControl';
 import { Seats } from '../../ui/Seats';
 import { Roster, DealSummary } from '../../ui/Roster';
+import { PwaSettingsRow } from './InstallGuide';
 
 export function ComputerSettings() {
   const speed = useGame((x) => x.speed);
@@ -149,10 +150,7 @@ export function GameSettings() {
           )}
         </Button>
       </div>
-      <details className="py-1 text-xs flat:col-span-full">
-        <summary className="cursor-pointer text-cream/85">添加到手机主屏幕</summary>
-        <p className="mt-2">在浏览器的分享或更多菜单中，选择「添加到主屏幕」即可。</p>
-      </details>
+      <PwaSettingsRow />
     </div>
   );
 }

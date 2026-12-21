@@ -8,6 +8,7 @@ import { checkBrain } from '../services/bots';
 import { announce, pauseAudio, unlock } from '../services/audio';
 import { resumeInvite, reconnect } from '../services/rooms';
 import { watchOrientation } from '../services/orientation';
+import { initPwa } from '../services/pwa';
 
 const { MiaoNav } = window as typeof window & {
   MiaoNav: {
@@ -20,6 +21,7 @@ const { MiaoNav } = window as typeof window & {
 export function initialize() {
   mountPlayerTools();
   watchOrientation();
+  initPwa();
 
   void checkBrain();
   for (const kind of ['pointerdown', 'keydown'])
