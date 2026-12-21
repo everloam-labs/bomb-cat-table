@@ -1,14 +1,19 @@
+import type { Page } from '@playwright/test';
 import { expect, handCard, lastMoves, load, restore, sessions, test } from './fixtures';
 
 const rules = require('../../dist/engine.js');
+
+async function pauseBeforeBots(page: Page) {
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+}
 
 test('a log detail survives a bot response and Back closes just the detail', async ({ page }) => {
   const game = sessions.create(2, 22);
   const pair = game.s.p[0].h.filter((c) => c.type === 'soda').map((c) => c.id);
   expect(game.play(pair, 1)).toBe(true);
-  const now = Date.now();
-  await page.clock.install({ time: now });
-  await page.clock.pauseAt(now + 1000);
+  await pauseBeforeBots(page);
   await load(page, game);
   await page
     .getByRole('log')
@@ -25,8 +30,9 @@ test('a log detail survives a bot response and Back closes just the detail', asy
   await expect(page.getByRole('log')).toBeVisible();
 });
 
-test('the face in the middle opens the same catalog without playing a card', async ({ page }) => {
-  await restore(page, 5, 'dbbbbbbdbbbbbbdbbb', 4);
+test('reading a discard survives the next bot replacing it on the table', async ({ page }) => {
+  await pauseBeforeBots(page);
+  const game = await restore(page, 5, 'dbbb', 4);
   const moves = await lastMoves(page);
   const face = page.locator('#centerPlay button').last();
   const type = (await face.getByRole('img').getAttribute('data-type'))!;
@@ -37,6 +43,82 @@ test('the face in the middle opens the same catalog without playing a card', asy
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('[data-hand-id][aria-pressed=true]')).toHaveCount(0);
   expect(await lastMoves(page)).toEqual(moves);
+  expect(game.advanceBots()).toBe(true);
+  const next = game.s.face!.faces.at(-1)!;
+  expect(next).not.toBe(type);
+  await page.clock.runFor(1000);
+  await expect(face.getByRole('img')).toHaveAttribute('data-type', next);
+  await expect(drop.getByRole('heading')).toHaveText(rules.name(type));
+  await expect(drop).toContainText(rules.C[type].note);
+  await page.keyboard.press('Escape');
+  await expect(drop).toHaveCount(0);
+});
+
+test('the last draw keeps the open catalogue at the same reading position', async ({ page }) => {
+  await pauseBeforeBots(page);
+  await restore(page, 8, 'dbbbdbbdi');
+  await page.locator('[data-tool=codex]').tap();
+  const reader = page.locator('#tableDropdown [tabindex="0"]');
+  const offset = await reader.evaluate((el) => {
+    el.scrollTop = el.scrollHeight / 3;
+    return el.scrollTop;
+  });
+  expect(offset).toBeGreaterThan(0);
+  await page.clock.runFor(1000);
+  await expect(page.locator('#results')).toBeVisible();
+  await expect(reader).toBeVisible();
+  expect(await reader.evaluate((el) => el.scrollTop)).toBeCloseTo(offset, 0);
+  await page.goBack();
+  await expect(reader).toHaveCount(0);
+  await expect(page.locator('#results')).toBeVisible();
+});
+
+test('drawing clears the selection without closing the card being read', async ({ page }) => {
+  await pauseBeforeBots(page);
+  await restore(page, 0);
+  const card = page.locator('[data-hand-id]').first();
+  const type = (await card.getByRole('img').getAttribute('data-type'))!;
+  await card.tap();
+  await expect(card).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#draw').tap();
+  await page.clock.runFor(1000);
+  await expect(page.locator('#draw')).toBeEnabled();
+  await expect(page.locator('[data-hand-id][aria-pressed=true]')).toHaveCount(0);
+  await expect(page.locator('#tableDropdown').getByRole('img')).toHaveAttribute('data-type', type);
+});
+
+test('a resolved action waits for a mobile reader before showing its modal', async ({ page }) => {
+  await pauseBeforeBots(page);
+  const game = sessions.create(2, 3);
+  expect(game.play([game.s.p[0].h.find((card) => card.type === 'alter')!.id])).toBe(true);
+  await load(page, game);
+  await page.locator('#centerPlay button').tap();
+  await page.clock.runFor(1000);
+  await expect.poll(async () => (await lastMoves(page)).at(-1)?.[0]).toBe('advanceBots');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const drop = page.locator('#tableDropdown');
+  await expect(drop.getByRole('heading')).toHaveText(rules.name('alter'));
+  await drop.getByRole('button', { name: '收起下拉栏' }).tap();
+  await expect(page.getByRole('dialog')).toContainText('重排牌顶');
+  await page.getByRole('button', { name: '确认顺序' }).tap();
+  expect((await lastMoves(page)).at(-1)?.[0]).toBe('alter');
+});
+
+test('moving on while reading discards a pending view of the old deck', async ({ page }) => {
+  await pauseBeforeBots(page);
+  await restore(page, 2841);
+  await handCard(page, 'future').tap();
+  await page.locator('#play').tap();
+  await expect(page.locator('#tableDropdown')).toHaveCount(0);
+  await page.locator('[data-tool=rules]').tap();
+  await page.clock.runFor(1000);
+  await expect(page.locator('#hintline')).toContainText('牌顶已知');
+  await page.locator('#draw').tap();
+  await expect(page.locator('#tableDropdown')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#tableDropdown')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await lastMoves(page)).at(-1)?.[0]).toBe('draw');
 });
 
 for (const [width, height] of [

@@ -18,7 +18,16 @@ export type TableTool = 'codex' | 'rules' | 'audio' | 'speed' | 'takeover' | 'ga
 type OpenTool =
   { kind: TableTool; card?: never } | { kind: 'codex'; card: string; followsSelection: boolean };
 export type Sheet =
-  TableAction | 'rules' | 'codex' | 'detail' | 'history' | 'finish' | 'reveal' | 'shown' | 'trace';
+  | TableAction
+  | 'rules'
+  | 'codex'
+  | 'detail'
+  | 'history'
+  | 'highlights'
+  | 'finish'
+  | 'reveal'
+  | 'shown'
+  | 'trace';
 export type Panel = { kind: Sheet; card?: string; value?: number; order?: number[] };
 export type Link = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'offline';
 export interface VoiceState {
@@ -93,8 +102,7 @@ export const playbackRate = (state: Game) => (state.room ? 1 : state.fast ? 4 : 
 export const read = useGame.getState;
 export const patch = useGame.setState;
 
-// Only a selection changes with the turn. A card opened from the log or
-// catalogue stays readable while another player resolves an action.
+// Only explicit selection actions dismiss their preview. Reading a card is independent.
 export function persistentTool() {
   const { tool } = read();
   return tool?.card && tool.followsSelection ? undefined : tool;
@@ -107,12 +115,11 @@ export function useTable() {
 }
 export function open(kind: Sheet, extras: Omit<Panel, 'kind'> = {}) {
   const panel = { kind, ...extras };
-  // Results take over the table, including when the last move resolves during inspection.
-  if (kind === 'finish') return patch({ panels: [panel], tool: undefined, incoming: undefined });
+  // Results replace the play area underneath the same table navigation.
+  if (kind === 'finish') return patch({ panels: [panel], incoming: undefined });
   // A room can resolve a card while the player is inspecting a card.
   // Keep the deck underneath, ready when they return to the table.
   patch(({ panels }) => ({
-    tool: persistentTool(),
     panels: ['memory', 'order', 'placement', 'reclaim'].includes(kind)
       ? [panel, ...panels]
       : [...panels, panel],

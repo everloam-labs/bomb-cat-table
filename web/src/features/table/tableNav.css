@@ -71,9 +71,30 @@
     width: min(390px, 100vw - 20px);
     max-height: clamp(106px, 100dvh - var(--rail) - 422px - env(safe-area-inset-bottom), 244px);
   }
+  .table-dropdown[data-summary] {
+    max-height: min(200px, 32dvh);
+  }
   /* Leave another seat in view so the host can tell that the list scrolls. */
   .table-dropdown[data-table-dropdown='takeover'] {
     max-height: min(44dvh, 390px);
+  }
+  @media (orientation: portrait) {
+    /* The selection preview lives below the seats. On short screens share
+       the remaining space between the risk label, piles and latest move. */
+    .table-scene:has([data-summary]) #stage:not(:has(#tableChoices, [data-public-hands])) {
+      container: card-preview / size;
+    }
+    @container card-preview (height < 330px) {
+      #stage > div:has(.pile) {
+        --preview-stock: clamp(46px, (100cqh - 126px) * 0.69, var(--stock));
+        translate: 0 clamp(0px, 100px + var(--stock) * 0.725 - 50cqh, 30px);
+        gap: max(10vw, 130px - var(--preview-stock));
+      }
+      #stage .pile {
+        width: var(--preview-stock);
+        font-size: 12px;
+      }
+    }
   }
   @media (min-width: 900px) and (min-height: 600px) {
     .table-dropdown {
@@ -101,6 +122,10 @@
     }
     .table-dropdown[data-table-dropdown='takeover'] {
       max-height: clamp(56px, 30dvh - 28px, 118px);
+    }
+    .table-dropdown[data-summary] {
+      width: min(390px, 46vw - 18px);
+      max-height: min(180px, 54dvh);
     }
   }
 }

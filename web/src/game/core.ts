@@ -10,7 +10,7 @@ interface Rules {
   cats: string[];
   singles: string[];
   combos: Record<string, { name: string; hint: string }>;
-  count(type: string, n: number): number;
+  count(type: string, n: number, legacy?: boolean): number;
   name(type: string): string;
   classify(cards: Card[]): string | null;
   match(cards: Card[]): boolean;

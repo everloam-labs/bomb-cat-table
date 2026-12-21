@@ -56,6 +56,7 @@ export interface State {
   deck: (Card | null)[];
   discard: Card[];
   openingHand: number;
+  legacyDeck?: boolean;
   fiveEnabled: boolean;
   face: PlayEvent | null;
   event: PlayEvent;

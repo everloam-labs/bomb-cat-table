@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
+import { useLayoutMode } from '../../app/desktop';
 import { patch, useGame, type TableTool } from '../../app/store';
 import { rules } from '../../game/core';
 import { inspect } from '../../game/selection';
@@ -38,7 +39,7 @@ function ToolBody({ tool }: { tool: TableTool }) {
   }
 }
 
-function Dropdown({ tool, title }: { tool: TableTool; title: string }) {
+function Dropdown({ tool, title, slim }: { tool: TableTool; title: string; slim: boolean }) {
   const card = useGame((x) => x.tool?.card);
   // A hand click needs only one face. Once opened, keep the list's filter and scroll position.
   const [listMounted, setListMounted] = useState(!card);
@@ -50,21 +51,21 @@ function Dropdown({ tool, title }: { tool: TableTool; title: string }) {
       initial={reduced ? false : { opacity: 0, y: -7 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.14 }}
-      className={clsx('flex min-h-0 flex-col', card && 'flat:flex-row')}
+      className={clsx('flex min-h-0', !slim && 'flex-col')}
     >
       <header
         className={clsx(
-          'wood flex shrink-0 items-center gap-2 border-b border-ink px-2 pl-3 text-gold',
-          card
-            ? 'flat:flex-col flat:justify-center flat:gap-0 flat:border-r flat:border-b-0 flat:px-1'
-            : 'flat:hidden',
+          'wood shrink-0 items-center border-ink text-gold',
+          slim
+            ? 'grid grid-cols-2 place-items-center border-r px-1 flat:grid-cols-1'
+            : 'flex gap-2 border-b px-2 pl-3 flat:hidden',
         )}
       >
         {card && (
           <Button
             size="custom"
             tone="plain"
-            className="size-8 rounded-full"
+            className="size-8 rounded-full flat:size-7"
             aria-label={'返回' + title}
             onClick={() => {
               setListMounted(true);
@@ -74,7 +75,12 @@ function Dropdown({ tool, title }: { tool: TableTool; title: string }) {
             <ChevronLeft size={18} />
           </Button>
         )}
-        <h2 className="text-base font-extrabold tracking-wide flat:max-w-20 flat:truncate flat:text-xs">
+        <h2
+          className={clsx(
+            'font-extrabold tracking-wide',
+            slim ? 'col-span-full row-start-2 max-w-20 truncate text-xs' : 'text-base',
+          )}
+        >
           {card ? rules.name(card) : title}
         </h2>
         <Popover.Close asChild>
@@ -82,7 +88,10 @@ function Dropdown({ tool, title }: { tool: TableTool; title: string }) {
             size="custom"
             tone="plain"
             aria-label="收起下拉栏"
-            className="ml-auto size-9 rounded-full border-transparent! bg-transparent! shadow-none! hover:bg-black/20! desk:size-10 flat:hidden!"
+            className={clsx(
+              'rounded-full border-transparent! bg-transparent! shadow-none! hover:bg-black/20! flat:hidden!',
+              slim ? 'size-8' : 'ml-auto size-9 desk:size-10',
+            )}
           >
             <X size={18} />
           </Button>
@@ -99,14 +108,22 @@ function Dropdown({ tool, title }: { tool: TableTool; title: string }) {
           tabIndex={0}
           className={clsx(
             scroll,
-            'flex items-start gap-3 desk:gap-4 flat:flex-1 flat:gap-2 flat:leading-snug',
+            'flex items-start',
+            slim
+              ? 'flex-1 gap-2 px-2! py-1! leading-snug flat:gap-1 flat:px-1!'
+              : 'gap-3 desk:gap-4',
           )}
         >
-          <div className="w-[min(9dvh,76px)] shrink-0 desk:w-[min(10dvh,94px)] flat:w-[min(9dvh,44px)]">
+          <div
+            className={clsx(
+              'shrink-0',
+              slim ? 'w-8 flat:w-[min(8dvh,29px)]' : 'w-[min(10dvh,94px)]',
+            )}
+          >
             <CardView type={card} />
           </div>
-          <div className="flex min-w-0 flex-col gap-1.5 flat:gap-1">
-            <CardDescription type={card} compact />
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5 flat:gap-1">
+            <CardDescription type={card} compact collapsible={slim} />
           </div>
         </div>
       )}
@@ -119,7 +136,12 @@ export function TableNav() {
   const speed = useGame((x) => (x.fast ? 4 : x.speed));
   const tool = useGame((x) => x.tool?.kind);
   const showingCard = useGame((x) => !!x.tool?.card);
+  const reviewing = useGame((x) => x.panels[0]?.kind === 'finish');
+  const layout = useLayoutMode();
+  const slim = showingCard && layout !== 'desk' && !reviewing;
+  const belowDeck = slim && layout === 'flat';
   const nav = useRef<HTMLElement>(null);
+  const cardAnchor = useRef<HTMLSpanElement>(null);
   const items: { key: TableTool; icon: typeof Layers; name: string; title: string }[] = [
     { key: 'codex', icon: Layers, name: '图鉴', title: '卡牌图鉴' },
     { key: 'rules', icon: BookOpen, name: '规则', title: '玩法规则' },
@@ -142,44 +164,51 @@ export function TableNav() {
         if (!open) patch({ tool: undefined });
       }}
     >
-      <Popover.Anchor asChild>
-        <nav
-          ref={nav}
-          aria-label="牌桌设置"
-          className="table-nav absolute top-[max(6px,env(safe-area-inset-top))] right-[max(10px,env(safe-area-inset-right))] z-20 flex items-center rounded-2xl border border-gold/50 bg-ink/95 p-0.5 shadow-lg"
-        >
-          {items.map(({ key, icon: Icon, name, title }) => (
-            <Button
-              key={key}
-              data-tool={key}
-              tone="plain"
-              size="custom"
-              aria-label={title}
-              title={title}
-              aria-expanded={tool === key}
-              aria-controls={tool === key ? 'tableDropdown' : undefined}
-              onClick={() => patch({ tool: tool === key ? undefined : { kind: key } })}
-              className="h-9 w-(--tool-button) flex-col gap-0.5! rounded-xl border-0! bg-transparent! text-xs leading-none shadow-none! hover:bg-white/10! aria-expanded:bg-gold! aria-expanded:text-ink! desk:w-auto desk:flex-row desk:gap-1.5! desk:px-3 desk:text-sm flat:size-8"
-            >
-              <Icon aria-hidden className="size-[17px] desk:size-[18px]" />
-              <span className="flat:hidden">{name}</span>
-              {key === 'speed' && (
-                <span className="hidden text-xs opacity-80 desk:inline">{speed}×</span>
-              )}
-            </Button>
-          ))}
-        </nav>
-      </Popover.Anchor>
+      <Popover.Anchor virtualRef={slim ? cardAnchor : nav} />
+      {slim && (
+        <span
+          aria-hidden
+          ref={cardAnchor}
+          className="pointer-events-none absolute top-0 right-2 row-start-2 size-px flat:top-auto flat:bottom-0 flat:left-2 flat:row-start-3"
+        />
+      )}
+      <nav
+        ref={nav}
+        aria-label="牌桌设置"
+        className="table-nav absolute top-[max(6px,env(safe-area-inset-top))] right-[max(10px,env(safe-area-inset-right))] z-20 flex items-center rounded-2xl border border-gold/50 bg-ink/95 p-0.5 shadow-lg"
+      >
+        {items.map(({ key, icon: Icon, name, title }) => (
+          <Button
+            key={key}
+            data-tool={key}
+            tone="plain"
+            size="custom"
+            aria-label={title}
+            title={title}
+            aria-expanded={tool === key}
+            aria-controls={tool === key ? 'tableDropdown' : undefined}
+            onClick={() => patch({ tool: tool === key ? undefined : { kind: key } })}
+            className="h-9 w-(--tool-button) flex-col gap-0.5! rounded-xl border-0! bg-transparent! text-xs leading-none shadow-none! hover:bg-white/10! aria-expanded:bg-gold! aria-expanded:text-ink! desk:w-auto desk:flex-row desk:gap-1.5! desk:px-3 desk:text-sm flat:size-8"
+          >
+            <Icon aria-hidden className="size-[17px] desk:size-[18px]" />
+            <span className="flat:hidden">{name}</span>
+            {key === 'speed' && (
+              <span className="hidden text-xs opacity-80 desk:inline">{speed}×</span>
+            )}
+          </Button>
+        ))}
+      </nav>
       {current && (
         <Popover.Content
-          side="bottom"
-          align="end"
-          sideOffset={7}
-          collisionPadding={10}
+          side={belowDeck ? 'top' : 'bottom'}
+          align={belowDeck ? 'start' : 'end'}
+          sideOffset={slim ? 3 : 7}
+          collisionPadding={belowDeck ? 4 : 10}
           role="region"
           id="tableDropdown"
           data-table-dropdown={current.key}
           data-showing-card={showingCard || undefined}
+          data-summary={slim || undefined}
           aria-label={current.title}
           onOpenAutoFocus={(event) => {
             if (!nav.current?.querySelector(':focus-visible')) event.preventDefault();
@@ -198,7 +227,7 @@ export function TableNav() {
           }}
           className="table-dropdown z-35 flex flex-col overflow-hidden rounded-2xl border border-gold/60 bg-linear-to-b from-[#264b3d] to-[#152920] text-cream shadow-2xl outline-none"
         >
-          <Dropdown key={current.key} tool={current.key} title={current.title} />
+          <Dropdown key={current.key} tool={current.key} title={current.title} slim={slim} />
         </Popover.Content>
       )}
     </Popover.Root>

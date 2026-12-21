@@ -1,5 +1,5 @@
 import { back, none, notify, open, patch, persistentTool, read, updatePanel } from '../app/store';
-import { rules } from './core';
+import { meta, rules } from './core';
 import { blocked, canPlay, submit } from './round';
 import type { Card, View } from './types';
 
@@ -23,13 +23,20 @@ export function confirmOrder() {
 export function selected(table: View, ids: number[]) {
   return ids.map((id) => table.s.p[0].h.find((c) => c.id === id)).filter((c): c is Card => !!c);
 }
+export function playRestriction(kind: string | null, type: string) {
+  if (kind) return kind === 'five' ? '暂无可拿回的弃牌' : '暂无可选目标';
+  const stock = meta.cardKind(type);
+  if (stock === 'cat') return '不能单出，需凑对子或三张';
+  if (stock === 'defuse') return '摸到炸弹时自动使用';
+  return '回应时可单出，也可凑组合';
+}
 export function clearSelection() {
   patch({ choice: none, tool: persistentTool() });
 }
 function cardTool(card: string, followsSelection = true) {
   return { kind: 'codex', card, followsSelection } as const;
 }
-export function inspect(type: string, source: 'selection' | 'reference' = 'selection') {
+export function inspect(type: string, source: 'selection' | 'reference' = 'reference') {
   patch({ tool: cardTool(type, source === 'selection') });
 }
 export function fivePossible(table: View) {
@@ -139,9 +146,9 @@ export function play(ids = read().choice.ids, dropTarget?: number) {
 }
 export function suggest() {
   const { table } = read();
-  if (!table?.humanAction() || table.s.phase !== 'turn') return;
+  if (!table?.humanAction() || table.s.phase !== 'turn' || blocked()) return;
   const { ids, message } = rules.suggestion(table);
   if (ids.includes(read().incoming!)) return;
-  patch({ choice: { ...none, ids } });
+  if (ids.length) setSelection(ids);
   if (message) notify(message);
 }

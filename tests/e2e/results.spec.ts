@@ -28,8 +28,17 @@ test('review stays on the felt through card details, rotation and back navigatio
   await expect(history).toBeVisible();
   const tabs = results.getByRole('tablist');
   const position = await tabs.boundingBox();
-  await results.getByRole('tab', { name: 'AI 复盘' }).click();
-  await expect(results.getByRole('tabpanel')).toContainText('本局没有可用的 AI 复盘');
+  await expect(results.getByRole('tab', { name: 'AI 复盘' })).toHaveCount(0);
+  await results.getByRole('tab', { name: '我的关键回合' }).click();
+  const key = results.getByRole('tabpanel', { name: '我的关键回合' });
+  await expect(key.locator('li').first()).toContainText('你摸到炸弹，成功泻火');
+  await expect(key).not.toContainText('你摸到「否决」');
+  await key.getByRole('button', { name: /^查看/ }).first().click();
+  await results.getByRole('button', { name: '返回关键回合' }).click();
+  await key.getByRole('button', { name: /定位第 2 回合/ }).click();
+  const mark = history.locator('li[aria-current]');
+  await expect(mark).toContainText('团子从你拿到');
+  await expect(mark).toBeInViewport({ ratio: 0.99 });
   expect(await tabs.boundingBox()).toEqual(position);
   await page.keyboard.press('Escape');
   await expect(ranking).toBeVisible();
@@ -102,4 +111,64 @@ test('an eight-seat finish keeps the full ranking, revealed hand and next action
       overflow: false,
     });
   }
+});
+
+test('a trace for this round distinguishes loading, retry, missing rows and actual decisions', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const key = 'miaoyu.game.v2:/';
+    sessionStorage.setItem(key + '.aiRound', 'current-round');
+    sessionStorage.setItem(key + '.trace', 'current-round');
+  });
+  let requests = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/ai-trace?*', async (route) => {
+    expect(new URL(route.request().url()).searchParams.get('roundId')).toBe('current-round');
+    expect(route.request().headers()['x-final-seats']).toBe('10');
+    if (++requests === 1) {
+      await gate;
+      return route.abort('failed');
+    }
+    if (requests === 2) return route.fulfill({ json: { aiTrace: [] } });
+    return route.fulfill({
+      json: { aiTrace: [{ seatName: '团子', personaTitle: '谨慎', decision: '用跳过免摸一轮' }] },
+    });
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await restore(page, 8, 'dbbbdbbdib');
+  const tab = page.getByRole('tab', { name: 'AI 复盘' });
+  await expect(tab).toBeInViewport({ ratio: 1 });
+  expect(requests).toBe(0);
+  await tab.tap();
+  const trace = page.getByRole('tabpanel', { name: 'AI 复盘' });
+  await expect(trace).toContainText('正在读取');
+  release();
+  await expect(trace.getByRole('alert')).toContainText('读取失败');
+  await trace.getByRole('button', { name: '重新读取' }).tap();
+  await expect(trace).toContainText('暂无 AI 决策记录');
+  await page.getByRole('tab', { name: '本局排名' }).tap();
+  await tab.tap();
+  await expect(trace).toContainText('用跳过免摸一轮');
+  await expect(page.getByRole('button', { name: '再来一局' })).toBeInViewport({ ratio: 1 });
+  expect(requests).toBe(3);
+});
+
+test('an older trace never opens on a new ordinary round', async ({ page }) => {
+  await page.addInitScript(() => {
+    const key = 'miaoyu.game.v2:/';
+    sessionStorage.setItem(key + '.aiRound', 'current-round');
+    sessionStorage.setItem(key + '.trace', 'earlier-round');
+  });
+  const requested: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/ai-trace')) requested.push(request.url());
+  });
+  await restore(page, 8, 'dbbbdbbdib');
+  await page.getByRole('tab', { name: '我的关键回合' }).tap();
+  await expect(page.getByRole('tab', { name: 'AI 复盘' })).toHaveCount(0);
+  expect(requested).toEqual([]);
 });

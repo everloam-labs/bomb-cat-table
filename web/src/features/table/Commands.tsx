@@ -3,13 +3,14 @@ import { ActionBar, Seconds } from './ActionBar';
 import { PendingAction } from '../../ui/PendingAction';
 import { back, open, patch, useGame, useTable, none } from '../../app/store';
 import { rules } from '../../game/core';
-import { submit, canPlay } from '../../game/round';
+import { canPlay, submit } from '../../game/round';
 import {
   clearSelection,
   cancelTarget,
   fivePossible,
   inspect,
   play,
+  playRestriction,
   selected,
   suggest,
 } from '../../game/selection';
@@ -20,6 +21,9 @@ import { ChoiceBar } from './ChoiceBar';
 const draw = { label: '摸牌', run: () => submit({ action: 'draw' }), id: 'draw' };
 const clear = { label: '取消', run: clearSelection };
 const details = { label: '详情', run: () => open('reaction') };
+// Keep a generous hit area without increasing the height of a turn prompt.
+const hintButton =
+  'relative ml-1 min-h-6 shrink-0 px-2 text-gold underline underline-offset-2 after:absolute after:-inset-y-1 after:inset-x-0';
 
 export function Commands({ action }: { action?: TableAction }) {
   const table = useTable(),
@@ -166,31 +170,34 @@ export function Commands({ action }: { action?: TableAction }) {
               牌顶已知 {s.p[0].known.length} 张 · 点此查看
             </button>
           ) : (
-            <button onClick={suggest} aria-label="帮我选牌">
-              <span className="pointer-fine:hidden">
-                {s.turn === 1 ? '上滑甩牌直接出 · 点牌也能选 · 不出就摸牌' : '上滑出牌 · 帮我选牌'}
-              </span>
+            <>
+              <span className="pointer-fine:hidden">点牌选中，再点出牌 · 上滑直接出</span>
               <span className="hidden pointer-fine:inline">
-                {s.turn === 1 ? '向上拖动出牌 · 点击选牌 · 不出就摸牌' : '向上拖动出牌 · 帮我选牌'}
+                点击选牌，再点出牌 · 向上拖动直接出
               </span>
-            </button>
+              <button onClick={suggest} className={hintButton}>
+                帮我选牌
+              </button>
+            </>
           )
         }
       />
     );
   }
-  const hint = choice.five
+  const building = choice.five && kind !== 'five';
+  const allowed = !building && canPlay(table, kind);
+  const hint = building
     ? '凑齐 5 种不同的牌 · 已选 ' + cards.length + '/5'
-    : kind
-      ? hintFor(kind)
-      : rules.C[cards[0].type]?.hint;
+    : allowed
+      ? hintFor(kind!)
+      : playRestriction(kind, cards[0].type);
   return (
     <ActionBar
       primary={{
         id: 'play',
         label: '出牌' + (cards.length > 1 ? ' ×' + cards.length : ''),
         run: () => play(),
-        disabled: !canPlay(table, kind) || (choice.five && kind !== 'five'),
+        disabled: !allowed,
       }}
       left={clear}
       right={draw}
@@ -199,10 +206,12 @@ export function Commands({ action }: { action?: TableAction }) {
           {hint}{' '}
           {last && (
             <button
-              className="ml-1 min-h-7 shrink-0 px-1 text-gold underline underline-offset-2"
+              className={hintButton}
               aria-expanded={showingCard}
               aria-controls={showingCard ? 'tableDropdown' : undefined}
-              onClick={() => (showingCard ? patch({ tool: undefined }) : inspect(last.type))}
+              onClick={() =>
+                showingCard ? patch({ tool: undefined }) : inspect(last.type, 'selection')
+              }
             >
               {showingCard ? '收起' : '说明'}
             </button>

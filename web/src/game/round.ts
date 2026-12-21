@@ -11,7 +11,7 @@ import {
   read,
   type Sheet,
 } from '../app/store';
-import { desktop } from '../app/desktop';
+import { desktop, inlinePanel } from '../app/desktop';
 import { addedCard } from './presentation';
 import { transfers, trading } from './transfers';
 import { brain, onlineView, rules, sessions } from './core';
@@ -20,6 +20,7 @@ import type { Move, Room, Session, View } from './types';
 
 export interface SoloContext {
   id: string;
+  recorded: boolean;
   revealed: boolean;
   chat: ReturnType<typeof brain.createChat>;
   budget: number;
@@ -75,7 +76,14 @@ export function startSolo(n: number, restored?: Session) {
         n.toString(16).padStart(8, '0'),
       ).join(''));
   const revealed = !!restored && sessionItem(memoryKey + '.revealed') === id;
-  contexts.set(solo, { id, revealed, chat: brain.createChat(), budget: brain.roundBudget });
+  const recorded = !!restored && sessionItem(memoryKey + '.trace') === id;
+  contexts.set(solo, {
+    id,
+    revealed,
+    recorded,
+    chat: brain.createChat(),
+    budget: brain.roundBudget,
+  });
   sessionItem(memoryKey + '.aiRound', id);
   remember('seats', n);
   const dealing = !restored && motionEnabled();
@@ -98,23 +106,35 @@ export function home(mode: 'solo' | 'online' = 'solo') {
   }
   patch({ ...reset, mode, table: null, solo: null, room: null, round: read().round + 1 });
 }
-// Let a live bomb land before moving the stock or covering the table. Opening
-// controls manually, a newer action or leaving the game cancels the pending cue.
-function afterHit(table: View, kind: Sheet, delay: number) {
-  const { round } = read();
-  const timer = window.setTimeout(() => {
+
+function actionChanged(last: View, table: View | null) {
+  return (
+    !table ||
+    last.s.serial !== table.s.serial ||
+    last.s.phase !== table.s.phase ||
+    last.humanAction() !== table.humanAction() ||
+    last.s.reactionId !== table.s.reactionId
+  );
+}
+
+// Let a bomb land or a reader finish before showing an automatic prompt.
+// Newer moves and manually opened controls supersede the pending prompt.
+function deferPrompt(table: View, kind: Sheet, delay: number | 'untilClosed') {
+  const { round, choice } = read();
+  const show = () => {
     unsubscribe();
     open(kind);
-  }, delay);
+  };
+  const reading = delay === 'untilClosed';
+  const timer = reading ? undefined : window.setTimeout(show, delay);
   const unsubscribe = useGame.subscribe((next) => {
-    if (
-      next.round !== round ||
-      next.table?.s.serial !== table.s.serial ||
-      next.panels.some((p) => p.kind === kind)
-    ) {
+    const superseded = reading
+      ? next.panels.length > 0 || next.waiting || next.choice !== choice
+      : next.panels.some((p) => p.kind === kind);
+    if (next.round !== round || actionChanged(table, next.table) || superseded) {
       window.clearTimeout(timer);
       unsubscribe();
-    }
+    } else if (reading && !next.tool) show();
   });
 }
 function promptFor(table: View, previous?: View | null) {
@@ -137,8 +157,10 @@ function promptFor(table: View, previous?: View | null) {
   ) {
     const flight = tableMotion() && fromBottom(previous.s, s) ? bottomMs : 340;
     const impact = kind === 'placement' ? 370 : desktop.matches ? 720 : 380;
-    return afterHit(table, kind, flight + impact);
+    return deferPrompt(table, kind, flight + impact);
   }
+  if (read().tool && !inlinePanel(kind, desktop.matches))
+    return deferPrompt(table, kind, 'untilClosed');
   open(kind);
 }
 function arrivals(table: View) {
@@ -165,12 +187,7 @@ export function receive(room: Room) {
   }
   const table = onlineView(room.state);
   const next = !last || old?.code !== room.code || last.s.roundId !== table.s.roundId;
-  const changed =
-    next ||
-    last.s.serial !== table.s.serial ||
-    last.s.phase !== table.s.phase ||
-    last.humanAction() !== table.humanAction() ||
-    last.s.reactionId !== table.s.reactionId;
+  const changed = next || actionChanged(last, table);
   if (next) {
     // A restored or mid-game connection already has a hand. Only a fresh
     // round seen from the lobby or the previous result gets an opening deal.
@@ -191,7 +208,7 @@ export function receive(room: Room) {
       mode: 'online',
     });
   } else {
-    const updates = changed ? { waiting: false, choice: none, tool: persistentTool() } : {};
+    const updates = changed ? { waiting: false, choice: none } : {};
     const panels = changed
       ? read().panels.filter((p) => ['rules', 'codex'].includes(p.kind))
       : read().panels;
@@ -207,7 +224,17 @@ export function receive(room: Room) {
   }
   if (changed) promptFor(table, next ? undefined : last);
 }
-export function commitSolo(game: Session) {
+
+// Table updates invalidate playable IDs, but only playing or giving away the
+// selected cards should dismiss their automatic preview.
+function afterMove(move?: Move) {
+  return {
+    choice: none,
+    panels: [],
+    ...(move?.action === 'play' || move?.action === 'give' ? { tool: persistentTool() } : {}),
+  };
+}
+export function commitSolo(game: Session, move?: Move) {
   if (read().solo !== game) return;
   const table = soloView(game);
   const previous = read().table;
@@ -216,9 +243,7 @@ export function commitSolo(game: Session) {
     table,
     ...arrivals(table),
     fast: read().fast && !table.humanAction() && table.s.phase !== 'end',
-    choice: none,
-    tool: persistentTool(),
-    panels: [],
+    ...afterMove(move),
   });
   promptFor(table, previous);
 }
@@ -250,7 +275,7 @@ export function submit(move: Move) {
   if (!table?.humanAction() || blocked()) return false;
   if (solo) {
     if (!execute(solo, move)) return false;
-    commitSolo(solo);
+    commitSolo(solo, move);
     return true;
   }
   if (
@@ -264,7 +289,7 @@ export function submit(move: Move) {
     notify('连接中，请稍后再试');
     return false;
   }
-  patch({ waiting: true, panels: [], choice: none, tool: persistentTool() });
+  patch({ waiting: true, ...afterMove(move) });
   return true;
 }
 export function canPlay(table: View, key: string | null) {

@@ -25,8 +25,8 @@ function Solo() {
         <p className="text-center text-xs leading-[1.4] text-[#e4cfb4] desk:text-[16px]">
           <DealSummary count={n} />
           <br />
-          <span className="pointer-fine:hidden">上滑甩牌或点牌即出</span>
-          <span className="hidden pointer-fine:inline">向上拖出，或点击选牌</span>
+          <span className="pointer-fine:hidden">点牌选中再出牌 · 上滑直接出</span>
+          <span className="hidden pointer-fine:inline">点击选牌再出牌 · 上拖直接出</span>
         </p>
         <BrainSwitch id="soloAI" />
       </div>

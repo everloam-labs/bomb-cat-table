@@ -9,6 +9,24 @@ test.use({
   reducedMotion: 'no-preference',
 });
 
+test('a hand inspection stays open when another player draws and the turn changes', async ({
+  page,
+}) => {
+  const guest = await privateRoom(page, 3);
+  const card = page.locator('[data-hand-id]').first();
+  const type = (await card.getByRole('img').getAttribute('data-type'))!;
+  await card.click();
+  const detail = page.locator('#tableDropdown').getByRole('img');
+  await expect(detail).toHaveAttribute('data-type', type);
+  await expect(card).toHaveAttribute('aria-pressed', 'false');
+  guest.draw();
+  await expect(page.locator('#draw')).toBeEnabled();
+  await expect(detail).toHaveAttribute('data-type', type);
+  await expect(card).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: '收起下拉栏' }).click();
+  await expect(detail).toHaveCount(0);
+});
+
 test('a guest can only delegate their own seat and still sees room controls', async ({ page }) => {
   const guest = await privateRoom(page, 3);
   await page.getByRole('button', { name: '电脑托管' }).click();
