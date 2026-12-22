@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { discardPose, discardTop, easeFlight, stackAngle } from './cardMotion';
 import { DiscardSpread } from './DiscardSpread';
 import { TopCards } from './TopCards';
+import { usePeekReturn } from './usePeekReturn';
 import { BombPlacement, type PlacementExit } from './BombPlacement';
 import { ReclaimCards } from './ReclaimCards';
 import { HandCards, ReactionDetails, WantedCards } from './CardChoices';
@@ -189,7 +190,9 @@ function TableChoices({ action, placement }: { action: TableAction; placement?: 
 export function Board({ action, placement }: { action?: TableAction; placement?: PlacementExit }) {
   const { s } = useTable();
   const browsing = useGame((x) => x.tool?.kind === 'discard');
-  const spread = placement ? 'placement' : action && action !== 'out' ? action : undefined;
+  const peek = usePeekReturn();
+  const choice = peek?.inlineWidth ? peek.mode : action;
+  const spread = placement ? 'placement' : choice && choice !== 'out' ? choice : undefined;
   const slide = {
     layout: true,
     layoutDependency: spread,
@@ -218,13 +221,18 @@ export function Board({ action, placement }: { action?: TableAction; placement?:
             inert={!!placement}
             className="absolute inset-0 flex min-w-0 items-center justify-center desk:relative desk:inset-auto"
           >
-            <TableChoices action={spread} placement={placement} />
+            {peek?.inlineWidth ? (
+              <div style={{ width: peek.inlineWidth }} />
+            ) : (
+              <TableChoices action={spread} placement={placement} />
+            )}
           </div>
         )}
         <motion.div {...slide} inert={!!action || !!placement} className={spread && 'opacity-75'}>
           <Discard compact={!!spread} expanded={browsing} />
         </motion.div>
       </div>
+      {peek?.flights}
       {!action && !placement && s.discard.length > 0 && (
         <AnimatePresence>{browsing && <DiscardSpread />}</AnimatePresence>
       )}

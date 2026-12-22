@@ -1,4 +1,4 @@
-import { CoveredPreview, TurnMark } from './TurnEffects';
+import { TurnMark } from './TurnEffects';
 import { CardBack } from '../../ui/Artwork';
 import { useCallback, useState } from 'react';
 import { motion } from 'motion/react';
@@ -27,16 +27,6 @@ export function TableEffect({ mode, stock, pile, actor, contact, count, landing 
   if (mode === 'shuffle')
     return <Shuffle stock={stock} pile={pile} count={count} onComplete={complete} />;
   if (desktop.matches) {
-    if (actor && ['peek', 'arrange', 'arranged'].includes(mode))
-      return (
-        <CoveredPreview
-          stock={stock}
-          actor={actor}
-          mode={mode}
-          count={count}
-          onComplete={complete}
-        />
-      );
     if (pile && ['reverse', 'skip', 'nope', 'cancel'].includes(mode))
       return <TurnMark at={pile} mode={mode} onComplete={complete} />;
     if (mode === 'swap_tb')

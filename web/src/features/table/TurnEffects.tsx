@@ -1,7 +1,6 @@
 import { motion } from 'motion/react';
 import { Ban, Check, RotateCcw, RotateCw, SkipForward, Zap } from 'lucide-react';
 import { useTable } from '../../app/store';
-import { CardBack } from '../../ui/Artwork';
 import type { Spot } from './cardMotion';
 
 type Cue = { mode: string; onComplete: () => void };
@@ -67,52 +66,5 @@ export function TurnMark({ mode, at, onComplete }: Cue & { at: Spot }) {
       </motion.span>
       {label}
     </motion.div>
-  );
-}
-
-// The active player sees their actual preview in TopCards. The other seats
-// see backs only, even for the shared single-player engine.
-export function CoveredPreview({
-  mode,
-  stock,
-  actor,
-  count,
-  onComplete,
-}: Cue & { stock: Spot; actor: Spot; count: number }) {
-  const putBack = mode === 'arranged';
-  const n = Math.min(3, count);
-  return (
-    <div data-effect={mode} style={{ left: stock.x, top: stock.y }} className="absolute">
-      {Array.from({ length: n }, (_, i) => {
-        const offset = i - (n - 1) / 2;
-        const x = (actor.x - stock.x) * 0.66 + offset * stock.width * 0.37;
-        const y = (actor.y - stock.y) * 0.55;
-        const away = { x, y, rotate: offset * 13, scale: 0.58 };
-        const deck = { x: 0, y: 0, rotate: -2, scale: 1 };
-        return (
-          <motion.div
-            key={i}
-            data-flight="look"
-            className="absolute -translate-1/2"
-            style={{ width: stock.width }}
-            initial={putBack ? away : deck}
-            animate={
-              putBack
-                ? deck
-                : {
-                    x: [0, x, x, 0],
-                    y: [0, y, y, 0],
-                    rotate: [-2, away.rotate, away.rotate, -2],
-                    scale: [1, 0.58, 0.58, 1],
-                  }
-            }
-            transition={{ duration: putBack ? 0.35 : 0.69, delay: i * 0.052 }}
-            onAnimationComplete={i === n - 1 ? onComplete : undefined}
-          >
-            <CardBack className="w-full shadow-md" />
-          </motion.div>
-        );
-      })}
-    </div>
   );
 }

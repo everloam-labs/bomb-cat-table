@@ -76,6 +76,12 @@ export async function privateRoom(
       expect(room.act(host, { action: 'hide', at }).ok).toBe(true);
       broadcast();
     },
+    alter: () => {
+      const top: Card[] = room.snapshotFor(host).state.pending.top;
+      const order = top.map((c) => c.id).reverse();
+      expect(room.act(host, { action: 'reorder', order }).ok).toBe(true);
+      broadcast();
+    },
     resolveAction: async (type: string, target?: number) => {
       play(type, target);
       await expect(page.locator('#centerPlay button [data-type="' + type + '"]')).toBeAttached();
