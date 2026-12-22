@@ -6,6 +6,7 @@ const { name, stealHand } = require('../dist/engine.js');
 const sessions = require('../dist/session.js');
 const { conserve, fixture } = require('./helpers.cjs');
 const { table } = require('./room-fixture.cjs');
+const { createTableController } = require('../minigame/scenes/table-scene.js');
 
 function pair(game) {
   assert.ok(
@@ -202,6 +203,37 @@ test('three rotated perspectives agree on the selection and only the owner sees 
   assert.ok(!('face' in state(0).event));
   assert.equal(state(0).phase, 'turn');
   assert.equal(state(0).actor, 1);
+});
+
+test('a WeChat owner receives previews, and switching to an old client or takeover cannot strand the round', () => {
+  const { room, tokens, clock, state, actor } = begin();
+  const client = createTableController();
+  client.enter({ room: room.snapshotFor(tokens[2]) });
+  assert.equal(client.canAct(), false);
+  room.leave(tokens[1], actor.connId);
+  assert.ok(room.join({ token: tokens[1] }).reconnected);
+  assert.ok(clock.flushOne());
+  assert.equal(state(1).phase, 'steal');
+  assert.ok(Number.isInteger(state(2).pending.selectedId));
+  assert.ok(client.receive(room.snapshotFor(tokens[2])));
+  assert.deepEqual(client.getView().state.pending, state(2).pending);
+  assert.ok(clock.flushOne());
+  assert.equal(state(1).phase, 'turn');
+  assert.ok(client.receive(room.snapshotFor(tokens[2])));
+  assert.equal(client.getView().state.event.mode, 'steal');
+  client.leave();
+
+  const host = table(1);
+  host.room.join({ token: host.tokens[0], pairChoice: true });
+  assert.ok(host.play(0, 'leaf', 1));
+  assert.ok(host.clock.flushOne());
+  assert.ok(host.room.toggleTakeover(host.tokens[0], 0).ok);
+  assert.ok(host.clock.flushOne());
+  assert.equal(host.state(0).phase, 'steal');
+  const picked = host.state(1).pending.selectedId;
+  assert.ok(host.clock.flushOne());
+  assert.equal(host.hand(0).at(-1).id, picked);
+  host.room.stopAllTimers();
 });
 
 test('showing a bot selection preserves the exact seeded transfer and subsequent decisions', () => {

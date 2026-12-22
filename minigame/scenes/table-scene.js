@@ -5,308 +5,16 @@ const {icon}=require('../ui/components/icon.js');
 const {drawAudioRows}=require('./audio-modal.js');
 const rules=require('../core/engine.js');
 const brain=require('../core/ai-personas.js');
-const session=require('../core/session.js');
-const opening=require('../core/opening.js');
-const {createVfx,drawDiscardStack}=require('../fx/vfx.js');
+const {createTableController,SAVE,SPEEDS}=require('./table-controller.js');
+const {eventRows,label,STAMPS}=require('./table-view.js');
+const {createVfx}=require('../fx/vfx.js');
+const {createPairFan,drawPairFan,TAKE}=require('../fx/pair-fan.js');
+const {drawPlayerHand}=require('./table-hand.js');
+const {drawPiles}=require('./table-piles.js');
+const {drawPairActions}=require('./pair-actions.js');
 
-const SAVE='miao.table.v1', SETTINGS='miao.table.prefs.v1';
-const SPEEDS=[.5,1,2,4];
-const METHODS={draw:'draw',play:'play',react:'react',give:'gift',reorder:'alter',hide:'insert',reclaim:'reclaim'};
-const STAMPS={save:'泻火',counter:'反制',combo:'巧取',last:'守擂'};
-const EVENTS={play:'出牌',draw:'摸牌',out:'触雷出局',nope:'否决',defuse:'泻火',arranged:'改写牌顶',insert:'藏回炸弹',attack:'转嫁回合',peek:'预见未来',shuffle:'洗牌',gift:'给牌',steal:'拿牌',reverse:'反转',swap_tb:'交换顶底',swap_hand:'互换手牌',catomic:'聚雷术',reclaim:'收回弃牌'};
-const EFFECT_TEXT={attack:'让对手接额外回合',reverse:'改变轮转方向并免摸一次',peek:'先看顶部，再决定要不要摸',defuse:'消耗一张泻火继续留在桌上',nope:'打断当前行动',out:'触雷且无泻火',swap_hand:'交换出牌后余下的整手牌',catomic:'炸弹集中到牌顶',insert:'回插位置不公开',draw:'摸牌结束当前一回合',reclaim:'从公开弃牌堆回收一张'};
-const SOUND={out:'boom',nope:'nope',attack:'attack',arranged:'alter',insert:'insert',peek:'peek',skip:'skip',reverse:'skip',defuse:'defuse',gift:'steal',steal:'steal',swap_hand:'steal'};
-
-function label(s,i){return i===0?'你':s.p[i]?.name??'对手'}
-function eventRows(s,{bots=false}={}){
-  // Summaries use the actual public event, not generated reasoning, model
-  // prompts, guessed motives, hands, known cards or hidden insert positions.
-  return (s?.log??[]).filter(e=>EVENTS[e.mode]&&(!bots||e.who>0&&(!s.p[e.who]?.kind||s.p[e.who].kind==='bot')))
-    .map(e=>({turn:e.turn,seat:label(s,e.who),action:EVENTS[e.mode],
-      ...(bots&&EFFECT_TEXT[e.mode]?{effect:EFFECT_TEXT[e.mode]}:{}),
-      ...(e.faces?.length?{cards:e.faces.filter(k=>Object.hasOwn(rules.C,k)).map(rules.name)}:{})}));
-}
-
-// The room server rotates the viewer to seat zero. Project the allowed
-// surface again before giving anything to a renderer, even if a future
-// server version accidentally includes additional model or inventory data.
-function projectRoom(snapshot){
-  const {code,phase,isHost,maxSeats,fillBots}=snapshot;
-  const roster=(snapshot.roster??[]).map(({seat,name,kind,connected,avatar,takeover,isHost,isMe})=>({seat,name,kind,connected,avatar,takeover,isHost,isMe}));
-  const src=snapshot.state;
-  if(!src)return {code,phase,isHost,maxSeats,fillBots,roster,state:null};
-  const card=c=>({id:c.id,type:c.type});
-  const cards=xs=>(xs??[]).filter(c=>c&&Object.hasOwn(rules.C,c.type)).map(card);
-  const int=n=>Number.isInteger(n)?n:undefined;
-  const event=e=>e?{num:int(e.num),turn:int(e.turn),who:int(e.who),mode:e.mode,
-    text:typeof e.text==='string'?e.text.slice(0,120):'',
-    faces:(e.faces??[]).filter(k=>Object.hasOwn(rules.C,k))}:null;
-  const players=(src.p??[]).map((p,i)=>({
-    name:String(p.name??''),avatar:p.avatar,kind:p.kind,alive:!!p.alive,defusedCount:p.defusedCount,nopeCount:p.nopeCount,
-    h:i===0?cards(p.h):Array.from({length:p.h?.length??0},()=>({type:'hidden'})),known:i===0?cards(p.known):[]
-  }));
-  const q=src.pending;
-  let pending=null;
-  if(q){
-    if(src.phase==='reaction'||src.phase==='favor')pending={target:int(q.target),source:int(q.source),key:q.key,title:rules.name(q.key)??String(q.title??'')};
-    if(src.phase==='alter')pending={top:src.actor===0?cards(q.top):[]};
-    if(src.phase==='reclaim')pending={paid:(q.paid??[]).filter(Number.isInteger)};
-  }
-  const {roundId,reactionId,actor,dir,due,turn,serial,winner,serverNow,canReact,reactionEndsAt,openingHand,fiveEnabled,speech,aiTrace}=src;
-  const state={roundId,reactionId,actor,dir,due,turn,serial,winner,serverNow,canReact,reactionEndsAt,openingHand,fiveEnabled,
-    deck:Array.from({length:src.deck?.length??0},()=>null),phase:src.phase,n:players.length,p:players,pending,discard:cards(src.discard),
-    stamps:(src.stamps??[]).filter(k=>Object.hasOwn(STAMPS,k)),dead:(src.dead??[]).filter(Number.isInteger),event:event(src.event),
-    face:event(src.face),log:(src.log??[]).slice(0,160).map(event).filter(Boolean),
-    ...(speech?{speech}:{}),...(src.phase==='end'&&Array.isArray(aiTrace)?{aiTrace}:{})};
-  return {code,phase,isHost,maxSeats,fillBots,roster,state};
-}
-
-function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>{},now=Date.now,arm=setTimeout,disarm=clearTimeout}={}){
-  const {online,ai,audio}=services;
-  const read=(key)=>{try{return adapter?.storage?.get(key)}catch{return null}};
-  const store=(key,value)=>{try{adapter?.storage?.set(key,value)}catch{/* storage can be disabled */}};
-  const prefs={speed:1,muted:false,reduced:false,ai:false,...read(SETTINGS)};
-  if(!SPEEDS.includes(prefs.speed))prefs.speed=1;
-  let mode='solo',solo=null,room=null,state=null,epoch=0,timer=null,openingDeal=null,viewReady=false,visible=true,paused=false;
-  let serial=null,onlineUnsub=null,roundId='',model='',remaining=0,status='idle',offset=0,locked=false;
-  let selected=[],target=null,ordering=[],requested=null,emote=null,dealShown=null,missedRound=false;
-  let chat=brain.createChat(),lastEmoteAt=-Infinity,soloTrace=[],traceFetched='',onlineSpeechId=null;
-  function announce(kind='state',detail){onChange(kind,detail)}
-  function cancelBot(){if(timer!==null)disarm(timer);timer=null;epoch++}
-  function save(){if(mode==='solo'&&solo)store(SAVE,solo.snapshot())}
-  function applyPrefs(patch){
-    Object.assign(prefs,patch);
-    if(!SPEEDS.includes(prefs.speed))prefs.speed=1;
-    store(SETTINGS,{...prefs});
-    if(patch.muted!==undefined&&patch.muted)audio?.stop?.();
-    announce('prefs');schedule();
-  }
-  function botSeat(){return state.phase==='reaction'?brain.responder(solo):state.phase==='favor'?state.pending.target:state.actor}
-  function schedule(){
-    cancelBot();
-    if(mode!=='solo'||!state||!viewReady||!visible||paused||state.phase==='end'||solo.humanAction())return;
-    const own=epoch,table=solo,old=state.serial,phase=state.phase,who=botSeat();
-    const base=rules.interval(state,prefs.speed,true);
-    const ms=opening.botBeat(base,{speed:prefs.speed,mode:state.event?.mode});
-    let modelPick=null,modelPending=false;
-    const deadline=now()+2600;
-    // Hidden reaction opportunities never make the table wait for a model.
-    if(prefs.ai&&remaining>0&&who>0&&['turn','defuse'].includes(phase)&&ai?.decide){
-      const actions=brain.choices(solo,who);
-      if(actions.length){
-        remaining--;modelPending=true;
-        const packet={roundId,model,...brain.payload(solo,who,solo.personas[who],actions,'',chat.recentQuips[who],chat.tableChat)};
-        Promise.resolve().then(()=>ai.decide(packet,{fast:true})).then(answer=>{
-          if(Number.isInteger(answer?.actionIndex)&&actions[answer.actionIndex])modelPick={index:answer.actionIndex,quip:answer.quip};
-        }).catch(()=>{}).finally(()=>{modelPending=false;});
-      }
-    }
-    // Bound all waits to the ordinary computer beat; unfinished requests
-    // cannot apply a late move to the next turn or the next scene.
-    function step(){
-      timer=null;
-      if(own!==epoch||table!==solo||old!==state.serial||phase!==state.phase)return;
-      if(modelPending&&now()<deadline){timer=arm(step,Math.min(45,deadline-now()));return;}
-      const usedModel=modelPick&&solo.aiChoice(modelPick.index);
-      const ok=usedModel||solo.advanceBots();
-      if(!ok)return;
-      if(usedModel){
-        const line=brain.clean(modelPick?.quip||'')||publicQuip(state.event?.mode);
-        const message=chat.say(who,state.p[who].name,state.event?.mode,line,now());
-        if(message)emote={seat:who,text:message,until:now()+2600};
-      }
-      refresh();
-    }
-    timer=arm(step,ms);
-  }
-  function clearChoice(){selected=[];target=null;requested=null;ordering=[]}
-  function refresh({silent=false}={}){
-    state=mode==='solo'?solo.s:room?.state??null;
-    if(!state)return;
-    if(state.serial!==serial){
-      clearChoice();
-      if(!silent&&state.event?.num>1){
-        const e=state.event;
-        if(!prefs.muted){
-          audio?.playSfx?.(e.mode);
-          const count=e.mode==='nope'?Math.max(1,state.pending?.chain?.length||1):1;
-          if(SOUND[e.mode])audio?.play?.(SOUND[e.mode],prefs.speed,count);
-        }
-        announce('event',e);
-      }
-      serial=state.serial;
-    }
-    if(mode==='online'&&state.speech&&state.speech.id!==onlineSpeechId&&state.speech.text){
-      onlineSpeechId=state.speech.id;
-      emote={seat:state.speech.seat,text:state.speech.text,until:now()+2600};
-    }
-    if(mode==='solo'&&state.phase==='end'&&prefs.ai&&ai?.trace&&roundId&&traceFetched!==roundId){
-      traceFetched=roundId;
-      const curRound=roundId,seats=[...state.dead,state.winner];
-      Promise.resolve().then(()=>ai.trace(curRound,seats)).then(rows=>{
-        if(curRound===roundId&&Array.isArray(rows)&&rows.length){soloTrace=rows;announce('trace');}
-      }).catch(()=>{});
-    }
-    save();announce();schedule();
-  }
-  function receive(snapshot){
-    if(mode!=='online'||!snapshot?.code||room?.code&&room.code!==snapshot.code)return false;
-    snapshot=projectRoom(snapshot);room=snapshot;locked=false;
-    if(snapshot.phase==='lobby'){onLobby({mode:'online',room:snapshot});return true}
-    if(snapshot.phase!=='play'||!snapshot.state||snapshot.state.n<2||snapshot.state.n>8)return false;
-    if(roundId!==snapshot.state.roundId){
-      clearChoice();serial=null;roundId=snapshot.state.roundId;announce('round');
-    }
-    if(Number.isFinite(snapshot.state.serverNow))offset=snapshot.state.serverNow-now();
-    if(missedRound){missedRound=false;status='connected'}
-    refresh({silent:serial===null});
-    return true;
-  }
-  function suspend(){visible=false;missedRound=mode==='online';cancelBot();save()}
-  function setVisible(v){
-    if(!v)return suspend();
-    visible=true;if(mode==='online'&&missedRound)online?.refresh?.();schedule();announce();
-  }
-  function leave(){
-    cancelBot();openingDeal?.finish('exit');cancelBot();openingDeal=null;
-    onlineUnsub?.();onlineUnsub=null;viewReady=false;visible=false;audio?.stop?.();
-  }
-  function enter(params={}){
-    leave();visible=true;paused=false;locked=false;clearChoice();serial=null;room=null;state=null;solo=null;dealShown=null;emote=null;missedRound=false;
-    chat=brain.createChat();lastEmoteAt=-Infinity;soloTrace=[];traceFetched='';onlineSpeechId=null;
-    const hasRoom=params.mode==='online'||params.online===true||params.room;
-    mode=hasRoom?'online':'solo';
-    if(hasRoom){
-      viewReady=true;status='connected';roundId='';
-      onlineUnsub=online?.subscribe?.({
-        onRoom:receive,
-        onStatus:next=>{status=String(next?.state??next??'');if(!['connected','open','joined'].includes(status))missedRound=true;announce()},
-        onError:e=>{locked=false;announce('notice',e?.message??'暂未同步成功')},
-        onEmote:e=>{const text=brain.faces[e?.emoteId];if(text){emote={seat:e.seat,id:e.emoteId,text,until:now()+2400};announce()}}
-      });
-      const snapshot=params.room?.state?params.room:online?.getSnapshot?.()??params.room;
-      if(snapshot)receive(snapshot);
-      return;
-    }
-    const requestedSeats=params.seats??params.seatCount??params.n??params.players??4;
-    const n=Number.isInteger(requestedSeats)&&requestedSeats>=2&&requestedSeats<=8?requestedSeats:4;
-    const saved=params.restore?session.resume(read(SAVE)):null;
-    solo=saved??session.create(n,params.seed);
-    roundId='wx-solo-'+now()+'-'+Math.random().toString(36).slice(2,10);
-    model=brain.models.includes(params.aiModel)?params.aiModel:brain.models[0];
-    remaining=brain.roundBudget;
-    if(!saved&&params.aiEnabled!==undefined)prefs.ai=!!params.aiEnabled;
-    if(!saved&&typeof params.ai==='boolean')prefs.ai=params.ai;
-    const plan=opening.plan(solo.s.n,{cardsPerSeat:solo.s.openingHand,reduced:prefs.reduced,restored:!!saved||params.noOpening});
-    viewReady=!plan.end;
-    dealShown=plan.end?Array(solo.s.n).fill(0):null;
-    refresh({silent:true});
-    if(plan.end)openingDeal=opening.opening(plan,{arm,disarm,start(step){
-      dealShown[step.seat]=step.card+1;
-      announce('deal',step);
-    },complete(reason){
-      dealShown=null;viewReady=reason!=='exit';
-      if(viewReady){announce();schedule()}
-    }});
-  }
-  function canAct(){
-    if(!state||!viewReady||!visible||locked||missedRound||state.phase==='end'||!state.p[0]?.alive)return false;
-    if(mode==='solo')return solo.humanAction();
-    if(!state)return false;
-    if(state.phase==='reaction')return state.canReact===true&&reactionLeft()>0;
-    return state.phase==='favor'?state.pending?.target===0:state.actor===0;
-  }
-  function reactionLeft(){return mode==='online'?Math.max(0,(state?.reactionEndsAt??0)-(now()+offset)):0}
-  function allowedTargets(key){
-    if(!state||!rules.needsTarget(key))return [];
-    if(mode==='solo')return solo.targets(key);
-    return rules.game(state.n,Math.random,state).targets(key);
-  }
-  function reclaimOptions(){
-    if(!state?.fiveEnabled)return [];
-    if(mode==='solo')return solo.reclaimOptions();
-    return rules.game(state.n,Math.random,state).reclaimOptions();
-  }
-  function chosen(){return (state?.p[0]?.h??[]).filter(c=>selected.includes(c.id))}
-  function selectionKey(){
-    const key=rules.classify(chosen());
-    if(key==='five'&&!reclaimOptions().length)return null;
-    if(rules.needsTarget(key)&&!allowedTargets(key).length)return null;
-    return key;
-  }
-  function toggle(id,{five=false}={}){
-    if(!canAct()||state.phase!=='turn'||!state.p[0].h.some(c=>c.id===id))return false;
-    if(selected.includes(id))selected=selected.filter(x=>x!==id);
-    else {
-      const type=state.p[0].h.find(c=>c.id===id).type;
-      let reason;
-      if(!five&&selected.length>=3)reason='常规最多选 3 张，先取消一张再选（凑五种请点右侧「凑五种」）';
-      else if(five&&selected.length>=5)reason='已选满 5 张，可出牌或先取消一张';
-      else if(five&&chosen().some(c=>c.type===type))reason='五种牌不能重复牌名';
-      if(reason){announce('notice',reason);return false}
-      selected=[...selected,id];
-    }
-    target=null;requested=null;announce();return true;
-  }
-  function order(id){
-    if(!canAct()||state.phase!=='alter'||!state.pending.top.some(c=>c.id===id))return false;
-    if(ordering.includes(id))ordering=ordering.slice(0,ordering.indexOf(id));
-    else ordering.push(id);
-    announce();return true;
-  }
-  function act(action,payload={}){
-    if(!canAct()||!METHODS[action])return false;
-    if(mode==='online'){
-      if(action==='react')payload={...payload,reactionId:state.reactionId};
-      locked=true;
-      const returned=online?.act?.(action,payload);
-      if(returned===false||!online?.act){locked=false;return false}
-      announce();return true;
-    }
-    const args={draw:[],play:[payload.ids,payload.target??null,payload.wanted??null],react:[0,!!payload.stop],
-      give:[payload.cardId],reorder:[payload.order],hide:[payload.at],reclaim:[payload.discardId]}[action];
-    if(!solo[METHODS[action]](...args))return false;
-    refresh();return true;
-  }
-  function playSelection(){
-    if(!canAct()||state.phase!=='turn')return false;
-    const key=selectionKey();
-    if(!key)return false;
-    if(rules.needsTarget(key)&&!allowedTargets(key).includes(target))return false;
-    if(key==='triple'&&!rules.keys.some(k=>k!=='bomb'&&k===requested))return false;
-    return act('play',{ids:chosen().map(c=>c.id),target,wanted:requested});
-  }
-  function pickTarget(i){if(!allowedTargets(selectionKey()).includes(i))return false;target=i;announce();return true}
-  function pickWanted(k){if(selectionKey()!=='triple'||!rules.keys.some(t=>t===k&&t!=='bomb'))return false;requested=k;announce();return true}
-  function useEmote(id){
-    if(!Object.hasOwn(brain.faces,id)||!state?.p[0]?.alive||state.phase==='end')return false;
-    if(now()-lastEmoteAt<1500)return false;
-    lastEmoteAt=now();
-    if(mode==='online')return online?.send?.({type:'emote',emoteId:id})!==false;
-    chat.emote('你',id);
-    emote={seat:0,id,text:brain.faces[id],until:now()+2400};announce();return true;
-  }
-  function finalAction(action){
-    if(!state||(state.phase!=='end'&&(mode!=='solo'||state.p[0].alive)))return false;
-    if(mode==='solo'){if(action==='again'){enter({seats:state.n});return true}return false}
-    if(!room?.isHost||!['again','lobby'].includes(action))return false;
-    return online?.send?.(action==='again'?{type:'start'}:{type:'backToLobby'})!==false;
-  }
-  function getView(){return {state,mode,room,prefs,status,canAct:canAct(),locked,selected:[...selected],target,ordering:[...ordering],requested,emote,dealShown,viewReady,roundId}}
-  return {enter,leave,receive,act,canAct,applyPrefs,clearChoice(){clearChoice();announce()},setVisible,pause(v){paused=!!v;schedule()},
-    canResume:()=>!!session.resume(read(SAVE)),skipDeal(){openingDeal?.finish('skip')},
-    toggle,order,selectionKey,allowedTargets,reclaimOptions,playSelection,pickTarget,pickWanted,useEmote,reactionLeft,getView,finalAction,
-    recap(){return eventRows(state,{bots:true})},
-    aiTrace(){return state?.phase==='end'?(mode==='online'?(state.aiTrace??[]):soloTrace):[]},
-    history(){return eventRows(state)}};
-}
-function publicQuip(mode){
-  return ({attack:'下家接好了！',defuse:'差点炸飞！',play:'这张我先出！',draw:'摸一张试试。',out:'这局够热闹！',catomic:'小心牌顶！'})[mode]??'';
-}
-
-const R=(x,y,width,height)=>({x,y,width,height});
+const {rect:R,contains:inside}=require('../ui/layout.js');
 const ROW=46,PAD=6;
-const inside=(m,x,y)=>m&&x>=m.x&&y>=m.y&&x<=m.x+m.width&&y<=m.y+m.height;
 const inset=(r,i)=>R(r.x+i,r.y+i,Math.max(0,r.width-i*2),Math.max(0,r.height-i*2));
 const centered=(r,w,h)=>R(r.x+(r.width-w)/2,r.y+(r.height-h)/2,w,h);
 function write(ctx,value,box,{color='#f6e2af',size=14,weight=700,align='center'}={}){
@@ -335,7 +43,8 @@ function createTableScene(context,deps={}){
   const manifest=deps.manifest??require('../assets/manifest.js');
   const now=deps.now??Date.now;
   const media=services.assets??services.media??createAssetPool({manifest,createImage:()=>adapter.createImage?.()??canvas?.createImage?.(),onChange:invalidate});
-  let disposed=false,subscribers=[],canvas,ctx,bounds,metrics,zones=[],plane={},overlay=null,overlayScroll=0,handScroll=0;
+  let disposed=false,subscribers=[],canvas,ctx,bounds,metrics,zones=[],plane={},overlay=null,overlayScroll=0;
+  const rail={scroll:0},pair=createPairFan();
   let flash=null,toast=null,five=false,insertAt=0,overview=null;
   const makeInput=()=> (deps.input??require('../ui/input.js')).createInput({invalidate,reducedMotion:()=>table.getView().prefs.reduced});
   // Reuse the app-wide router whenever booted through the lobby.
@@ -345,7 +54,15 @@ function createTableScene(context,deps={}){
   function changed(kind,data){
     if(disposed)return;
     if(kind==='notice')toast={message:data,until:now()+2600};
-    if(kind==='round'){toast=null;open(null);fx.clear();five=false;handScroll=0;flash=null;}
+    if(kind==='round'){toast=null;open(null);fx.clear();five=false;rail.scroll=0;rail.focus=undefined;pair.clear();flash=null;}
+    if(kind==='state'||kind==='prefs'||kind==='notice'){
+      const view=table.getView();
+      if(view.state?.phase==='steal'&&!pair.current(now())){
+        fx.clear();flash=null;toast=null;
+        if(overlay==='target'||overlay==='hand')open(null);
+      }
+      pair.sync(view,now());
+    }
     if(kind==='prefs')fx.setReduced(table.getView().prefs.reduced);
     if(kind==='deal'&&plane.pile){
       if(!table.getView().prefs.muted)services.audio?.playSfx?.('deal');
@@ -372,7 +89,7 @@ function createTableScene(context,deps={}){
         const chain=Math.max(1,state.pending?.chain?.length||1);
         fx.emit('nopeSeal',now(),{rect:centered(plane.arena,110,44),text:chain>1?'否决 ×'+chain:'否决！'});
       }
-      if((data.mode==='steal'||data.mode==='gift')&&data.who>0&&plane.hand){
+      if(!pair.current(now())&&(data.mode==='steal'||data.mode==='gift')&&data.who>0&&plane.hand){
         const lostType=data.faces?.[0];
         const art=lostType&&rules.C[lostType]?.art;
         fx.emit('stolenGhost',now(),{rect:R(plane.hand.x+plane.hand.width*.38,plane.hand.y+8,62,82),image:typeof art==='number'?media.imageFor('cards',art):null,text:'被抢走'});
@@ -443,99 +160,6 @@ function createTableScene(context,deps={}){
     if(view.mode==='online')services.online?.disconnect?.({explicit:true});
     manager.go('lobby',{mode:view.mode});
   }
-  function dragUnplayableReason(view, s, cards) {
-    if (!view.canAct || s.phase !== 'turn') return '当前还不能出牌';
-    if (!cards.length) return '请选择要出的牌';
-    if (cards.length === 1) {
-      const t = cards[0].type;
-      if (t === 'defuse') return '泻火不能主动出 · 摸到炸弹自动救命';
-      if (t === 'nope') return '否决不能主动出 · 别人出牌时拦截';
-      if (t === 'wild' || rules.cats.includes(t)) return '单张猫牌不能出 · 需凑同名对子或三张';
-    }
-    const key = rules.classify(cards);
-    if (!key) return five ? '请选择五张不同牌名的牌' : '这些牌不能直接组合打出';
-    if (key === 'five' && !table.reclaimOptions().length) return '弃牌堆暂无可回收的牌';
-    if (rules.needsTarget(key) && !table.allowedTargets(key).length) return '当前没有可选择的对手目标';
-    return '';
-  }
-  function drawHand(view,r,s){
-    const rankCard=c=>c.type==='defuse'?rules.keys.length:rules.keys.indexOf(c.type);
-    const hand=[...(s.p[0]?.h??[])].sort((a,b)=>rankCard(a)-rankCard(b));
-    if(!hand.length)return;
-    const n=view.dealShown?view.dealShown[0]:hand.length;
-    const w=Math.min(94,Math.max(60,r.height*.57)),h=w*1.38;
-    const maxWidth=r.width-16,normalStep=Math.min(w*.88,Math.max(28,(maxWidth-w)/Math.max(1,hand.length-1)));
-    const minStep=Math.max(58,Math.round(w*.65));
-    const step=hand.length>=6?Math.max(minStep,normalStep):normalStep, content=w+step*(hand.length-1);
-    const max=Math.max(0,content-maxWidth);
-    handScroll=Math.min(max,Math.max(0,handScroll));
-    const left=r.x+8+Math.max(0,(maxWidth-content)/2);
-    ctx.save();ctx.beginPath();ctx.rect(r.x,r.y-16,r.width,r.height+16);ctx.clip();
-    let drag;
-    hand.slice(0,n).forEach((c,i)=>{
-      const hit=R(left+i*step-handScroll,r.y+Math.max(2,r.height-h-10),w,h);
-      const chosen=view.selected.includes(c.id),angle=max?0:(i-(hand.length-1)/2)*.032;
-      const drawn={...hit,y:hit.y-(chosen?16:0)+(max?0:Math.abs(i-(hand.length-1)/2)*1.6)};
-      if(drawn.x+drawn.width<r.x||drawn.x>r.x+r.width)return;
-      const visual=input.state.drag;
-      if(visual?.id==='hand-'+c.id){
-        ctx.save();ctx.globalAlpha=.26;card(drawn,c,{angle,selected:false});ctx.restore();
-        const scale=visual.released?1:1.08;
-        const dw=drawn.width*scale,dh=drawn.height*scale;
-        drag={rect:R(drawn.x+visual.dx-(dw-drawn.width)/2,drawn.y+visual.dy-(dh-drawn.height)/2,dw,dh),card:c,angle:visual.angle,visual};
-      } else {
-        card(drawn,c,{angle,selected:chosen,visibleWidth:Math.min(i<n-1?step:w,Math.max(36,r.x+r.width-drawn.x-2)),pressed:input.state.pressedId==='hand-'+c.id});
-      }
-      add(R(Math.max(r.x,hit.x),Math.max(r.y-12,drawn.y),
-        Math.min(r.x+r.width,hit.x+hit.width)-Math.max(r.x,hit.x),Math.max(44,Math.min(r.y+r.height,drawn.y+h)-drawn.y)),
-      'hand-'+c.id,()=>{
-        services.audio?.unlock?.();
-        if(!view.prefs.muted)services.audio?.playSfx?.(chosen?'snap':'lift');
-        if(view.canAct&&s.phase==='favor'){table.act('give',{cardId:c.id});return}
-        table.toggle(c.id,{five});
-      },{
-        kind:'card',axis:'x',scrollOffset:()=>handScroll,scrollMax:()=>max,onScroll:v=>{handScroll=v;invalidate()},
-        onLongPress:()=>show(c.type),
-        onSwipe:e=>{
-          services.audio?.unlock?.();
-          if(!view.canAct||s.phase!=='turn'||!inside(plane.arena,e.x,e.y))return view.prefs.reduced?true:false;
-          const trial=view.selected.includes(c.id)?hand.filter(x=>view.selected.includes(x.id)):[c];
-          const reason=dragUnplayableReason(view,s,trial);
-          if(reason){toast={message:reason,until:now()+2200};if(!view.prefs.muted)services.audio?.playSfx?.('snap');return view.prefs.reduced?true:false;}
-          if(!view.selected.includes(c.id)&&!table.toggle(c.id,{five}))return false;
-          if(attempt()){if(!view.prefs.muted)services.audio?.playSfx?.('play');return true;}
-          return view.prefs.reduced?true:false;
-        }
-      });
-    });
-    ctx.restore();
-    if(drag){
-      if(!drag.visual.released&&plane.arena){
-        const trial=view.selected.includes(drag.card.id)?hand.filter(x=>view.selected.includes(x.id)):[drag.card];
-        const reason=dragUnplayableReason(view,s,trial);
-        const key=rules.classify(trial);
-        const over=inside(plane.arena,drag.visual.x,drag.visual.y)||drag.visual.overThreshold;
-        const cue=R(plane.arena.x+16,plane.arena.y+plane.arena.height*.34,plane.arena.width-32,44);
-        ctx.save();
-        ctx.fillStyle=reason?'rgba(92, 28, 28, 0.902)':over?'rgba(75, 52, 19, 0.91)':'rgba(20, 51, 40, 0.831)';
-        ctx.strokeStyle=reason?'#ff7864':over?'#ffd978':'rgba(159, 214, 190, 0.6)';
-        ctx.lineWidth=2;ctx.setLineDash?.([6,4]);
-        ctx.fillRect(cue.x,cue.y,cue.width,cue.height);ctx.strokeRect(cue.x,cue.y,cue.width,cue.height);
-        ctx.setLineDash?.([]);ctx.restore();
-        write(ctx,reason||(over?'松手打出 · '+rules.name(key):'继续上滑到桌心出牌'),cue,{size:13,color:reason?'#ffd2c6':'#ffebb0'});
-      }
-      card(drag.rect,drag.card,{selected:true,angle:drag.angle});
-    }
-    if(view.emote?.seat===0&&view.emote.until>now()){
-      const selfImg=view.emote.id?media.imageFor('emotes',view.emote.id):null;
-      const chip=R(r.x+r.width/2-82,r.y-34,164,30);
-      ctx.save();ctx.fillStyle='#fff1cc';ctx.strokeStyle='#231917';ctx.lineWidth=1.8;
-      ctx.fillRect(chip.x,chip.y,chip.width,chip.height);ctx.strokeRect(chip.x,chip.y,chip.width,chip.height);ctx.restore();
-      if(selfImg){try{ctx.drawImage(selfImg,chip.x+4,chip.y+2,26,26);}catch{}}
-      write(ctx,view.emote.text,R(chip.x+(selfImg?32:6),chip.y,chip.width-(selfImg?36:12),chip.height),{size:12,color:'#342019'});
-    }
-    if(max>0)btn(R(r.x+r.width-72,plane.arena.y+plane.arena.height-46,72,44),'expand','全手牌',()=>open('hand'));
-  }
   function playhead(view,s,stateText){
     if(!view.viewReady)return '逐席发牌中';
     if(view.locked)return '正在同步你的操作…';
@@ -550,7 +174,7 @@ function createTableScene(context,deps={}){
     if(s.phase==='reclaim')return view.canAct?'从弃牌堆取回一张':label(s,s.actor)+'正在挑选弃牌';
     return label(s,s.actor)+'行动'+(s.due>1?' · 尚有 '+s.due+' 回合':'');
   }
-  function drawBase(view){
+  function drawBase(view,fan,at){
     const {state:s}=view,b=bounds,p=b.table,area=p.arena,head=b.header,op=p.opponents,action=p.actions,hand=p.hand;
     ctx.fillStyle='#173b2d';ctx.fillRect(0,0,b.width,b.height);
     const bg=media.imageFor('bgTable');
@@ -589,57 +213,15 @@ function createTableScene(context,deps={}){
     const ph=Math.min(162,area.height*.62,area.width*.45,Math.max(48,area.height-86)),pw=ph*.69;
     const pile=R(area.x+area.width*.295-pw/2,area.y+Math.max(32,area.height*.41-ph/2),pw,ph);
     plane={arena:area,pile,seats,hand};
-    const count=s.deck.length,bombs=Math.max(0,s.p.filter(x=>x.alive).length-1-Number(s.phase==='defuse'));
-    const pct=count?Math.round(100*bombs/count):0,heat=pct>=30?3:pct>=15?2:pct>0?1:0;
-    if(heat===3&&!view.prefs.reduced){
-      const pulse=.22+.14*Math.sin(now()/280);
-      ctx.save();ctx.strokeStyle='rgba(244,66,48,'+pulse.toFixed(2)+')';ctx.lineWidth=10;
-      ctx.strokeRect(area.x+4,area.y+4,area.width-8,area.height-8);ctx.restore();
-    }
-    const mid=pile.x+pw/2;
-    for(let j=6;j>0;j-=2)box(ctx,R(pile.x+j,pile.y+j,pw,ph),'#f0d6ac','#49382b',10,1);
-    card(pile,null,{back:true,angle:-.035});
-    const labelY=pile.y+ph-29;
-    box(ctx,R(mid-26,labelY,52,23),'rgba(38, 23, 15, 1.0)',null,10);
-    write(ctx,count+' 张',R(mid-26,labelY,52,23));
-
-    if(view.canAct&&s.phase==='turn')add(pile,'pile',()=>{services.audio?.unlock?.();table.act('draw')});
-    box(ctx,R(mid-54,pile.y-34,108,21),'rgba(16, 37, 28, 0.6)',null,11);
-    icon(ctx,'bomb',mid-43,pile.y-24,13,'#ff8750');
-    write(ctx,bombs+'/'+count+' · '+pct+'%',R(mid-35,pile.y-34,67,21),{size:12});
-    for(let i=0;i<3;i++){
-      ctx.fillStyle=i<heat?(heat===3?'#ff543d':heat===2?'#ffb347':'#5ee8ab'):'#526359';
-      ctx.fillRect(mid+35+i*5,pile.y-18-(i+1)*4,3,(i+1)*4);
-    }
-    const discardR={...pile,x:area.x+area.width*.705-pw/2};
-    // A public reveal can be newer than the discard (e.g. a defused bomb).
-    const reveal=s.event?.faces?.length?s.event:s.face;
-    const recent=reveal?.faces?.length && (reveal.turn==null||s.turn-reveal.turn<=1);
-    const stack=s.discard.slice(-5);
-    if(recent&&stack[stack.length-1]?.type!==reveal.faces[reveal.faces.length-1]){
-      stack.push(...reveal.faces.map(type=>({type})));
-    }
-    const topCard=stack[stack.length-1];
-    if(topCard)drawDiscardStack(ctx,discardR,stack,(dr,dc,ang)=>card(dr,dc,{angle:ang}));
-    else {
-      ctx.save();ctx.setLineDash?.([5,5]);
-      box(ctx,discardR,'rgba(8, 31, 26, 0.267)','rgba(239, 204, 119, 0.302)',14,2);ctx.restore();
-      icon(ctx,'paw',discardR.x+pw/2,pile.y+ph/2-11,34,'rgba(217, 235, 221, 0.4)');
-      write(ctx,'出牌区',R(discardR.x,pile.y+ph/2+9,pw,22),{size:13,color:'rgba(217, 235, 221, 0.6)'});
-    }
-    if(topCard){
-      add(discardR,'discard',()=>show(topCard.type));
-      if(recent){
-        const badge=R(discardR.x+pw/2-62,pile.y-35,124,22);
-        box(ctx,badge,'rgba(16,37,28,.89)',null,11);
-        const actionName=reveal.mode==='defuse'?'触雷泻火':rules.name(topCard.type);
-        write(ctx,label(s,reveal.who)+' · '+actionName,badge,{size:12,color:theme.gold});
-      }
+    if(!fan||(fan.take!==undefined&&at-fan.take>TAKE*.6)){
+      if(fan)ctx.globalAlpha=Math.min(1,(at-fan.take-TAKE*.6)/(TAKE*.4));
+      drawPiles({ctx,view,plane,now,card,write,add:fan?()=>{}:add,show,table,services});
     }
     ctx.restore();
     const selected=table.selectionKey(),can=view.canAct;
     if(!s.p[0].alive&&s.phase!=='end'){
-      write(ctx,playhead(view,s),R(action.x,action.y,action.width,24),{size:15});
+      const watching=fan?label(s,fan.source)+' 抽 '+label(s,fan.target)+' 的牌'+(fan.slot===null?'':' · 第 '+(fan.slot+1)+' 张'):playhead(view,s);
+      write(ctx,watching,R(action.x,action.y,action.width,24),{size:15});
       const solo=view.mode==='solo';
       const exits=[['spectator-home',solo?'返回大厅':'离开房间',()=>lobby(view)]];
       if(solo)exits.push(['spectator-again','再来一局',()=>table.finalAction('again'),{variant:'primary'}]);
@@ -647,13 +229,17 @@ function createTableScene(context,deps={}){
       return;
     }
     const message=can&&s.phase==='turn'&&s.due===1?(s.turn===1?'你先手':'你的回合'):playhead(view,s);
-    write(ctx,flash?.until>now()?flash.text:message,R(action.x+78,action.y,action.width-156,22),{size:14});
+    if(!fan)write(ctx,flash?.until>now()?flash.text:message,R(action.x+78,action.y,action.width-156,22),{size:14});
     const face=R(action.x+32,action.y-10,44,44);
     const own=view.emote?.seat===0&&view.emote.until>now()?view.emote:null;
     drawAvatar(ctx,R(action.x,action.y-4,31,31),{image:media.imageFor('avatars',s.p[0].avatar??0),active:can,
       emoteImage:own?media.imageFor('emotes',own.id):null});
     icon(ctx,'wink',face.x+22,face.y+22,26,'#ffda68');
     if(s.p[0].alive)add(face,'faces',()=>open('emote'));
+    if(fan){
+      drawPairActions({ctx,view,fan,action,write,btn,select:selectPair,table});
+      return handRow(view,fan);
+    }
     const bar=centered(R(action.x,action.y+32,action.width,49),Math.min(173,action.width-156),49);
     if(!view.viewReady)buttonsIn(bar,[['skip-deal','跳过发牌',()=>table.skipDeal()]]);
     else if(s.phase==='reaction'&&can){
@@ -671,7 +257,15 @@ function createTableScene(context,deps={}){
     const subHint=view.selected.length?(selected?rules.name(selected)+' · '+(rules.C[selected]?.hint??rules.combos[selected]?.hint??''):five?'请选择五种不同牌':'当前组合不能出'):
       view.viewReady&&can&&s.phase==='turn'?'上滑甩牌直接出 · 点牌也能选 · 不出就摸牌':'';
     if(action.height>=62&&subHint)write(ctx,subHint,R(action.x,bar.y+bar.height+5,action.width,17),{size:11,color:'#e5d9cb'});
-    drawHand(view,hand,s);
+    handRow(view);
+  }
+  function handRow(view,fan){
+    return drawPlayerHand({ctx,view,plane,rail,fan,table,services,input,media,five,now,invalidate,
+      controls:{card,btn,add,write,show,open,attempt},
+      notice:message=>{toast={message,until:now()+2200}}});
+  }
+  function selectPair(slot){
+    if(table.act('selectSteal',{slot})&&!table.getView().prefs.muted)services.audio?.playSfx?.('lift');
   }
   function textList(body,lines){
     const stride=29,max=Math.max(0,lines.length*stride-body.height);
@@ -862,24 +456,28 @@ function createTableScene(context,deps={}){
     if(!ctx||!bounds||disposed)return false;
     zones=[];
     const view=table.getView(),s=view.state;
-    drawBase(view);
+    const at=now(),fan=pair.current(at);
+    if(!fan)rail.poses=null;
+    const landing=drawBase(view,fan,at);
+    const moving=fan&&drawPairFan(ctx,fan,plane,at,{card,add,landing,
+      select:view.canAct&&s.phase==='steal'?selectPair:null});
     const active=fx.draw(ctx,now(),(rect,c,angle,back)=>card(rect,c,{angle,back}));
     const mandatory=s&&view.canAct&&['alter','defuse','reclaim'].includes(s.phase)?s.phase:null,mode=overlay??mandatory;
     if(mode&&s){zones=[];paintModal(view,mode);}
     if(toast&&toast.until>now())drawToast(ctx,R(bounds.safe.x+8,bounds.table.arena.y+bounds.table.arena.height/2,bounds.safe.width-16,60),{message:toast.message});
     input.setZones(zones,['table',view.roundId,s?.serial,s?.phase,s?.reactionId,mode].join(':'));
     const inputActive=input.tick?.(now());
-    return active||inputActive||!!(s?.phase==='reaction'&&view.mode==='online'&&view.canAct)||
+    return moving||active||inputActive||!!(s?.phase==='reaction'&&view.mode==='online'&&view.canAct)||
       !!(toast&&toast.until>now())||!!(view.emote&&view.emote.until>now());
   }
   function enter(params){
-    disposed=false;overlay=null;overview=null;five=false;flash=null;toast=null;handScroll=0;fx.clear();
+    disposed=false;overlay=null;overview=null;five=false;flash=null;toast=null;rail.scroll=0;rail.focus=undefined;pair.clear();fx.clear();
     createSurface();table.enter(params);fx.setReduced(table.getView().prefs.reduced);invalidate();
   }
   function exit(){
-    disposed=true;table.leave();fx.clear();input.cancel?.();
+    disposed=true;pair.clear();table.leave();fx.clear();input.cancel?.();
     for(const off of subscribers.splice(0))off();
   }
-  return {enter,exit,resize,render,onShow(){table.setVisible(true);invalidate()},onHide(){table.setVisible(false);input.cancel?.()},table};
+  return {enter,exit,resize,render,onShow(){table.setVisible(true);pair.sync(table.getView(),now());invalidate()},onHide(){table.setVisible(false);pair.clear();input.cancel?.()},table};
 }
 module.exports={createTableController,createTableScene,eventRows,SAVE};

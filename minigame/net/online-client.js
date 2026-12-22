@@ -5,7 +5,7 @@ const { normalizeRoomCode } = require('../platform/adapter.js');
 const { clean } = require('../core/ai-personas.js');
 const { projectTrace } = require('./ai-client.js');
 
-const ACTIONS = new Set(['play', 'draw', 'react', 'give', 'reorder', 'hide', 'reclaim']);
+const ACTIONS = new Set(['play', 'draw', 'react', 'give', 'reorder', 'hide', 'reclaim', 'selectSteal', 'steal']);
 const TOKEN_PREFIX = 'bombcat.room.token:';
 
 function projectRoomAi(msg) {
@@ -129,7 +129,7 @@ function createOnlineClient(adapter, { apiBase = API_BASE, wsBase = WS_BASE, tim
     task.onOpen(() => {
       if (!current()) return;
       transportOpen = true;
-      if (!write({ type: 'join', name, token })) fail();
+      if (!write({ type: 'join', name, token, pairChoice: true })) fail();
     });
     task.onMessage(event => {
       if (!current() || typeof event?.data !== 'string') return;

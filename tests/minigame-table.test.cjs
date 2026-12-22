@@ -86,6 +86,11 @@ test('real engine paths: bomb rescue, invalid insert, alter ordering, pairs, tri
   s.p[1].h=[{id:61,type:'defuse'},{id:62,type:'skip'},{id:63,type:'defuse'}];
   [1,2].forEach(id=>t.toggle(id));assert.equal(t.selectionKey(),'pair');
   assert.equal(t.playSelection(),false);assert.equal(t.pickTarget(1),true);assert.equal(t.playSelection(),true);settle(h);
+  assert.equal(current(t).phase,'steal');
+  assert.equal(t.act('selectSteal',{slot:0}),true);
+  assert.equal(s.p[1].h.length,3);
+  assert.equal(t.act('steal',{slot:0}),true);
+  assert.equal(s.p[1].h.length,2);
   [3,4,5].forEach(id=>t.toggle(id));assert.equal(t.selectionKey(),'triple');assert.equal(t.pickTarget(1),true);
   assert.equal(t.playSelection(),false);assert.equal(t.pickWanted('defuse'),true);assert.equal(t.playSelection(),true);settle(h);
   // Fixture gives the fifth distinct card after the earlier two steals.

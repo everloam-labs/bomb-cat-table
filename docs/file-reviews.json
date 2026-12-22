@@ -25,11 +25,8 @@
   },
   "minigame/scenes/table-scene.js": {
     "decision": "keep",
-    "hash": "501859333254ecda80df11d06b8745f36a3332edbfa64672bf6bcf32a79e6ac2",
-    "reason": "本次明确保留微信客户端。场景的触摸目标和 Canvas 绘制共享帧状态，脱离微信专项验收拆分会有交互风险。",
-    "boundary": "后续微信任务可沿场景生命周期、布局与命中、手牌交互和弹层拆分，规则仍来自同步核心。",
-    "verification": "node --test tests/minigame-table.test.cjs tests/minigame-parity.test.cjs tests/wechat-transport.test.cjs",
-    "revisit": "首次修改微信牌桌前复审，在开发者工具和真机做五屏对照与手势验证。"
+    "hash": "215a042010238ed33514985746eeb3e14b7c28ab6e14d3f4f8f0e46f029eb6be",
+    "reason": "牌桌入口协调同一帧的弹层、触摸命中与绘制顺序，保留统一生命周期。明牌位置由 table-hand 测量，牌面和往返轨迹由 pair-fan 管理。入口已移除旧的单张高亮参数，常规场景由五屏对照覆盖。"
   },
   "tests/multiplayer.test.cjs": {
     "decision": "keep",
@@ -70,12 +67,17 @@
   },
   "tests/minigame-table.test.cjs": {
     "decision": "keep",
-    "hash": "5b214ee1df30ab9c53c59f1cdb79069fa0d7289b8683af2530b934e69a94417f",
-    "reason": "微信牌桌场景的手势、状态与绘制共享测试夹具，本次只验证兼容性。"
+    "hash": "2083eb7c448e832743e56c2e85547070ba0bab98ede2aae03364c01875fb939b",
+    "reason": "保留同一座位依次使用对子、三张和五种的连续出牌验证，以及共用计时器、画布与输入夹具的场景用例。独立盲抽同步与动画用例已分离到 tests/minigame-pair.test.cjs。"
   },
   "tests/minigame-lobby.test.cjs": {
     "decision": "keep",
     "hash": "4b0d34f63ed07182276d499068b6fb0c574a86dead59cc1b19c2c129c11eb1dd",
     "reason": "微信大厅入口、触摸和资源加载的回归基线，与本次 Web 大厅测试保持独立。"
+  },
+  "tests/minigame-pair.test.cjs": {
+    "decision": "keep",
+    "hash": "cd6560805a55615e06de919c17ff849beb288f70888572ce822ef00e3a6275ff",
+    "reason": "真人、电脑、房间重连和动画交接在同一套可控时钟、真实牌桌与画布夹具中验证。保留一处从牌位到手牌编号和坐标的核对，覆盖所有牌从手中上桌、不可见的底部副本、选中牌起飞和余牌补位，避免复制测试夹具。"
   }
 }
