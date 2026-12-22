@@ -17,7 +17,8 @@ export interface Player {
   defusedCount?: number;
   nopeCount?: number;
 }
-export type Phase = 'turn' | 'reaction' | 'favor' | 'alter' | 'defuse' | 'reclaim' | 'end';
+export type Phase =
+  'turn' | 'reaction' | 'steal' | 'favor' | 'alter' | 'defuse' | 'reclaim' | 'end';
 export interface PlayEvent {
   who: number;
   turn: number;
@@ -43,6 +44,11 @@ export interface Trace {
   quip?: string;
   ms: number;
 }
+interface StealPreview {
+  slot: number | null;
+  selectedId?: number;
+  ownerIds?: number[];
+}
 export interface State {
   n: number;
   serial: number;
@@ -64,17 +70,19 @@ export interface State {
   dead: number[];
   winner: number | null;
   stamps: string[];
-  pending: null | {
-    source: number;
-    target: number | null;
-    top?: Card[];
-    title?: string;
-    key?: string;
-    negated?: boolean;
-    order?: number[];
-    chain?: number[];
-    wanted?: string;
-  };
+  pending:
+    | null
+    | (Partial<StealPreview> & {
+        source: number;
+        target: number | null;
+        top?: Card[];
+        title?: string;
+        key?: string;
+        negated?: boolean;
+        order?: number[];
+        chain?: number[];
+        wanted?: string;
+      });
   roundId?: number;
   reactionId?: number;
   reactionEndsAt?: number;
@@ -94,7 +102,10 @@ export interface View {
 export interface Session extends View {
   personas: string[];
   snapshot(): string;
-  advanceBots(): boolean;
+  advanceBots(choosePair?: true): boolean;
+  stealPreview(): StealPreview | null;
+  selectSteal(slot: number): boolean;
+  steal(slot: number): boolean;
   aiChoice(index: number): boolean;
   draw(): boolean;
   react(seat: number, stop: boolean): boolean;
@@ -109,6 +120,7 @@ export type Move =
   | { action: 'play'; ids: number[]; target?: number; wanted?: string }
   | { action: 'react'; stop: boolean }
   | { action: 'give'; cardId: number }
+  | { action: 'steal'; slot: number; serial: number; roundId?: number }
   | { action: 'hide'; at: number }
   | { action: 'reorder'; order: number[] }
   | { action: 'reclaim'; discardId: number };
@@ -142,6 +154,7 @@ export interface Room {
 }
 export type Outbound =
   | { type: 'act'; action: 'revealHand'; roundId: number; mode: 'duel' | 'winner' }
+  | { type: 'act'; action: 'selectSteal'; slot: number; serial: number; roundId: number }
   | { type: 'start'; aiModel?: string | null }
   | { type: 'brain'; model: string | null }
   | { type: 'configure'; maxSeats?: number; fillBots?: boolean }

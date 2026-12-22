@@ -1,5 +1,5 @@
 import { useState, type FocusEvent, type PointerEvent, type ReactNode } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { buildTransform, motion, useReducedMotion } from 'motion/react';
 import clsx from 'clsx';
 
 // Keep the slot under the pointer while its face moves. A late leave from the
@@ -37,15 +37,25 @@ interface Props {
 }
 
 export function CardLift({ pose, className, children }: Props) {
+  const reduced = useReducedMotion();
+  const classes = clsx(
+    'pointer-events-none block rounded-[8%/5.5%] group-hover:pointer-events-auto group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-gold',
+    className,
+  );
+  // Even a zero-duration spring waits for a frame. Commit the lift alongside
+  // the selection marker when the player has disabled motion.
+  if (reduced)
+    return (
+      <span className={classes} style={{ transform: buildTransform(pose, {}) }}>
+        {children}
+      </span>
+    );
   return (
     <motion.span
       initial={false}
       animate={pose}
       transition={{ type: 'spring', stiffness: 760, damping: 42, mass: 0.72 }}
-      className={clsx(
-        'pointer-events-none block rounded-[8%/5.5%] group-hover:pointer-events-auto group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-gold',
-        className,
-      )}
+      className={classes}
     >
       {children}
     </motion.span>

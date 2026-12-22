@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { gatherMs, mixMs, turnOverMs } from '../../game/timing';
+import { gatherMs, turnOverMs } from '../../game/timing';
 import { CardBack } from '../../ui/Artwork';
 import { CardView } from '../../ui/CardView';
 import type { Spot } from './cardMotion';
@@ -57,76 +57,6 @@ export function FlipFace({
       >
         <CardView type={type} indexed={indexed} selected={selected} />
       </motion.div>
-    </div>
-  );
-}
-
-// Roughly square the packets, riffle their inner corners, then cut the top
-// packet under the other one. Depth changes only while the halves are apart.
-export function Shuffle({ stock, count, onComplete }: DeckProps) {
-  const n = Math.min(count, 10);
-  const w = stock.width;
-  if (n < 2) return null;
-  return (
-    <div
-      data-effect="shuffle"
-      data-covers-stock=""
-      className="absolute"
-      style={{ left: stock.x, top: stock.y }}
-    >
-      {Array.from({ length: n }, (_, i) => {
-        const side = i % 2 ? 1 : -1;
-        const layer = Math.floor(i / 2);
-        const cut = i < n / 2 ? 1 : -1;
-        const depth = (n - i) * 0.65;
-        const riffle = 0.33 + layer * 0.035;
-        const times = [0, 0.1, 0.18, 0.28, riffle, riffle + 0.085, 0.61, 0.72, 0.81, 0.92, 1];
-        return (
-          <motion.div
-            key={i}
-            data-flight="shuffle"
-            className="absolute -translate-1/2"
-            style={{ width: w }}
-            initial={{ rotate: -2, zIndex: i }}
-            animate={{
-              x: [0, -0.14, 0.1, 0.55, 0.49, 0.16, 0, 0.68, 0.65, 0.06, 0].map(
-                (v, k) => v * w * (k >= 7 ? cut : side),
-              ),
-              y: [
-                depth,
-                side * 5,
-                0,
-                -9,
-                -15 - layer * 2,
-                depth,
-                depth,
-                -12 * cut,
-                14 * cut,
-                depth,
-                0,
-              ],
-              rotate: [
-                -2,
-                -9 * side,
-                5 * side,
-                9 * side,
-                12 * side,
-                4 * side,
-                -1,
-                7 * cut,
-                -5 * cut,
-                1,
-                -2,
-              ],
-              zIndex: times.map((t) => (t < 0.78 ? i : (i + Math.ceil(n / 2)) % n)),
-            }}
-            transition={{ duration: mixMs / 1000, times, ease: 'easeInOut' }}
-            onAnimationComplete={i === 0 ? onComplete : undefined}
-          >
-            <Packet />
-          </motion.div>
-        );
-      })}
     </div>
   );
 }

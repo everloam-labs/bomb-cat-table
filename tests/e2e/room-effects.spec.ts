@@ -86,9 +86,14 @@ test('room placement and sound controls remain usable together while defusing', 
   const insert = page.locator('[data-flight=insert]');
   await expect(insert).toHaveCount(1);
   await expect(page.locator('#bombPlacement [data-lift-edge]')).toHaveCount(1);
+  await expect(page.locator('#stock')).toBeHidden();
+  await expect(page.locator('#risk')).toBeHidden();
   owner.broadcast();
   await expect(insert).toHaveCount(0);
   await expect(page.locator('#bombPlacement')).toHaveCount(0);
+  await expect(page.locator('#stock')).toBeVisible();
+  await expect(page.locator('#stock b')).toHaveText(owner.snapshot().state!.deck.length + ' 张');
+  await expect(page.locator('#risk')).toBeVisible();
 });
 
 test('a guest sees only a neutral face-down return when the host hides a bomb', async ({
@@ -97,6 +102,7 @@ test('a guest sees only a neutral face-down return when the host hides a bomb', 
   const guest = await privateRoom(page, 0);
   guest.draw();
   await expect(page.locator('.defuse-notice')).toContainText('正在藏炸弹');
+  await expect(page.locator('#stock')).toBeVisible();
   guest.hide();
   const insert = page.locator('[data-flight=insert]');
   await expect(insert.locator('img[src="/art/back.svg"]')).toHaveCount(1);

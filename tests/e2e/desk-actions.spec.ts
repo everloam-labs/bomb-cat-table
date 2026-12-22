@@ -20,6 +20,9 @@ test('move the defused bomb on the backs and commit only the final depth', async
   const game = await restore(page, 0, 'dbdbb');
   await page.locator('#stock').click();
   await onFelt(page);
+  await expect(page.locator('#stock')).toBeHidden();
+  await expect(page.locator('#risk')).toBeHidden();
+  await expect(page.locator('#centerPlay')).toBeVisible();
   const row = page.locator('#bombPlacement');
   const slider = row.getByRole('slider');
   const count = game.s.deck.length;
@@ -51,10 +54,32 @@ test('move the defused bomb on the backs and commit only the final depth', async
   await expect(slider).toHaveValue(String(count - 1));
   await page.setViewportSize({ width: 1141, height: 829 });
   await onFelt(page);
+  await expect(page.locator('#stock')).toBeHidden();
   expect((await lastMoves(page)).at(-1)).toEqual(['draw']);
   await page.locator('.main-action').click();
   expect((await lastMoves(page)).filter((m) => m[0] === 'insert')).toEqual([['insert', count - 2]]);
   await expect(page.locator('[data-effect],[data-flight]')).toHaveCount(0);
+  await expect(page.locator('#stock')).toBeVisible();
+  await expect(page.locator('#risk')).toBeVisible();
+});
+
+test('confirming mid-slide hands the stock straight to the returning fan', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const game = await restore(page, 378, 'dbdbb');
+  const stock = page.locator('#stock');
+  await stock.click();
+  // Confirm on the first frame the action is available, before the slide settles.
+  await page.waitForFunction(() => {
+    if (!document.querySelector('#bombPlacement')) return false;
+    document.querySelector<HTMLButtonElement>('.main-action')!.click();
+    return true;
+  });
+  await page.locator('#bombPlacement [data-flight=insert]').waitFor();
+  expect(await stock.isVisible()).toBe(false);
+  await expect(page.locator('#bombPlacement')).toHaveCount(0);
+  await expect(stock).toBeVisible();
+  await expect(stock).toBeEnabled();
+  await expect(stock).toHaveText(game.s.deck.length + ' 张');
 });
 
 test('choose only previously discarded cards and keep the selected id after resizing', async ({

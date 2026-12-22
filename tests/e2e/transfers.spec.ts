@@ -46,7 +46,12 @@ for (const [seed, card, kind] of [
       const ids = game.s.p[0].h.filter((c) => c.type === card).map((c) => c.id);
       expect(game.play(ids, 1)).toBe(true);
       await load(page, game);
-      while (!game.humanAction()) expect(game.advanceBots()).toBe(true);
+      if (kind === 'steal') {
+        expect(game.advanceBots(true)).toBe(true);
+        expect(game.selectSteal(1) && game.steal(1)).toBe(true);
+        await page.locator('[data-pair-slot="1"]').tap();
+        await page.getByRole('button', { name: '确认抽走' }).tap();
+      } else while (!game.humanAction()) expect(game.advanceBots()).toBe(true);
       expect(game.s.event.mode).toBe(kind);
       const transfer = () =>
         page.evaluate((kind) => window.transfers.filter((t) => t.kind === kind), kind);

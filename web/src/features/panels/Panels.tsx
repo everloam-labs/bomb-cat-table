@@ -1,5 +1,5 @@
 import { useGame, type Panel } from '../../app/store';
-import { Codex, Rules, Detail } from './Reference';
+import { Codex, Rules } from './Reference';
 import { HandPanel, Memory, Order, Reclaim, Wanted, Reaction, Out } from './Choices';
 import { RevealPanel, ShownPanel } from './SharedHands';
 import { InstallSheet } from './InstallGuide';
@@ -10,8 +10,6 @@ function Content({ panel }: { panel: Panel }) {
       return <Codex />;
     case 'rules':
       return <Rules />;
-    case 'detail':
-      return <Detail type={panel.card!} />;
     case 'hand':
       return <HandPanel />;
     case 'memory':

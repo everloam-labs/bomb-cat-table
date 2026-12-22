@@ -32,7 +32,7 @@ function createMembers(room, { notify, scheduleTimer, clearTimer, scheduleNext }
     return token ? room.seats.find((s) => s.token === token) || null : null;
   }
 
-  function join({ name: rawName, token, isAgent = false } = {}) {
+  function join({ name: rawName, token, isAgent = false, pairChoice = false } = {}) {
     // 1. Reconnect existing token
     const existing = seatByToken(token);
     if (room.retired || existing?.left)
@@ -42,6 +42,8 @@ function createMembers(room, { notify, scheduleTimer, clearTimer, scheduleNext }
       cancelGrace(token);
       existing.connected = true;
       existing.left = false;
+      existing.pairChoice = pairChoice;
+      if (room.game?.s.phase === 'steal' && room.game.s.actor === existing.seat) scheduleNext();
       existing.connId = ++nextConnId;
       if (!room.hostToken) room.hostToken = token;
       if (rawName && room.phase === 'lobby') {
@@ -74,6 +76,7 @@ function createMembers(room, { notify, scheduleTimer, clearTimer, scheduleNext }
       seat: idx,
       kind: isAgent ? 'agent' : 'human',
       requestedName: nickname,
+      pairChoice,
       name: uniqueName(nickname, room.seats),
       connId: ++nextConnId,
       token: newToken,
@@ -179,7 +182,10 @@ function createMembers(room, { notify, scheduleTimer, clearTimer, scheduleNext }
 
   function isBotControlled(seatIdx) {
     const s = room.seats[seatIdx];
-    return !s || s.kind === 'bot' || s.takeover;
+    // Legacy players (including mid-choice reconnects) cannot confirm a slot.
+    const legacyPick =
+      room.game?.s.phase === 'steal' && room.game.s.actor === seatIdx && !s?.pairChoice;
+    return !s || s.kind === 'bot' || s.takeover || legacyPick;
   }
 
   function resetSeats() {

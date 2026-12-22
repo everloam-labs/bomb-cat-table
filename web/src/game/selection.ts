@@ -1,7 +1,30 @@
 import { back, none, notify, open, patch, persistentTool, read, updatePanel } from '../app/store';
 import { meta, rules } from './core';
-import { blocked, canPlay, submit } from './round';
-import type { Card, View } from './types';
+import { blocked, canPlay, commitSolo, submit } from './round';
+import type { Card, State, View } from './types';
+
+// A viewer can match a slot to a face only in their own hand.
+export function threatenedCard(s: State) {
+  if (s.phase !== 'steal' || s.pending?.target !== 0) return;
+  const id = s.pending.selectedId;
+  return s.p[0].h.find((card) => card.id === id);
+}
+
+// Selecting never commits a transfer. Highlight immediately on a slow link,
+// but only let the player confirm a slot the server has acknowledged.
+export function stageSteal(slot: number) {
+  const { table, solo, choice, send } = read();
+  if (!table?.humanAction() || blocked() || table.s.phase !== 'steal') return;
+  const { pending, serial, roundId, p } = table.s;
+  if (p[0].takeover || slot === (choice.stealSlot ?? pending?.slot)) return;
+  if (solo) {
+    if (solo.selectSteal(slot)) commitSolo(solo);
+    return;
+  }
+  if (roundId === undefined || !send({ type: 'act', action: 'selectSteal', slot, serial, roundId }))
+    return notify('连接中，请稍后再试');
+  patch({ choice: { ...choice, stealSlot: slot } });
+}
 
 export function stageReclaim(value?: number) {
   const panel = read().panels.at(-1);

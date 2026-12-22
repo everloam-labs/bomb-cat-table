@@ -5,6 +5,7 @@
 @import '../features/table/targeting.css';
 @import '../features/table/tableNav.css';
 @import '../features/table/bombPlacement.css';
+@import '../features/table/pairSpread.css';
 @import '../features/table/bombMark.css';
 
 @theme {

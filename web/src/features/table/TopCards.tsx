@@ -6,7 +6,6 @@ import { useGame, useTable } from '../../app/store';
 import { rules } from '../../game/core';
 import { stageOrder } from '../../game/selection';
 import { Button } from '../../ui/Button';
-import { CardView } from '../../ui/CardView';
 import { flipDelay, RevealCard } from './RevealCard';
 
 export type Future = 'memory' | 'order';
@@ -88,7 +87,13 @@ export function TopCards({ mode, inline = false }: { mode: Future; inline?: bool
 
   if (mode === 'memory') {
     return (
-      <div id="topCards" role="group" aria-label="已知牌顶" className={clsx('relative', row)}>
+      <div
+        id="topCards"
+        data-peek=""
+        role="group"
+        aria-label="已知牌顶"
+        className={clsx('relative', row)}
+      >
         <Positions count={cards.length} />
         {cards.map((card, i) => (
           <div key={card.id} className="w-(--stock)" title={rules.C[card.type].note}>
@@ -101,7 +106,7 @@ export function TopCards({ mode, inline = false }: { mode: Future; inline?: bool
   }
 
   return (
-    <div id="topCards" role="group" aria-label="重排牌顶" className="relative">
+    <div id="topCards" data-peek="" role="group" aria-label="重排牌顶" className="relative">
       {inline && <Positions count={order.length} />}
       <Reorder.Group
         ref={strip}
@@ -145,7 +150,7 @@ export function TopCards({ mode, inline = false }: { mode: Future; inline?: bool
                 </button>
               ) : (
                 <>
-                  <CardView type={type} />
+                  <RevealCard type={type} index={i} inPlace />
                   <div className="mt-3 flex justify-center gap-1">
                     <Button
                       size="compact"

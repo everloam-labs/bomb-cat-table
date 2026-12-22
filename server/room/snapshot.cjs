@@ -100,6 +100,14 @@ function createSnapshot(
           cursor: 0,
           canReact,
         };
+      } else if (s.phase === 'steal') {
+        const { source, target } = s.pending;
+        filteredPending = {
+          source: toLocal(source),
+          target: toLocal(target),
+          key: 'pair',
+          ...room.game.stealPreview(mySeat),
+        };
       } else if (s.phase === 'alter') {
         filteredPending = {
           source: toLocal(s.pending.source),

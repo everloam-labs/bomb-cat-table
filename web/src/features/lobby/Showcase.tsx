@@ -39,7 +39,7 @@ function Reference({ page }: { page: ReferencePage }) {
         </h2>
         {codex && (
           <span className="hidden text-[14px] text-cream/85 min-[1100px]:pointer-fine:inline">
-            悬停看用法，点击放大
+            悬停看用法
           </span>
         )}
         <Button size="circle" aria-label="关闭" onClick={back} className="ml-auto">

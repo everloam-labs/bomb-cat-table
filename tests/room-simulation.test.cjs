@@ -24,7 +24,7 @@ test('all seats under takeover finish 140 rooms, including the host slot', () =>
           jobs.delete(fn);
         },
       });
-      const { token } = room.join({ name: '房主' });
+      const { token } = room.join({ name: '房主', pairChoice: true });
       assert.ok(room.configure(token, { maxSeats: seats, fillBots: true }).ok);
       assert.ok(room.start(token).ok);
       assert.ok(room.toggleTakeover(token, 0).ok);
@@ -63,7 +63,7 @@ test('all seats under takeover finish 140 rooms, including the host slot', () =>
       room.stopAllTimers();
     }
   }
-  for (const phase of ['turn', 'reaction', 'defuse', 'favor', 'alter', 'reclaim'])
+  for (const phase of ['turn', 'reaction', 'defuse', 'steal', 'favor', 'alter', 'reclaim'])
     assert.ok(phases.has(phase), phase + ' not exercised');
   assert.ok(earlyExits > 0);
 });

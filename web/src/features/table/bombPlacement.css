@@ -2,10 +2,22 @@
   #stage:has(#bombPlacement) {
     container-type: size;
   }
+  /* The fan is the stock. Keep its box for the outward and return paths. */
+  #stage:has(#bombPlacement) :is(#stock, #risk) {
+    visibility: hidden;
+  }
   #bombPlacement {
     height: calc(2.8 * var(--slot));
   }
   @media (min-width: 900px) and (min-height: 600px) {
+    /* Let the stock finish sliding left as the first backs take its place. */
+    #stage:has(#bombPlacement) :is(#stock, #risk) {
+      transition: visibility 0.2s;
+    }
+    /* Immediate confirmation speeds up the fan, so end the handoff now. */
+    #stage:has(#bombPlacement [data-effect='insert']) :is(#stock, #risk) {
+      transition: none;
+    }
     /* Reserve enough space for the full lift during the confirmation flip. */
     #bombPlacement {
       --slot: min(13.5dvh, 10vw, 144px, (100cqh + var(--stage-pad) - 12px) / 2.8);
@@ -13,11 +25,10 @@
     }
   }
   @media (width < 900px), (height < 600px) {
-    /* Keep the stock in place as the origin and landing point of the fan. */
     #stage:has(#bombPlacement) {
       padding-top: 0;
     }
-    #stage:has(#bombPlacement) .pile,
+    #stage:has(#bombPlacement) #centerPlay,
     #stage:has(#bombPlacement) + .play-log {
       visibility: hidden;
     }

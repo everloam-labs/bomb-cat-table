@@ -33,7 +33,7 @@ test('a non-modal catalog keeps the lobby usable, with captions, hover and keybo
   await panel.getByRole('button', { name: new RegExp(group.label) }).click();
   await expect(panel.locator('[data-type]')).toHaveCount(group.types.length);
   const [first, second] = group.types;
-  const card = panel.getByRole('button', { name: rules.name(first), exact: true });
+  const card = panel.getByRole('figure', { name: rules.name(first), exact: true });
   const caption = card.getByText(rules.C[first].hint, { exact: true });
   const face = (await card.locator('[data-type]').boundingBox())!;
   expect((await caption.boundingBox())!.y).toBeGreaterThan(face.y + face.height);
@@ -43,7 +43,9 @@ test('a non-modal catalog keeps the lobby usable, with captions, hover and keybo
   for (const line of [QUIPS[first], rules.C[first].note, deckCountSummary(first)]) {
     await expect(preview).toContainText(line);
   }
-  await panel.getByRole('button', { name: rules.name(second), exact: true }).hover();
+  await card.click();
+  await expect(page.locator('[data-sheet]')).toHaveCount(0);
+  await panel.getByRole('figure', { name: rules.name(second), exact: true }).hover();
   await expect(preview).toContainText(QUIPS[second]);
   await codex.hover();
   await expect(preview).toHaveCount(0);
@@ -55,8 +57,8 @@ test('a non-modal catalog keeps the lobby usable, with captions, hover and keybo
   await page.keyboard.press(tab);
   await expect(preview).toContainText(QUIPS[second]);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: rules.name(second) })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-sheet]')).toHaveCount(0);
+  await expect(preview).toContainText(QUIPS[second]);
   await expect(panel.locator('[data-type]')).toHaveCount(group.types.length);
   await page.locator('#lobbyGuide').click();
   await expect(page.getByText('活到最后就赢了')).toBeVisible();

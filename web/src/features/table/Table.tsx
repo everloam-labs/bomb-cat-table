@@ -3,7 +3,7 @@ import { trading } from '../../game/transfers';
 import { selected } from '../../game/selection';
 import { rules } from '../../game/core';
 import { PlayerName } from '../../ui/PlayerName';
-import { PreviewTarget, type DragTarget } from './Targeting';
+import { PreviewTarget, publicTarget, type DragTarget } from './Targeting';
 import clsx from 'clsx';
 import { Eye, Layers } from 'lucide-react';
 import { useGame, useTable, back, open } from '../../app/store';
@@ -11,6 +11,7 @@ import { Results } from './Results';
 import { Board } from './Board';
 import { usePlacementExit } from './BombPlacement';
 import { TableNav } from './TableNav';
+import { PairStatus } from './PairChoice';
 import { PlayLog } from './PlayLog';
 import { Opponents } from './Opponents';
 import { Commands } from './Commands';
@@ -38,6 +39,7 @@ function Status() {
     if (!table.humanAction()) return '等待回应…';
     return s.pending?.negated ? '要反否决吗？' : '要否决吗？';
   }
+  if (s.phase === 'steal') return <PairStatus />;
   if (s.phase === 'favor') return <PlayerName name={s.p[s.pending!.target!].name} after=" 选牌" />;
   if (s.actor !== 0) return <PlayerName name={s.p[s.actor].name} after=" 的回合" />;
   if (s.phase === 'defuse') return '藏好炸弹';
@@ -50,7 +52,7 @@ function NextTurn() {
   const table = useTable();
   const { s } = table;
   const hidden = useGame((x) => x.dealing || x.choice.targeting);
-  if (hidden || s.phase === 'end') return null;
+  if (hidden || s.phase === 'end' || s.phase === 'steal') return null;
   const next = s.due > 1 ? s.actor : table.next(s.actor);
   const direction = s.dir === 1 ? '顺时针' : '逆时针';
   return (
@@ -85,6 +87,7 @@ function Play({ action }: { action?: TableAction }) {
   const { s } = useTable();
   const placement = usePlacementExit(action);
   const [drag, setDrag] = useState<DragTarget>();
+  const effect = publicTarget(s);
   const aim = useGame((x) => x.choice.aim);
   const busy = useGame((x) => trading(x.transfer) || x.dealing || x.choice.targeting || x.waiting);
   const title =
@@ -108,7 +111,7 @@ function Play({ action }: { action?: TableAction }) {
   return (
     <EmoteLayoutProvider>
       <RevealControls />
-      <Opponents drag={drag} />
+      <Opponents drag={drag} effect={effect} />
       <Board action={action} placement={placement} />
       <PlayLog />
       <section
@@ -121,7 +124,7 @@ function Play({ action }: { action?: TableAction }) {
             action === 'placement' && 'flat:grid-cols-[auto_1fr] flat:[&_#spread]:hidden',
           )}
         >
-          <Self />
+          <Self target={effect?.seat === 0 ? effect.cue : undefined} />
           <div className="grid min-w-0 grid-cols-1 justify-items-center text-center leading-tight">
             <span
               role="status"
@@ -148,7 +151,12 @@ function Play({ action }: { action?: TableAction }) {
             id="spread"
             aria-label="展开手牌"
             className="flex w-max items-center justify-self-end gap-1 rounded-full bg-black/30 px-2 py-1 text-xs text-cream disabled:invisible desk:gap-2 desk:px-4 desk:py-1.5 desk:text-base"
-            disabled={busy || s.p[0].h.length <= 4 || (!!action && action !== 'memory')}
+            disabled={
+              busy ||
+              s.phase === 'steal' ||
+              s.p[0].h.length <= 4 ||
+              (!!action && action !== 'memory')
+            }
             onClick={() => {
               if (action === 'memory') back();
               open('hand');

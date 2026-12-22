@@ -3,17 +3,17 @@ import { useReducedMotion } from 'motion/react';
 import { useGame, playbackRate, useTable, patch, read } from '../../app/store';
 import { SwapFlight, exchange } from './SwapFlight';
 import { openingGap, openingMs, rackSpot } from './seatMotion';
-import { handOf } from '../../game/core';
-import type { State } from '../../game/types';
+import { handSpots } from './handSpots';
 import { desktop } from '../../app/desktop';
 import { remainingBombs, discardChoices } from '../../game/presentation';
 import { DiscardSearch, type Search } from './DiscardSearch';
 import { GatherBombs } from './DeckEffects';
+import { CoveredPreview, previewFan, type Preview } from './CoveredPreview';
 import { Flight } from './Flight';
 import { OpeningDeal } from './OpeningDeal';
 import { TableEffect } from './TableEffect';
 import { movePaths, type Path } from './flightPaths';
-import { fanPose, type Spot } from './cardMotion';
+import type { Spot } from './cardMotion';
 
 function point(id: string): Spot | undefined {
   const box = document.getElementById(id)?.getBoundingClientRect();
@@ -23,29 +23,6 @@ function point(id: string): Spot | undefined {
 
 function seat(i: number) {
   return point(i ? 'seat-' + i : 'self');
-}
-
-function handSpots(s: State) {
-  const hand = handOf(s);
-  const positions = new Map<number, Spot>();
-  const row = document.getElementById('hand')?.getBoundingClientRect();
-  if (!row) return positions;
-  const { choice, dealing } = read();
-  hand.forEach(({ id }, index) => {
-    const slot = document.getElementById('hand-' + id);
-    if (!slot) return;
-    const pose = choice.ids.includes(id) ? { rise: -14, angle: 0 } : fanPose(index, hand.length);
-    // Opening slots are stationary, so retain fractional pixels for the handoff.
-    // Later moves must ignore any layout spring still closing a gap.
-    const box = dealing ? slot.getBoundingClientRect() : undefined;
-    positions.set(id, {
-      x: box ? box.left + box.width / 2 : row.left + slot.offsetLeft + slot.offsetWidth / 2,
-      y: row.top + row.height / 2 + pose.rise,
-      width: box?.width ?? slot.offsetWidth,
-      angle: pose.angle,
-    });
-  });
-  return positions;
 }
 
 interface Plan {
@@ -61,6 +38,7 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
   const { s } = table;
   const [gather, setGather] = useState<{ stock: Spot; count: number; serial: number }>();
   const [search, setSearch] = useState<Search>();
+  const [preview, setPreview] = useState<Preview>();
   const [plan, setPlan] = useState<Plan>();
   const dealing = useGame((x) => x.dealing);
   const paused = useGame((x) => x.paused);
@@ -77,6 +55,7 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
     };
     const resized = () => {
       update();
+      setPreview(undefined);
       setGather(undefined);
       setSearch(undefined);
       setPlan(undefined);
@@ -112,6 +91,7 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
     }
     const center = !reduced && !paused ? point('stock') : undefined;
     if (!center) {
+      setPreview(undefined);
       if (dealing || read().transfer || read().incoming !== undefined)
         patch({ dealing: false, incoming: undefined, transfer: undefined });
       setGather(undefined);
@@ -121,6 +101,7 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
     }
     const stock = { ...center, width: document.getElementById('stock')!.offsetWidth, angle: -2 };
     if (dealing) {
+      setPreview(undefined);
       if (!now.size || now.size !== s.p[0].h.length) {
         patch({ dealing: false });
         return;
@@ -139,6 +120,7 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
     }
     // The local spread already contains the returning card and its neighbours.
     if (returningBomb || s.serial !== prev.serial + 1) {
+      setPreview(undefined);
       setGather(undefined);
       setSearch(undefined);
       setPlan(undefined);
@@ -146,6 +128,21 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
     }
     const pile = point('centerPlay');
     const actor = seat(s.event.who);
+    // Keep the same three backs across confirmation and a quick follow-up
+    // draw. The ordinary plan below is replaced on every public action.
+    const { mode, who } = s.event;
+    if (who && actor && (mode === 'peek' || mode === 'arrange') && s.deck.length) {
+      const remaining = s.deck.length;
+      setPreview({
+        serial: s.serial,
+        mode,
+        stock,
+        fan: previewFan(who, actor, stock, remaining),
+        remaining,
+      });
+    } else if (who && mode === 'arranged') {
+      setPreview((current) => (current?.mode === 'arrange' ? { ...current, mode } : current));
+    } else if (!who || s.phase === 'end') setPreview(undefined);
     // A room bot can play again before observers have seen the reveal. Keep
     // it through the next public play, but give a local action priority.
     if (desktop.matches && s.event.mode === 'catomic') {
@@ -191,7 +188,7 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
       serial: s.serial,
       paths,
       effect:
-        ['peek', 'arrange'].includes(s.event.mode) && s.event.who === 0 && desktop.matches
+        ['peek', 'arrange', 'arranged'].includes(mode) && (who !== 0 || desktop.matches)
           ? undefined
           : {
               stock,
@@ -207,6 +204,13 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
   if (!plan || paused || reduced) return null;
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 z-30 overflow-hidden">
+      {preview && (
+        <CoveredPreview
+          key={preview.serial}
+          preview={preview}
+          onComplete={() => setPreview(undefined)}
+        />
+      )}
       {gather && (
         <GatherBombs
           key={'gather-' + gather.serial}

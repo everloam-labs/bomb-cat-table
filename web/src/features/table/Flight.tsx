@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
+import { useFlightLayer } from './useFlightLayer';
 import { patch, read, useGame } from '../../app/store';
 import { CardView } from '../../ui/CardView';
 import { CardBack } from '../../ui/Artwork';
@@ -8,21 +9,26 @@ import { FlipFace } from './DeckEffects';
 import { easeFlight } from './cardMotion';
 import type { Path } from './flightPaths';
 
-export function Flight({ path }: { path: Path }) {
+export function Flight({ path, onComplete }: { path: Path; onComplete?: () => void }) {
   const { from, to, type, delay, duration } = path;
   const [done, finish] = useState(false);
   const [turned, turn] = useState(false);
   const canceled = useGame((x) => path.incoming !== undefined && path.incoming !== x.incoming);
+  const gather = path.kind === 'gather';
+  const returning = gather && path.turn === 'cover';
+  const layer = useFlightLayer(returning, delay);
   if (done || canceled) return null;
   const complete = () => {
-    finish(true);
+    // Landed backs stay under subsequent cards until the last one touches down.
+    if (!returning) finish(true);
+    onComplete?.();
     if (path.count && read().dealing && path.count > read().dealt) patch({ dealt: path.count });
     if (path.incoming !== undefined && read().incoming === path.incoming)
       patch({ incoming: undefined });
   };
   if (path.packetSize !== undefined) return <PileTransfer path={path} onComplete={complete} />;
   const width = Math.max(from.width, to.width);
-  const gather = path.kind === 'gather';
+  const turnStart = returning ? 0 : path.turn === 'reveal' ? 0.06 : 0.35;
   const giving = type && (path.kind === 'gift' || path.kind === 'steal');
   const delayed = delay && !gather && !path.turn;
   const arc = Math.min(36, Math.hypot(to.x - from.x, to.y - from.y) * 0.09);
@@ -31,7 +37,7 @@ export function Flight({ path }: { path: Path }) {
     <motion.div
       data-flight={path.kind}
       className="absolute top-0 left-0 origin-center -translate-1/2"
-      style={{ width }}
+      style={{ width, zIndex: returning ? layer : undefined }}
       initial={{
         x: from.x,
         y: from.y,
@@ -44,7 +50,7 @@ export function Flight({ path }: { path: Path }) {
         y: to.y,
         scale: to.width / width,
         rotate: gather ? [from.angle ?? 0, (to.angle ?? 0) * 3, to.angle ?? 0] : (to.angle ?? 0),
-        opacity: gather ? [1, 1, 0] : delayed ? [0, 1, 1] : 1,
+        opacity: gather && !returning ? [1, 1, 0] : delayed ? [0, 1, 1] : 1,
       }}
       transition={{
         ...timing,
@@ -62,8 +68,8 @@ export function Flight({ path }: { path: Path }) {
           <FlipFace
             type={type}
             turn={path.turn === 'reveal' ? [0, 180] : [180, 0]}
-            delay={timing.delay + timing.duration * (path.turn === 'reveal' ? 0.06 : 0.35)}
-            duration={timing.duration * 0.52}
+            delay={timing.delay + timing.duration * turnStart}
+            duration={timing.duration * (returning ? 0.38 : 0.52)}
           />
         ) : giving ? (
           <motion.div

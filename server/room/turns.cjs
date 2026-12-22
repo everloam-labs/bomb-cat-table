@@ -67,7 +67,9 @@ function createTurns(
     const beforePending = room.game.s.pending;
     // Fast-forward engine cursor to end of order so g.resolve() succeeds
     room.game.s.pending.cursor = room.game.s.pending.order.length;
-    room.game.resolve();
+    // Legacy tables resolve as before. In mixed rooms Web viewers can
+    // also follow a blind pick made automatically for an older client.
+    room.game.resolve(room.seats.some((seat) => seat.pairChoice));
     const counter = beforePending.chain.at(-1);
     if (counter != null) room.roomStamps[counter].add('counter');
     captureEventMeta(prevSerial, beforePending, beforeHand);

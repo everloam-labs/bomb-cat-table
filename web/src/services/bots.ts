@@ -90,7 +90,7 @@ function schedule(game: Session, speed: number, enabled: boolean) {
     reaction = s.phase === 'reaction';
   const seat = reaction ? brain.responder(game) : s.actor;
   const ctrl = new AbortController();
-  const active = enabled && !!seat && !!contexts.get(game)?.budget;
+  const active = enabled && s.phase !== 'steal' && !!seat && !!contexts.get(game)?.budget;
   const rate = Math.max(speed, 1);
   const delay = rules.interval(s, rate);
   // Even in fast-forward, finish a handoff or the player's bomb insertion.
@@ -114,15 +114,17 @@ function schedule(game: Session, speed: number, enabled: boolean) {
       ctrl.abort();
       if (read().speech === thinking) patch({ speech: undefined });
       const before = s.serial;
+      const advance = () =>
+        reaction && s.pending?.key === 'pair' ? game.advanceBots(true) : game.advanceBots();
       if (choice && game.aiChoice(choice.index)) {
-        if (reaction && before === s.serial && !game.humanAction()) game.advanceBots();
+        if (reaction && before === s.serial && !game.humanAction()) advance();
         if (!reaction || choice.key === 'nope') say(game, choice);
-      } else if (!game.advanceBots()) return;
+      } else if (!advance()) return;
       commitSolo(game);
     },
     Math.max(
       transfer?.settledAt ?? 0,
-      keepBeat ? motionBeat(s) : 0,
+      keepBeat || s.phase === 'steal' ? motionBeat(s) : 0,
       active && !reaction && ['turn', 'defuse'].includes(s.phase) ? Math.min(320, beat) : beat,
     ),
   );

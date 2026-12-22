@@ -83,6 +83,28 @@ function createActions(
         notify(token);
         return { ok: true };
       }
+      case 'selectSteal':
+      case 'steal': {
+        if (
+          s.phase !== 'steal' ||
+          s.actor !== mySeat ||
+          entry.takeover ||
+          !entry.pairChoice ||
+          payload.roundId !== room.roundId ||
+          payload.serial !== s.serial
+        )
+          return { ok: false, error: '这次抽牌已失效或不由你操作。' };
+        if (payload.action === 'selectSteal') {
+          if (s.pending.slot === payload.slot && Number.isInteger(payload.slot))
+            return { ok: true };
+          if (!room.game.selectSteal(payload.slot)) return { ok: false, error: '请选择有效的牌。' };
+          // A preview changes no hand, turn, timer, event or reaction deadline.
+          notify();
+          return { ok: true };
+        }
+        ok = room.game.steal(payload.slot);
+        break;
+      }
       case 'give': {
         if (s.phase !== 'favor' || s.pending.target !== mySeat)
           return { ok: false, error: '当前不需要你交牌。' };

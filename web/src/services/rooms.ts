@@ -1,6 +1,6 @@
 import { create as createCall } from './voice/call.mjs';
 import ReconnectingWebSocket from 'reconnecting-websocket';
-import { notify, patch, read, sticker } from '../app/store';
+import { none, notify, patch, read, sticker } from '../app/store';
 import { home, receive } from '../game/round';
 import {
   inviteCode,
@@ -89,7 +89,7 @@ export function join(raw: string, nick: string) {
   patch({ mode: 'online', link: read().room ? 'reconnecting' : 'connecting', send });
   peer.onopen = () => {
     if (socket !== peer) return;
-    peer.send(JSON.stringify({ type: 'join', name, token }));
+    peer.send(JSON.stringify({ type: 'join', name, token, pairChoice: true }));
     handshake = window.setTimeout(() => {
       if (socket === peer && !joined) offline();
     }, 10000);
@@ -109,7 +109,7 @@ export function join(raw: string, nick: string) {
         return;
       }
       if (!joined) offline();
-      patch({ waiting: false });
+      patch({ waiting: false, ...(read().choice.stealSlot !== undefined && { choice: none }) });
       notify(msg.message);
       return;
     }
@@ -170,7 +170,11 @@ export function join(raw: string, nick: string) {
     clearTimeout(handshake);
     joined = false;
     if (peer.retryCount >= 6) return offline();
-    patch({ link: 'reconnecting', waiting: false });
+    patch({
+      link: 'reconnecting',
+      waiting: false,
+      ...(read().choice.stealSlot !== undefined && { choice: none }),
+    });
   };
 }
 export async function createRoom(nick: string) {

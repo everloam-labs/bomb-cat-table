@@ -74,7 +74,7 @@ export function initialize() {
           previous.table && current.table && fromBottom(previous.table.s, current.table.s);
         landing = window.setTimeout(
           () => patch({ incoming: undefined }),
-          bottom ? bottomMs + 150 : 460,
+          bottom ? bottomMs + 150 : Math.max(460, (current.transfer?.duration ?? 0) + 120),
         );
       }
     }
@@ -104,8 +104,9 @@ export function useShortcuts() {
   useEffect(() => {
     const cancel = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || read().panels.length || e.defaultPrevented) return;
-      const { choice } = read();
-      if (choice.targeting) cancelTarget();
+      const { choice, tool } = read();
+      if (tool?.kind === 'discard') patch({ tool: undefined });
+      else if (choice.targeting) cancelTarget();
     };
     window.addEventListener('keydown', cancel);
     return () => window.removeEventListener('keydown', cancel);

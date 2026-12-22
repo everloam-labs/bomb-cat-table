@@ -1,5 +1,5 @@
 import { motionEnabled, tableMotion, fromBottom, bottomMs } from './timing';
-import { publicHand, revealMode } from '../../../shared/hand-visibility.mjs';
+import { revealMode } from '../../../shared/hand-visibility.mjs';
 import {
   useGame,
   playbackRate,
@@ -14,7 +14,7 @@ import {
 import { desktop, inlinePanel } from '../app/desktop';
 import { addedCard } from './presentation';
 import { transfers, trading } from './transfers';
-import { brain, onlineView, rules, sessions } from './core';
+import { brain, onlineView, rules, sessions, soloView } from './core';
 import { inviteCode, memoryKey, remember, sessionItem, vault } from './storage';
 import type { Move, Room, Session, View } from './types';
 
@@ -27,13 +27,6 @@ export interface SoloContext {
 }
 export const contexts = new WeakMap<Session, SoloContext>();
 
-function soloView(game: Session): View {
-  // Engine methods mutate in place. Give React a stable snapshot between moves.
-  const s = structuredClone(game.s);
-  if (contexts.get(game)?.revealed) s.p[0].publicHand = publicHand(game, 0);
-  return { ...game, s };
-}
-
 // Sharing is independent of legal moves, replay, targeting and the action lock.
 export function revealHand() {
   const { table, solo, send } = read();
@@ -44,7 +37,7 @@ export function revealHand() {
     const ctx = contexts.get(solo)!;
     ctx.revealed = true;
     sessionItem(memoryKey + '.revealed', ctx.id);
-    patch({ table: soloView(solo) });
+    patch({ table: soloView(solo, true) });
   } else {
     const { roundId } = table.s;
     if (roundId === undefined || !send({ type: 'act', action: 'revealHand', roundId, mode }))
@@ -87,7 +80,7 @@ export function startSolo(n: number, restored?: Session) {
   sessionItem(memoryKey + '.aiRound', id);
   remember('seats', n);
   const dealing = !restored && motionEnabled();
-  const table = soloView(solo);
+  const table = soloView(solo, revealed);
   patch({ ...reset, table, solo, seats: n, round: read().round + 1, dealing, mode: 'solo' });
   if (!restored) vault.save(solo);
   if (restored && solo.s.serial > 1 && solo.s.phase !== 'end')
@@ -159,7 +152,7 @@ function promptFor(table: View, previous?: View | null) {
     const impact = kind === 'placement' ? 370 : desktop.matches ? 720 : 380;
     return deferPrompt(table, kind, flight + impact);
   }
-  if (read().tool && !inlinePanel(kind, desktop.matches))
+  if (persistentTool(false) && !inlinePanel(kind, desktop.matches))
     return deferPrompt(table, kind, 'untilClosed');
   open(kind);
 }
@@ -208,7 +201,10 @@ export function receive(room: Room) {
       mode: 'online',
     });
   } else {
-    const updates = changed ? { waiting: false, choice: none } : {};
+    const picking = read().choice.stealSlot;
+    const acknowledged =
+      picking !== undefined && (table.s.pending?.slot === picking || table.s.p[0].takeover);
+    const updates = changed || acknowledged ? { waiting: false, choice: none } : {};
     const panels = changed
       ? read().panels.filter((p) => ['rules', 'codex'].includes(p.kind))
       : read().panels;
@@ -231,12 +227,12 @@ function afterMove(move?: Move) {
   return {
     choice: none,
     panels: [],
-    ...(move?.action === 'play' || move?.action === 'give' ? { tool: persistentTool() } : {}),
+    tool: move ? persistentTool(move.action === 'play' || move.action === 'give') : read().tool,
   };
 }
 export function commitSolo(game: Session, move?: Move) {
   if (read().solo !== game) return;
-  const table = soloView(game);
+  const table = soloView(game, contexts.get(game)?.revealed);
   const previous = read().table;
   vault.save(game);
   patch({
@@ -253,6 +249,8 @@ function execute(game: Session, m: Move) {
       return game.draw();
     case 'play':
       return game.play(m.ids, m.target, m.wanted);
+    case 'steal':
+      return game.s.serial === m.serial && game.steal(m.slot);
     case 'give':
       return game.gift(m.cardId);
     case 'react':

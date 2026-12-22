@@ -121,36 +121,43 @@ export function CardGrid({
 }
 export function CardOption({
   type,
+  children,
   label,
   onClick,
   selected,
   caption,
   ...props
 }: Pick<
-  ComponentProps<'button'>,
-  'onPointerEnter' | 'onPointerLeave' | 'onFocus' | 'onBlur' | 'aria-describedby'
+  ComponentProps<'figure'>,
+  'tabIndex' | 'onPointerEnter' | 'onPointerLeave' | 'onFocus' | 'onBlur' | 'aria-describedby'
 > & {
   type: string;
   label?: string;
-  onClick: () => void;
+  onClick?: () => void;
   selected?: boolean;
   caption?: string;
+  children?: ReactNode;
 }) {
+  const Tag = onClick ? 'button' : 'figure';
   return (
-    <button
+    <Tag
       {...props}
-      type="button"
+      type={onClick ? 'button' : undefined}
       aria-label={label ?? rules.name(type)}
-      aria-pressed={selected}
+      aria-pressed={onClick ? selected : undefined}
       onClick={onClick}
-      className="group flex min-w-0 flex-col items-center gap-1.5 rounded-lg transition-transform hover:brightness-105 desk:gap-2.5 desk:motion-safe:hover:-translate-y-1"
+      className={clsx(
+        'flex min-w-0 flex-col items-center gap-1.5 rounded-lg desk:gap-2.5',
+        (onClick || props.tabIndex === 0) &&
+          'transition-transform hover:brightness-105 desk:motion-safe:hover:-translate-y-1',
+      )}
     >
-      <CardView type={type} selected={selected} />
+      {children ?? <CardView type={type} selected={selected} />}
       {caption && (
         <span className="text-center text-[11px] leading-[1.25] text-[#d0dfd4] desk:text-[16px] desk:leading-snug">
           {caption}
         </span>
       )}
-    </button>
+    </Tag>
   );
 }

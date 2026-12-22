@@ -15,6 +15,8 @@ function delegatedMove(game, rng) {
       const action = matches[Math.floor(rng() * matches.length)];
       return (action && game.play(...action.args)) || game.draw();
     }
+    case 'steal':
+      return game.autoSteal();
     case 'reclaim': {
       const options = game.reclaimOptions();
       return game.reclaim((options.find((c) => c.type === 'defuse') ?? options[0]).id);

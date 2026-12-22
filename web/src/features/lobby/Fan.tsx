@@ -56,15 +56,13 @@ export function Fan() {
             <motion.button
               type="button"
               key={type ?? 'back'}
-              disabled={!type}
+              aria-label={type ? undefined : '查看牌背'}
               data-fan-angle={p.angle}
               data-fan-scale={p.scale}
-              {...(type && bind(i, () => show(type)))}
+              {...bind(i, type ? () => show(type) : undefined)}
               onClick={() => {
-                if (type) {
-                  show(type);
-                  cue('lift');
-                }
+                if (type) show(type);
+                cue('lift');
               }}
               style={{ x: p.x + '%', y: p.y + '%', rotate: p.angle, scale: p.scale, zIndex: p.z }}
               className="group pointer-events-auto absolute top-[8%] w-[min(23vw,10.5dvh)] rounded-lg focus-visible:outline-none short:w-[min(21vw,10dvh)] desk:w-[min(10.8vw,17dvh,156px)] flat:w-[min(11vw,20dvh)]"

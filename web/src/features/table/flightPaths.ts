@@ -1,8 +1,15 @@
 import { departure, rackSpot, visibleCards } from './seatMotion';
-import { bottomMs, fromBottom, tableMotion } from '../../game/timing';
+import { bottomMs, fromBottom, stealMs, tableMotion } from '../../game/timing';
 import type { State } from '../../game/types';
 import { flightTime } from '../../game/presentation';
-import { discardPose, gatherDelay, takeChoice, takeDrop, type Spot } from './cardMotion';
+import {
+  discardPose,
+  gatherDelay,
+  stackAngle,
+  takeChoice,
+  takeDrop,
+  type Spot,
+} from './cardMotion';
 
 export interface Path {
   kind: 'deal' | 'play' | 'draw' | 'insert' | 'gift' | 'steal' | 'reclaim' | 'gather';
@@ -26,6 +33,21 @@ interface Scene {
   now: Map<number, Spot>;
   speed: number;
   incoming?: number;
+}
+
+// The fan is still mounted while the other backs gather. Start the
+// handoff on the lifted card, even if its selection spring is unfinished.
+function liftedSpot(): Spot | undefined {
+  const slot = document.querySelector<HTMLElement>('#pairSpread [aria-pressed=true]');
+  const box = slot?.firstElementChild?.getBoundingClientRect();
+  if (!slot || !box?.width) return;
+  const pose = new DOMMatrixReadOnly(getComputedStyle(slot).transform);
+  return {
+    x: box.left + box.width / 2,
+    y: box.top + box.height / 2,
+    width: slot.offsetWidth * Math.hypot(pose.a, pose.b),
+    angle: (Math.atan2(pose.b, pose.a) * 180) / Math.PI,
+  };
 }
 
 export function movePaths(prev: State, s: State, scene: Scene): Path[] {
@@ -59,6 +81,7 @@ export function movePaths(prev: State, s: State, scene: Scene): Path[] {
         type,
         turn: kind === 'reclaim' && who !== 0 ? 'cover' : undefined,
         ...flightTime(choice ? 1 : speed),
+        ...(prev.phase === 'steal' && { duration: stealMs }),
         ...(bottom ? { duration: bottomMs, packetSize: s.deck.length } : {}),
         ...(desk && mode === 'insert' ? { duration: 530, packetSize: prev.deck.length } : {}),
         incoming: to === destination ? incoming : undefined,
@@ -77,7 +100,7 @@ export function movePaths(prev: State, s: State, scene: Scene): Path[] {
     const donor = mode === 'gift' ? who : source?.target;
     const receiver = mode === 'gift' ? source?.source : who;
     const card = donor === 0 && removed.length === 1 ? removed[0] : undefined;
-    const from = card ? origin(card.id) : undefined;
+    const from = prev.phase === 'steal' ? liftedSpot() : card ? origin(card.id) : undefined;
     travel(mode, from ?? hand(donor), destination ?? hand(receiver, true), card?.type);
   }
   if (mode === 'reclaim') {
@@ -86,7 +109,7 @@ export function movePaths(prev: State, s: State, scene: Scene): Path[] {
         next.push({
           ...face,
           kind: 'gather',
-          to: { ...pile, angle: i % 2 ? 5 : -6 },
+          to: { ...pile, angle: stackAngle(i) },
           delay: gatherDelay(i, rest.length),
           duration: 410,
         });

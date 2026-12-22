@@ -22,6 +22,18 @@ export function discardPose(index: number, count: number) {
   return { angle: offset * 7, dx: offset * 0.14, scale: count > 3 ? 0.8 : 1 };
 }
 
+export function stackAngle(index: number) {
+  return index % 2 ? 5 : -6;
+}
+
+export function discardTop(s: State) {
+  const taken = s.face?.mode === 'reclaim' || (s.face?.mode === 'defuse' && s.phase !== 'defuse');
+  const faces = taken ? s.discard.slice(-1).map((c) => c.type) : (s.face?.faces ?? []);
+  // The bomb in an elimination or defuse animation never enters the discard pile.
+  const first = s.discard.length - faces.filter((type) => type !== 'bomb').length;
+  return { taken, faces, first, base: Math.max(0, first - 3) };
+}
+
 // Rise is a fraction of the face height. Short fans have a shallower curve.
 export function discardArc(index: number, count: number) {
   const edge = count > 1 ? (index * 2) / (count - 1) - 1 : 0;
