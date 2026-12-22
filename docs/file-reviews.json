@@ -50,8 +50,8 @@
   },
   "dist/engine.js": {
     "decision": "keep",
-    "hash": "a4cdcd615ae2c91bf02935f3b9a9fab7089c277e1aea42d0f5987e032169048b",
-    "reason": "Web、Node 和微信复用同一份确定性状态机。拆分会改变 UMD 加载和微信同步边界，本次保持规则及模块结构不动。"
+    "hash": "f376fd9d55a19bf54041bc57b0b0e2d05ffe4f216ab89a229344fe0566546a63",
+    "reason": "对子洗牌、按牌位确认和分座可见性共用同一套规则。仅向手牌本人提供牌序副本，两端按手牌编号还原明牌，旧房间缺少完整牌序时也能匹配选中牌。保留在跨端纯规则模块内，三方快照、同名牌、存档和牌序不可变性均有专项测试。"
   },
   "tests/minigame-platform.test.cjs": {
     "decision": "keep",

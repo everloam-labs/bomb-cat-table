@@ -53,7 +53,7 @@ const keys=Object.keys(C), cats=['fish','leaf','soda','ramen','moon'];
 const singles=keys.filter(k=>!cats.includes(k)&&!['bomb','defuse','nope','wild'].includes(k));
 const names=['你','团子','乌龙','麻薯','泡芙','阿橘','墨墨','青豆'];
 const pictures=[17,2,5,13,14,12,15,8];
-const combos={pair:{name:'对子',hint:'随机拿走对手一张牌'}, triple:{name:'三张',hint:'点名要牌，没有就落空'}, five:{name:'五种牌',hint:'从公开弃牌堆收回一张牌'}};
+const combos={pair:{name:'对子',hint:'从对手扣下的手牌中盲抽一张'}, triple:{name:'三张',hint:'点名要牌，没有就落空'}, five:{name:'五种牌',hint:'从公开弃牌堆收回一张牌'}};
 const name=k=>C[k]?.name||combos[k]?.name;
 const count=(key,n,legacy=false)=>legacy&&key!=='bomb'?legacyCount(key,n):C[key].counts[n-2];
 // v2–v4 recorded moves refer to IDs from these exact pools, in roster order.
@@ -136,12 +136,26 @@ function suggestion(g){
   return {ids:[],message:top?'刚才看过牌顶，这一张安全':'暂无合适的出牌，可选择摸牌'};
 }
 const startingHandSize=4;
-function game(n=4,rng=Math.random,loaded=null,openingHand=startingHandSize,fiveEnabled=openingHand===startingHandSize,legacyDeck=openingHand===8) {
+// Resolve only the local owner's cards. Older rooms report the selected id
+// alone, so keep every other card visible even without a full permutation.
+function stealHand(s){
+  if(s.phase!=='steal'||s.pending?.target!==0)return;
+  const {ownerIds,slot,selectedId}=s.pending;
+  const hand=s.p[0].h;
+  const byId=new Map(hand.map(c=>[c.id,c]));
+  if(Array.isArray(ownerIds)&&ownerIds.length===hand.length&&new Set(ownerIds).size===hand.length&&
+     ownerIds.every(id=>byId.has(id))&&(selectedId==null||ownerIds[slot]===selectedId))
+    return ownerIds.map(id=>byId.get(id));
+  const cards=hand.slice(),at=cards.findIndex(c=>c.id===selectedId);
+  if(at>=0&&Number.isInteger(slot)&&cards[slot])[cards[at],cards[slot]]=[cards[slot],cards[at]];
+  return cards;
+}
+function game(n=4,rng=Math.random,loaded=null,openingHand=startingHandSize,fiveEnabled=openingHand===startingHandSize,legacyDeck=openingHand===8,fanRng=rng) {
   if(openingHand!==startingHandSize&&openingHand!==8)throw new RangeError('opening hand size');
   if(!Number.isInteger(n)||n<2||n>8)throw new RangeError('2–8 seats');
   let seq=0;
-  const r=i=>Math.floor(rng()*i), pick=xs=>xs[r(xs.length)];
-  function shuffle(xs){for(let i=xs.length-1;i>0;i--){let j=r(i+1);[xs[i],xs[j]]=[xs[j],xs[i]]}return xs}
+  const r=(i,source=rng)=>Math.floor(source()*i), pick=xs=>xs[r(xs.length)];
+  function shuffle(xs,source=rng){for(let i=xs.length-1;i>0;i--){let j=r(i+1,source);[xs[i],xs[j]]=[xs[j],xs[i]]}return xs}
   const make=(type,num)=>Array.from({length:num},()=>({type,id:++seq}));
   function deal(){
     const extras=make('defuse',count('defuse',n,legacyDeck));
@@ -272,7 +286,7 @@ function game(n=4,rng=Math.random,loaded=null,openingHand=startingHandSize,fiveE
     }else q.cursor++;
     return true;
   }
-  function resolve(){
+  function resolve(choosePair=false){
     if(s.phase!=='reaction'||responder()!==undefined)return false;
     const q=s.pending,i=q.source,t=q.target;
     s.phase='turn';s.pending=null;
@@ -318,17 +332,56 @@ function game(n=4,rng=Math.random,loaded=null,openingHand=startingHandSize,fiveE
         record(names[i]+'可从弃牌堆拿回一张牌',i,'reclaim-ready');
         break;
       case 'pair':case 'triple':{
+        // Shuffle once after the last veto. The slot order never changes the
+        // owner's hand. Only the owner receives the order in their preview.
+        if(q.key==='pair'&&choosePair&&me(t).h.length){
+          s.phase='steal';
+          // Preview is transient. Only the final transfer belongs in the log.
+          s.pending={source:i,target:t,key:q.key,slots:shuffle(me(t).h.map(c=>c.id),fanRng),slot:null};
+          break;
+        }
         const c=q.key==='pair'?pick(me(t).h):has(t,q.wanted);
-        if(c){
-          me(i).h.push(remove(t,c.id));
-          const visible=i===0||t===0;
-          record(names[i]+'从'+names[t]+'拿到'+(visible?'「'+name(c.type)+'」':'一张牌'),i,'steal',[],visible?c.type:null);
-          if(!i)stamp('combo');
-        }else record(q.key==='triple'?names[t]+'没有「'+name(q.wanted)+'」，落空！':names[t]+'已没有手牌',i);
+        if(c)return takeCard(i,t,c.id);
+        record(q.key==='triple'?names[t]+'没有「'+name(q.wanted)+'」，落空！':names[t]+'已没有手牌',i);
         break;
       }
     }
     return true;
+  }
+  function takeCard(i,t,id){
+    const c=remove(t,id);if(!c)return false;
+    me(i).h.push(c);
+    s.phase='turn';s.pending=null;
+    const visible=i===0||t===0;
+    record(names[i]+'从'+names[t]+'拿到'+(visible?'「'+name(c.type)+'」':'一张牌'),i,'steal',[],visible?c.type:null);
+    if(!i)stamp('combo');
+    return true;
+  }
+  function stealPreview(viewer=0){
+    if(s.phase!=='steal')return null;
+    const {target,slot,slots}=s.pending;
+    if(viewer!==target)return {slot};
+    // A detached order lets the owner move their entire hand into the fan.
+    return {slot,ownerIds:slots.slice(),...(slot!==null?{selectedId:slots[slot]}:{})};
+  }
+  function selectSteal(slot){
+    const q=s.pending;
+    if(s.phase!=='steal'||!Number.isInteger(slot)||slot<0||slot>=q.slots.length)return false;
+    q.slot=slot;
+    return true;
+  }
+  function steal(slot){
+    const q=s.pending;
+    if(s.phase!=='steal'||q.slot===null||slot!==q.slot)return false;
+    return takeCard(q.source,q.target,q.slots[slot]);
+  }
+  function autoSteal(){
+    if(s.phase!=='steal')return false;
+    const q=s.pending;
+    if(q.slot!==null)return steal(q.slot);
+    // Preserve the seeded bot's one blind draw, then show its slot in the fan.
+    const id=pick(me(q.target).h).id;
+    return selectSteal(q.slots.indexOf(id));
   }
   function alter(ids){
     if(s.phase!=='alter'||!Array.isArray(ids))return false;
@@ -354,15 +407,16 @@ function game(n=4,rng=Math.random,loaded=null,openingHand=startingHandSize,fiveE
     }
   }
   function value(c){return {defuse:20,reverse:7,catomic:8,swap_hand:6,swap_tb:4,attack:9,target:9,skip:7,nope:7,alter:6,bottom:4,shuffle:4,future:4,favor:3,wild:3}[c.type]||1}
-  function bot(){
+  function bot(choosePair=false){
     if(humanAction()||s.phase==='end')return false;
     const i=s.actor,h=me(i).h,q=s.pending;
     if(s.phase==='reaction'){
-      const p=responder();if(p===undefined)return resolve();
+      const p=responder();if(p===undefined)return resolve(choosePair);
       const stop=q.target===p||q.key==='shuffle'&&me(p).known[0]?.type!=='bomb'&&me(p).known.length;
       const intends=q.negated?(q.source===p&&rng()<.75):(stop&&rng()<.76);
       return react(p,!!(intends&&has(p,'nope')));
     }
+    if(s.phase==='steal')return autoSteal();
     if(s.phase==='defuse')return insert(s.due===1&&rng()<.62?0:s.due>1?s.deck.length:r(s.deck.length+1));
     if(s.phase==='reclaim')return reclaim(reclaimOptions().sort((a,b)=>value(b)-value(a))[0]?.id);
     if(s.phase==='favor')return gift([...me(q.target).h].sort((a,b)=>value(a)-value(b))[0].id);
@@ -402,17 +456,17 @@ function game(n=4,rng=Math.random,loaded=null,openingHand=startingHandSize,fiveE
     if(!known&&rng()<.1&&single('bottom'))return true;
     return draw();
   }
-  function advanceBots(){
+  function advanceBots(choosePair=false){
     const before=s.serial;
-    if(!bot())return false;
+    if(!bot(choosePair))return false;
     while(s.phase==='reaction'&&!humanAction()&&s.serial===before){
-      if(!bot())break;
+      if(!bot(choosePair))break;
     }
     return true;
   }
   if(!loaded)record(n+' 人入座，'+(n-1)+' 张炸弹已混入牌库',0,'deal');
-  return {s,draw,insert,targets,play,reclaimOptions,reclaim,responder,react,resolve,gift,alter,bot,advanceBots,humanAction,alive,next};
+  return {s,draw,insert,targets,play,reclaimOptions,reclaim,responder,react,resolve,gift,alter,stealPreview,selectSteal,steal,autoSteal,bot,advanceBots,humanAction,alive,next};
 }
-const api={actionPerspective,startingHandSize,C,keys,cats,singles,names,pictures,combos,classify,match,needsTarget,count,name,game,defaultSpeed,interval,suggestion};
+const api={stealHand,actionPerspective,startingHandSize,C,keys,cats,singles,names,pictures,combos,classify,match,needsTarget,count,name,game,defaultSpeed,interval,suggestion};
 if(typeof module!=='undefined')module.exports=api;else root.NightMarket=api;
 })(globalThis);

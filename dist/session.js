@@ -19,6 +19,7 @@ function random(seed){
   };
 }
 const ids=(v,max=3)=>Array.isArray(v)&&v.length>0&&v.length<=max&&v.every(x=>uint(x)&&x>0&&x<=118);
+const slot=xs=>xs.length===1&&uint(xs[0]);
 const validators={
   draw:xs=>!xs.length,
   play:xs=>xs.length>0&&xs.length<=3&&ids(xs[0],5)&&(xs[1]==null||uint(xs[1])&&xs[1]<8)&&
@@ -29,11 +30,18 @@ const validators={
   alter:xs=>xs.length===1&&ids(xs[0]),
   reclaim:xs=>xs.length===1&&uint(xs[0])&&xs[0]>0&&xs[0]<=118,
   aiChoice:xs=>xs.length===1&&uint(xs[0]),
-  advanceBots:xs=>!xs.length
+  selectSteal:slot,
+  steal:slot,
+  // The opt-in belongs to the resolution step. Saved moves and clients
+  // without it keep their original one-step result and random stream.
+  advanceBots:xs=>!xs.length||xs.length===1&&xs[0]===true
 };
 function createVersion(n,initialSeed,version){
   if(!uint(initialSeed))throw new TypeError('invalid table seed');
-  const rng=random(initialSeed),g=rules.game(n,rng,null,version===LEGACY_VERSION?8:rules.startingHandSize,version>=FIVE_COMBO_VERSION,version<=FIVE_COMBO_VERSION),saved={v:version,n,seed:initialSeed,moves:[]};
+  // A private permutation must not change future deck shuffles or bot choices.
+  const rng=random(initialSeed),fanRng=random(initialSeed^0x726f77);
+  const g=rules.game(n,rng,null,version===LEGACY_VERSION?8:rules.startingHandSize,version>=FIVE_COMBO_VERSION,version<=FIVE_COMBO_VERSION,fanRng);
+  const saved={v:version,n,seed:initialSeed,moves:[]};
   // Replay the validated candidate, never call the model or accept arbitrary engine methods.
   let depth;
   g.aiChoice=index=>{
@@ -45,7 +53,7 @@ function createVersion(n,initialSeed,version){
     if(action.method==='insert')depth=action.args[0];
     return g[action.method](...action.args);
   };
-  const session={personas:ai.assign(n,random(initialSeed^0x918bc2),g.s.p.map((_,i)=>i).slice(1)),s:g.s,alive:g.alive,next:g.next,targets:g.targets,reclaimOptions:g.reclaimOptions,humanAction:g.humanAction,responder:g.responder,
+  const session={personas:ai.assign(n,random(initialSeed^0x918bc2),g.s.p.map((_,i)=>i).slice(1)),s:g.s,alive:g.alive,next:g.next,targets:g.targets,reclaimOptions:g.reclaimOptions,humanAction:g.humanAction,responder:g.responder,stealPreview:g.stealPreview,
     snapshot:()=>JSON.stringify(saved)};
   for(const key of Object.keys(validators)){
     session[key]=(...args)=>{
@@ -63,6 +71,8 @@ function createVersion(n,initialSeed,version){
         const player=g.s.p[who],field=mode==='defuse'?'defusedCount':'nopeCount';
         player[field]=(player[field]||0)+1;
       }
+      // Repeated previews have no game or RNG effects. Keep only the last.
+      if(key==='selectSteal'&&saved.moves.at(-1)?.[0]===key)saved.moves.pop();
       saved.moves.push([key,...args.map(x=>Array.isArray(x)?x.slice():x)]);
       return true;
     };
