@@ -278,3 +278,20 @@
     }
   }
 }
+
+/* Leave the original piles in place as flight anchors while reading the public faces. */
+#stage:has([data-discard-spread]) #centerPlay,
+.table-scene:has([data-discard-spread]) [data-effect='search'] {
+  visibility: hidden;
+}
+#stage :is(.pile:has(#stock), [data-public-hands], .defuse-notice),
+.play-log {
+  transition:
+    opacity 0.16s,
+    visibility 0.16s;
+}
+#stage:has([data-discard-spread]) :is(.pile:has(#stock), [data-public-hands], .defuse-notice),
+#stage:has([data-discard-spread]) + .play-log {
+  visibility: hidden;
+  opacity: 0;
+}

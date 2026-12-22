@@ -1,19 +1,21 @@
-import { PawPrint } from 'lucide-react';
+import { Info, Layers, PawPrint } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import clsx from 'clsx';
-import { discardPose, easeFlight } from './cardMotion';
+import { discardPose, discardTop, easeFlight, stackAngle } from './cardMotion';
+import { DiscardSpread } from './DiscardSpread';
 import { TopCards } from './TopCards';
 import { BombPlacement, type PlacementExit } from './BombPlacement';
 import { ReclaimCards } from './ReclaimCards';
 import { HandCards, ReactionDetails, WantedCards } from './CardChoices';
 import { trading } from '../../game/transfers';
-import { useGame, playbackRate, useTable, type TableAction } from '../../app/store';
+import { patch, useGame, playbackRate, useTable, type TableAction } from '../../app/store';
 import { remainingBombs, deckCount, flightTime } from '../../game/presentation';
 import { rules } from '../../game/core';
 import { bottomMs, resolvedBottom, tableMotion } from '../../game/timing';
 import { submit } from '../../game/round';
 import { inspect } from '../../game/selection';
 import { CardBack } from '../../ui/Artwork';
+import { Button } from '../../ui/Button';
 import { CardView } from '../../ui/CardView';
 import { PublicHands } from './PublicHands';
 
@@ -75,67 +77,92 @@ function Stock({ locked }: { locked: boolean }) {
     </div>
   );
 }
-function Discard({ compact }: { compact: boolean }) {
+function Discard({ compact, expanded }: { compact: boolean; expanded: boolean }) {
   const { s } = useTable();
-  const taken = s.face?.mode === 'reclaim' || (s.face?.mode === 'defuse' && s.phase !== 'defuse');
-  const faces = taken ? s.discard.slice(-1).map((c) => c.type) : (s.face?.faces ?? []);
+  const { taken, faces, first, base } = discardTop(s);
   const speed = useGame(playbackRate);
+  const count = s.discard.length;
+  const top = faces.at(-1);
   const reduced = useReducedMotion();
   const bottom =
     (s.event.mode === 'defuse' || s.event.mode === 'out') && resolvedBottom(s) && tableMotion();
-  const stack = s.discard.slice(-faces.length - 3).slice(0, -faces.length);
+  const stack = s.discard.slice(base, first);
   return (
     <div className="pile relative flex items-center justify-center" id="centerPlay">
-      {!faces.length ? (
+      {!top ? (
         <div className="flex size-full flex-col items-center justify-center gap-1 rounded-[10%] border-2 border-dashed border-gold/40 bg-black/10 text-cream/70">
           <PawPrint className="size-[28%]" />
           出牌区
         </div>
       ) : (
-        <>
-          <span
-            className={clsx(
-              'absolute -top-[2.1em] w-max truncate rounded-full bg-ink/70 px-2 text-cream',
-              compact ? 'max-w-[max(135%,120px)]' : 'max-w-[135%]',
-            )}
+        <span
+          className={clsx(
+            'absolute -top-[2.1em] w-max',
+            compact ? 'max-w-[max(135%,120px)]' : 'max-w-[135%]',
+          )}
+        >
+          <Button
+            tone="plain"
+            size="custom"
+            aria-label={'查看' + rules.name(top) + '说明'}
+            className="relative flex! max-w-full gap-1! rounded-full border-0! px-1.5 after:absolute after:-inset-y-1 after:inset-x-0 desk:px-2"
+            onClick={() => inspect(top)}
           >
-            {taken ? '弃牌堆' : s.p[s.face!.who]?.name} · {rules.name(faces.at(-1)!)}
-          </span>
-          {stack.map((c, i) => (
-            <span
-              key={c.id}
-              aria-hidden
-              className="absolute w-full"
-              style={{ transform: 'rotate(' + (i % 2 ? 5 : -6) + 'deg)' }}
-            >
-              <CardView type={c.type} />
+            <span className="truncate">
+              {taken ? '弃牌堆' : s.p[s.face!.who]?.name} · {rules.name(top)}
             </span>
-          ))}
-        </>
+            <Info aria-hidden className="size-[.95em] shrink-0 text-gold" />
+          </Button>
+        </span>
       )}
       <AnimatePresence initial={false}>
-        {faces.map((type, i) => {
-          const { angle, dx, scale } = discardPose(i, faces.length);
-          const { delay, duration } = flightTime(speed, i);
-          const arrival = bottom ? bottomMs + i * 140 : delay + duration;
-          const placement = { rotate: angle, x: dx * 100 + '%', scale };
-          return (
-            <motion.button
-              key={s.face!.num + '-' + i}
-              className="absolute w-full"
-              initial={reduced || taken ? false : { ...placement, opacity: 0 }}
-              animate={{ ...placement, opacity: 1 }}
-              transition={{
-                duration: 0.05,
-                delay: reduced ? 0 : Math.max(0, (arrival - 43) / 1000),
-              }}
-              aria-label={'查看' + rules.name(type)}
-              onClick={() => inspect(type)}
-            >
-              <CardView type={type} />
-            </motion.button>
-          );
-        })}
+        {top && (
+          <button
+            type="button"
+            className="group absolute inset-0 rounded-[8%]"
+            aria-label={count ? '展开弃牌堆，共 ' + count + ' 张' : '查看' + rules.name(top)}
+            aria-expanded={count ? expanded : undefined}
+            onClick={() => (count ? patch({ tool: { kind: 'discard' } }) : inspect(top))}
+          >
+            {stack.map((c, i) => (
+              <span
+                key={c.id}
+                aria-hidden
+                className="absolute inset-0"
+                style={{ transform: 'rotate(' + stackAngle(i) + 'deg)' }}
+              >
+                <CardView type={c.type} />
+              </span>
+            ))}
+            {faces.map((type, i) => {
+              const { angle, dx, scale } = discardPose(i, faces.length);
+              const { delay, duration } = flightTime(speed, i);
+              const arrival = bottom ? bottomMs + i * 140 : delay + duration;
+              const placement = { rotate: angle, x: dx * 100 + '%', scale };
+              return (
+                <motion.span
+                  key={s.face!.num + '-' + i}
+                  data-discard-face=""
+                  className="absolute inset-0"
+                  initial={reduced || taken ? false : { ...placement, opacity: 0 }}
+                  animate={{ ...placement, opacity: 1 }}
+                  transition={{
+                    duration: 0.05,
+                    delay: reduced ? 0 : Math.max(0, (arrival - 43) / 1000),
+                  }}
+                >
+                  <CardView type={type} />
+                  {i === faces.length - 1 && count > 0 && (
+                    <b className="absolute bottom-[6%] left-1/2 flex w-max -translate-x-1/2 items-center gap-1 rounded-lg bg-ink px-2 py-0.5 text-gold group-hover:bg-gold group-hover:text-ink">
+                      <Layers aria-hidden className="size-[.9em]" />
+                      {count} 张
+                    </b>
+                  )}
+                </motion.span>
+              );
+            })}
+          </button>
+        )}
       </AnimatePresence>
     </div>
   );
@@ -161,6 +188,7 @@ function TableChoices({ action, placement }: { action: TableAction; placement?: 
 
 export function Board({ action, placement }: { action?: TableAction; placement?: PlacementExit }) {
   const { s } = useTable();
+  const browsing = useGame((x) => x.tool?.kind === 'discard');
   const spread = placement ? 'placement' : action && action !== 'out' ? action : undefined;
   const slide = {
     layout: true,
@@ -193,10 +221,13 @@ export function Board({ action, placement }: { action?: TableAction; placement?:
             <TableChoices action={spread} placement={placement} />
           </div>
         )}
-        <motion.div {...slide} inert={!!action} className={spread && 'opacity-75'}>
-          <Discard compact={!!spread} />
+        <motion.div {...slide} inert={!!action || !!placement} className={spread && 'opacity-75'}>
+          <Discard compact={!!spread} expanded={browsing} />
         </motion.div>
       </div>
+      {!action && !placement && s.discard.length > 0 && (
+        <AnimatePresence>{browsing && <DiscardSpread />}</AnimatePresence>
+      )}
       {s.phase === 'defuse' && !action && !placement && (
         <div className="defuse-notice absolute bottom-1 rounded-full bg-ink/95 px-3 py-1 text-sm text-gold">
           💥 {s.actor ? s.p[s.actor].name + ' 正在藏炸弹' : '泻火成功 · 把炸弹藏回牌库'}

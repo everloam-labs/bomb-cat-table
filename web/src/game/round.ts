@@ -159,7 +159,7 @@ function promptFor(table: View, previous?: View | null) {
     const impact = kind === 'placement' ? 370 : desktop.matches ? 720 : 380;
     return deferPrompt(table, kind, flight + impact);
   }
-  if (read().tool && !inlinePanel(kind, desktop.matches))
+  if (persistentTool(false) && !inlinePanel(kind, desktop.matches))
     return deferPrompt(table, kind, 'untilClosed');
   open(kind);
 }
@@ -231,7 +231,7 @@ function afterMove(move?: Move) {
   return {
     choice: none,
     panels: [],
-    ...(move?.action === 'play' || move?.action === 'give' ? { tool: persistentTool() } : {}),
+    tool: move ? persistentTool(move.action === 'play' || move.action === 'give') : read().tool,
   };
 }
 export function commitSolo(game: Session, move?: Move) {

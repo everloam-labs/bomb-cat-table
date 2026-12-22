@@ -16,7 +16,8 @@ export const tableActions = [
 export type TableAction = (typeof tableActions)[number];
 export type TableTool = 'codex' | 'rules' | 'audio' | 'speed' | 'takeover' | 'game';
 type OpenTool =
-  { kind: TableTool; card?: never } | { kind: 'codex'; card: string; followsSelection: boolean };
+  | { kind: TableTool | 'discard'; card?: never }
+  | { kind: 'codex'; card: string; followsSelection: boolean };
 export type Sheet =
   | TableAction
   | 'rules'
@@ -103,10 +104,12 @@ export const playbackRate = (state: Game) => (state.room ? 1 : state.fast ? 4 : 
 export const read = useGame.getState;
 export const patch = useGame.setState;
 
-// Only explicit selection actions dismiss their preview. Reading a card is independent.
-export function persistentTool() {
+// The discard fan gives the felt back to a new action. An independent card
+// reader stays open, and a hand preview follows its selection.
+export function persistentTool(clearSelection = true) {
   const { tool } = read();
-  return tool?.card && tool.followsSelection ? undefined : tool;
+  if (tool?.kind === 'discard' || (clearSelection && tool?.card && tool.followsSelection)) return;
+  return tool;
 }
 
 export function useTable() {
@@ -116,11 +119,13 @@ export function useTable() {
 }
 export function open(kind: Sheet, extras: Omit<Panel, 'kind'> = {}) {
   const panel = { kind, ...extras };
+  const tool = persistentTool(false);
   // Results replace the play area underneath the same table navigation.
-  if (kind === 'finish') return patch({ panels: [panel], incoming: undefined });
+  if (kind === 'finish') return patch({ panels: [panel], incoming: undefined, tool });
   // A room can resolve a card while the player is inspecting a card.
   // Keep the deck underneath, ready when they return to the table.
   patch(({ panels }) => ({
+    tool,
     panels: ['memory', 'order', 'placement', 'reclaim'].includes(kind)
       ? [panel, ...panels]
       : [...panels, panel],

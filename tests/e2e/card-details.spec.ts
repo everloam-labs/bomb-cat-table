@@ -34,9 +34,10 @@ test('reading a discard survives the next bot replacing it on the table', async 
   await pauseBeforeBots(page);
   const game = await restore(page, 5, 'dbbb', 4);
   const moves = await lastMoves(page);
-  const face = page.locator('#centerPlay button').last();
+  const pile = page.locator('#centerPlay');
+  const face = pile.locator('[data-discard-face]').last();
   const type = (await face.getByRole('img').getAttribute('data-type'))!;
-  await face.tap();
+  await pile.getByRole('button', { name: '查看' + rules.name(type) + '说明' }).tap();
   const drop = page.locator('[data-table-dropdown=codex]');
   await expect(drop.getByRole('heading')).toHaveText(rules.name(type));
   await expect(drop).toContainText(rules.C[type].note);
@@ -92,7 +93,7 @@ test('a resolved action waits for a mobile reader before showing its modal', asy
   const game = sessions.create(2, 3);
   expect(game.play([game.s.p[0].h.find((card) => card.type === 'alter')!.id])).toBe(true);
   await load(page, game);
-  await page.locator('#centerPlay button').tap();
+  await page.locator('#centerPlay').getByRole('button', { name: '查看改写未来说明' }).tap();
   await page.clock.runFor(1000);
   await expect.poll(async () => (await lastMoves(page)).at(-1)?.[0]).toBe('advanceBots');
   await expect(page.getByRole('dialog')).toHaveCount(0);

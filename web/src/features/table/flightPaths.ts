@@ -2,7 +2,14 @@ import { departure, rackSpot, visibleCards } from './seatMotion';
 import { bottomMs, fromBottom, tableMotion } from '../../game/timing';
 import type { State } from '../../game/types';
 import { flightTime } from '../../game/presentation';
-import { discardPose, gatherDelay, takeChoice, takeDrop, type Spot } from './cardMotion';
+import {
+  discardPose,
+  gatherDelay,
+  stackAngle,
+  takeChoice,
+  takeDrop,
+  type Spot,
+} from './cardMotion';
 
 export interface Path {
   kind: 'deal' | 'play' | 'draw' | 'insert' | 'gift' | 'steal' | 'reclaim' | 'gather';
@@ -86,7 +93,7 @@ export function movePaths(prev: State, s: State, scene: Scene): Path[] {
         next.push({
           ...face,
           kind: 'gather',
-          to: { ...pile, angle: i % 2 ? 5 : -6 },
+          to: { ...pile, angle: stackAngle(i) },
           delay: gatherDelay(i, rest.length),
           duration: 410,
         });

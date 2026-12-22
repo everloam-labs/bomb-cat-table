@@ -104,8 +104,9 @@ export function useShortcuts() {
   useEffect(() => {
     const cancel = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || read().panels.length || e.defaultPrevented) return;
-      const { choice } = read();
-      if (choice.targeting) cancelTarget();
+      const { choice, tool } = read();
+      if (tool?.kind === 'discard') patch({ tool: undefined });
+      else if (choice.targeting) cancelTarget();
     };
     window.addEventListener('keydown', cancel);
     return () => window.removeEventListener('keydown', cancel);

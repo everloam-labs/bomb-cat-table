@@ -72,7 +72,7 @@ test('a released card continues from the drag position and meets the discard onc
         const points: number[][] = [];
         function sample() {
           const travel = document.querySelector('[data-flight="play"]');
-          const destination = document.querySelector('#centerPlay button');
+          const destination = document.querySelector('#centerPlay [data-discard-face]');
           if (travel && destination) {
             const rect = travel.getBoundingClientRect();
             const target = destination.getBoundingClientRect();
