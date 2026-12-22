@@ -10,9 +10,8 @@ import {
 import { foldMs } from '../../game/timing';
 import { CardView } from '../../ui/CardView';
 import { FlipFace, Packet } from './DeckEffects';
+import { clamp, smooth, spreadTransform, type SpreadSize } from './spreadMotion';
 
-const clamp = (n: number) => Math.min(1, Math.max(0, n));
-const smooth = (n: number) => clamp(n) ** 2 * (3 - 2 * clamp(n));
 const turnStart = 0.21;
 const turnEnd = 0.42;
 const seated = 0.61;
@@ -27,14 +26,7 @@ interface Spread {
 
 interface Track extends Spread {
   atEnd: boolean;
-  size: MotionValue<{
-    compact: boolean;
-    width: number;
-    travel: number;
-    start: number;
-    stockY: number;
-    scale: number;
-  }>;
+  size: MotionValue<SpreadSize>;
   open: MotionValue<number>;
   fold: MotionValue<number>;
 }
@@ -78,34 +70,20 @@ function slotOffset(
 // A packet travels along the same curve both ways. On the way out it leaves
 // each back at its slot. On the way in it picks them up in reverse order.
 function pose({ size, position, max, open, fold, atEnd }: Track, index?: number) {
-  const { compact, width, travel, start, stockY, scale } = size.get();
+  const { width, travel } = size.get();
   const d = position.get();
   const t = fold.get();
   const pull = smooth(t / turnStart);
   const insert = smooth((t - turnEnd) / (seated - turnEnd));
   const sweep = open.get() * (1 - smooth((t - gather) / (1 - gather)));
-  const front = compact ? travel * sweep : start + (travel - start) * sweep;
   const bomb = index === undefined;
   const close = smooth((t - 0.53) / (gather - 0.53));
   // At an open end the card can turn in place with very little clearance.
   const target = slotOffset(index, d, max, width, travel, atEnd ? pull * 0.18 : pull, close);
-  // The phone stock lives inside the row. Slide the origin to the left as
-  // the packet opens so the right edge still picks cards up one by one.
-  const onStock = compact ? 1 - smooth(sweep * 2) : start ? clamp(front / start) : 0;
-  const x = Math.min(target, front) + (compact ? start * onStock : 0);
-  const span = Math.min(compact ? 0.72 : 1, travel / (width * 3));
-  const edge = travel ? clamp(x / travel) * 2 - 1 : 0;
-  const arc = span * (1 - onStock);
-  const rise = (0.015 - 0.31 * (1 - edge ** 2)) * arc;
-  // The moving packet lifts the next card slightly before picking it up.
-  const wave = smooth(1 - Math.abs(front - target) / width) * Math.sin(Math.PI * sweep);
-  const y = (rise - 0.055 * wave) * width + stockY * onStock;
-  const angle = -2 * onStock + edge * arc * 11;
   // Show the top quarter along the card's own axis until the flip begins.
   const exposed = max ? 25 * smooth((open.get() - 0.5) / 0.45) : 0;
   const lift = bomb ? exposed * (1 - pull) + (atEnd ? 32 : 62) * (pull - insert) : 0;
-  const zoom = 1 + (scale - 1) * onStock;
-  return `translate3d(${x}px, ${y}px, 0) rotate(${angle}deg) translateY(${-lift}%) scale(${zoom})`;
+  return spreadTransform(size.get(), target, sweep, lift);
 }
 
 // Hinge at the left edge. The shadow separates first, then the light travels

@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..');
 const output = path.join(root, 'minigame', 'core');
 const input = [
   'dist/engine.js', 'dist/ai-personas.js', 'dist/session.js',
-  'dist/opening.js', 'shared/card-meta.js'
+  'dist/opening.js', 'shared/card-meta.js', 'shared/spread-motion.mjs'
 ];
 const args = process.argv.slice(2);
 const check = args.length === 1 && args[0] === '--check';
@@ -16,16 +16,22 @@ if (args.length && !check) {
   process.exitCode = 2;
 } else {
   try {
-    // Stage all source reads first. Only the shared module's entry path
-    // differs in the flat output; all four existing core modules stay byte-identical.
+    // Stage reads first. The four dist modules stay byte-identical. WeChat
+    // loads the same numeric arc function via CommonJS inside its package.
     const staged = input.map(source => {
-      const target = path.basename(source);
+      const target = path.basename(source).replace(/\.mjs$/, '.js');
       let data = fs.readFileSync(path.join(root, source));
       if (source === 'shared/card-meta.js') {
         const from = "require('../dist/engine.js')";
         const parts = data.toString('utf8').split(from);
         if (parts.length !== 2) throw new Error(source + ': expected exactly one engine import');
         data = Buffer.from(parts.join("require('./engine.js')"));
+      }
+      if (source === 'shared/spread-motion.mjs') {
+        const text = data.toString('utf8');
+        const exports = /^export (\{[^}]+\});$/m;
+        if (!exports.test(text)) throw new Error(source + ': expected a named export list');
+        data = Buffer.from(text.replace(exports, 'module.exports = $1;'));
       }
       return { target, data };
     });
