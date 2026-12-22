@@ -11,6 +11,19 @@ test.describe('lobby fan with a mouse', () => {
     reducedMotion: 'no-preference',
   });
 
+  test('the leftmost back lifts and returns without replacing the caption', async ({ page }) => {
+    await page.goto('/');
+    const back = page.getByRole('button', { name: '查看牌背' }).locator('img');
+    const caption = page.locator('#lobby [aria-live]');
+    const rest = (await back.boundingBox())!;
+    const quote = await caption.innerText();
+    await page.mouse.move(rest.x + rest.width * 0.3, rest.y + rest.height / 2);
+    await expect.poll(async () => (await back.boundingBox())!.y).toBeLessThan(rest.y - 30);
+    await expect(caption).toHaveText(quote);
+    await page.mouse.move(1, 1);
+    await expect.poll(() => back.boundingBox()).toEqual(rest);
+  });
+
   test('side cards slide out from behind their neighbours without changing layers', async ({
     page,
   }) => {

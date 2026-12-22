@@ -1,7 +1,7 @@
 import * as Popover from '@radix-ui/react-popover';
 import clsx from 'clsx';
 import { useId, useState } from 'react';
-import { open, useGame } from '../../app/store';
+import { useGame } from '../../app/store';
 import { meta, rules } from '../../game/core';
 import { Button } from '../../ui/Button';
 import { CardGrid, CardOption } from '../../ui/CardView';
@@ -44,7 +44,7 @@ export function CardDescription({ type, compact = false, collapsible }: Descript
   );
 }
 
-type Preview = { type: string; anchor: HTMLButtonElement };
+type Preview = { type: string; anchor: HTMLElement };
 
 function CardTooltip({ preview, id }: { preview: Preview; id: string }) {
   return (
@@ -125,6 +125,7 @@ export function CodexCards({
               type={type}
               key={type}
               caption={rules.C[type].hint}
+              tabIndex={inline ? 0 : undefined}
               aria-describedby={preview?.type === type ? id : undefined}
               onPointerEnter={(event) => {
                 if (inline && event.pointerType === 'mouse')
@@ -136,11 +137,7 @@ export function CodexCards({
                   setPreview({ type, anchor: event.currentTarget });
               }}
               onBlur={() => setPreview(undefined)}
-              onClick={() => {
-                setPreview(undefined);
-                if (onInspect) onInspect(type);
-                else open('detail', { card: type });
-              }}
+              onClick={onInspect && (() => onInspect(type))}
             />
           ))}
         </CardGrid>

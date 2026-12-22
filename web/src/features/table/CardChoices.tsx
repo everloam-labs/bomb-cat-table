@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactElemen
 import clsx from 'clsx';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { open, updatePanel, useGame, useTable } from '../../app/store';
+import { updatePanel, useGame, useTable } from '../../app/store';
 import { handOf, rules } from '../../game/core';
 import { requestTypes, hintFor } from '../../game/presentation';
 import { chooseWanted, pick } from '../../game/selection';
@@ -134,11 +134,7 @@ export function HandCards({ inline = false }: { inline?: boolean }) {
       key={c.id}
       type={c.type}
       selected={selected.includes(c.id)}
-      onClick={() => {
-        if (canChoose) pick(c);
-        else if (inline) updatePanel({ card: c.type });
-        else open('detail', { card: c.type });
-      }}
+      onClick={canChoose ? () => pick(c) : inline ? () => updatePanel({ card: c.type }) : undefined}
     />
   ));
   return inline ? <CardRows source="hand">{cards}</CardRows> : <CardGrid>{cards}</CardGrid>;
@@ -150,7 +146,7 @@ export function WantedCards() {
     <div
       role="group"
       aria-label="选择要索取的牌名"
-      className="grid max-h-[min(29dvh,310px)] w-[min(66vw,calc(100vw-var(--stock)*1.6-180px),940px)] grid-cols-5 gap-[min(0.7dvh,8px)] overflow-y-auto p-1.5 [scrollbar-width:thin]"
+      className="z-10 grid max-h-[min(29dvh,310px)] w-[min(66vw,calc(100vw-var(--stock)*1.6-180px),940px)] grid-cols-5 gap-[min(0.7dvh,8px)] overflow-y-auto p-1.5 [scrollbar-width:thin]"
     >
       {requestTypes.map((type) => {
         const entry = rules.C[type];

@@ -5,26 +5,16 @@ import { back, open, read, updatePanel, useGame, useTable } from '../../app/stor
 import { handOf } from '../../game/core';
 import { revealHand } from '../../game/round';
 import { Button } from '../../ui/Button';
-import { CardOption } from '../../ui/CardView';
+import { CardOption, CardView } from '../../ui/CardView';
 import { Sheet } from '../../ui/Sheet';
 import { ReturnButton } from './PanelActions';
 
-function Faces({ cards, strip = false }: { cards: string[]; strip?: boolean }) {
-  function inspect(card: string) {
-    if (read().panels.at(-1)?.kind === 'detail') updatePanel({ card });
-    else open('detail', { card });
-  }
+function Faces({ cards }: { cards: string[] }) {
   if (!cards.length) return <p className="text-center text-cream/75">暂无手牌</p>;
-  const options = cards.map((type, i) => (
-    <CardOption key={i} type={type} onClick={() => inspect(type)} />
-  ));
-  if (strip) return <CardRows source="winner">{options}</CardRows>;
   return (
     <div className="flex flex-wrap justify-center gap-1.5 desk:gap-2">
-      {options.map((option) => (
-        <div key={option.key} className="w-[min(23%,90px)] [&>button]:w-full">
-          {option}
-        </div>
+      {cards.map((type, i) => (
+        <CardView key={i} type={type} className="max-w-[min(23%,90px)]" />
       ))}
     </div>
   );
@@ -101,6 +91,10 @@ export function WinnerHand() {
   const table = useTable();
   const winner = table.s.p[table.s.winner!];
   const unavailable = useUnavailable();
+  function inspect(card: string) {
+    if (read().panels.at(-1)?.kind === 'detail') updatePanel({ card });
+    else open('detail', { card });
+  }
   if (!winner.h.length) return <p className="text-center text-cream/75">赢家没有剩余手牌</p>;
   if (winner.publicHand)
     return (
@@ -108,7 +102,11 @@ export function WinnerHand() {
         <h3 className="truncate text-center text-gold">
           {winner.name}展示了剩余手牌 · {winner.publicHand.length} 张
         </h3>
-        <Faces cards={winner.publicHand} strip />
+        <CardRows source="winner">
+          {winner.publicHand.map((type, i) => (
+            <CardOption key={i} type={type} onClick={() => inspect(type)} />
+          ))}
+        </CardRows>
       </section>
     );
   if (revealMode(table, 0) !== 'winner') return null;

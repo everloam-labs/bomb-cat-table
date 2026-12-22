@@ -2,7 +2,9 @@ import { test, expect, restore } from './fixtures';
 const rules = require('../../dist/engine.js');
 const { CODEX_GROUPS: groups } = require('../../shared/card-meta.js');
 
-test('React production, shared artwork, nested dialogs and history', async ({ page }) => {
+test('the production catalog keeps captions and closes with one Back after a tap', async ({
+  page,
+}) => {
   await page.goto('/');
   await expect(page.locator('#lobby')).toBeVisible();
   const resources = await page.evaluate(() =>
@@ -19,10 +21,10 @@ test('React production, shared artwork, nested dialogs and history', async ({ pa
     await expect(dialog.locator('[data-type]')).toHaveCount(group.types.length);
   }
   const card = groups.at(-1).types[0];
-  await dialog.getByRole('button', { name: rules.name(card), exact: true }).tap();
-  await expect(page.getByRole('heading', { name: rules.name(card) })).toBeVisible();
-  await expect(page.getByText(rules.C[card].note, { exact: true })).toBeVisible();
-  await page.goBack();
+  const face = dialog.getByRole('figure', { name: rules.name(card), exact: true });
+  await face.tap();
+  await expect(page.locator('[data-sheet]')).toHaveCount(1);
+  await expect(face).toContainText(rules.C[card].hint);
   await expect(dialog.locator('[data-type]')).toHaveCount(groups.at(-1).types.length);
   await page.goBack();
   await expect(dialog).toHaveCount(0);

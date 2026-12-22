@@ -2,10 +2,9 @@ import clsx from 'clsx';
 import { back, open, useGame } from '../../app/store';
 import { rules } from '../../game/core';
 import { Button } from '../../ui/Button';
-import { CardView } from '../../ui/CardView';
 import { Sheet } from '../../ui/Sheet';
 
-import { CardDescription, CodexCards } from './CodexCards';
+import { CodexCards } from './CodexCards';
 import { ReturnButton } from './PanelActions';
 export function Codex() {
   const table = useGame((x) => x.table);
@@ -16,21 +15,7 @@ export function Codex() {
       onClose={back}
       footer={<ReturnButton>{table ? '返回牌桌' : '返回主页'}</ReturnButton>}
     >
-      <p className="mb-3 text-[13px] font-semibold text-[#d5e9de] desk:text-base">
-        全部手绘原画直接开放浏览，点任意一张放大查看牌面、台词与用法。
-      </p>
       <CodexCards />
-    </Sheet>
-  );
-}
-export function Detail({ type }: { type: string }) {
-  const card = rules.C[type];
-  return (
-    <Sheet title={card.name} onClose={back} footer={<ReturnButton>返回</ReturnButton>}>
-      <div className="mx-auto w-[min(53vw,30dvh)]">
-        <CardView type={type} />
-      </div>
-      <CardDescription type={type} />
     </Sheet>
   );
 }

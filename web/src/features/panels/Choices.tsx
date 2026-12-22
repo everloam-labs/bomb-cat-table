@@ -1,7 +1,8 @@
 import { ReturnButton } from './PanelActions';
 import { HandCards } from '../table/CardChoices';
 import { TopCards } from '../table/TopCards';
-import { back, dismiss, open, useGame, useTable } from '../../app/store';
+import { RevealCard } from '../table/RevealCard';
+import { back, dismiss, useGame, useTable } from '../../app/store';
 import { requestTypes, hintFor } from '../../game/presentation';
 import { confirmOrder, chooseWanted } from '../../game/selection';
 import { ReclaimCards, useReclaim } from '../table/ReclaimCards';
@@ -32,7 +33,7 @@ export function HandPanel() {
           ? '手牌已公开，只有你能看到选中了哪些牌。'
           : canChoose
             ? '选好后回到牌桌出牌，仅你自己能看到'
-            : '点任意一张牌，查看大图和玩法'}
+            : '仅你自己能看到手牌'}
       </p>
       <HandCards />
     </Sheet>
@@ -43,16 +44,15 @@ export function Memory() {
   return (
     <Sheet title="已知牌顶" onClose={back} footer={<ReturnButton>知道了</ReturnButton>}>
       <p>从左到右，第一张是接下来要摸的牌。仅你可见。</p>
-      <CardGrid>
-        {s.p[0].known.map((card, i) => (
-          <CardOption
-            key={card.id}
-            type={card.type}
-            caption={'第 ' + (i + 1) + ' 张'}
-            onClick={() => open('detail', { card: card.type })}
-          />
-        ))}
-      </CardGrid>
+      <div data-peek="">
+        <CardGrid>
+          {s.p[0].known.map((card, i) => (
+            <CardOption key={card.id} type={card.type} caption={'第 ' + (i + 1) + ' 张'}>
+              <RevealCard type={card.type} index={i} inPlace />
+            </CardOption>
+          ))}
+        </CardGrid>
+      </div>
     </Sheet>
   );
 }

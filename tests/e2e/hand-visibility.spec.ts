@@ -27,6 +27,9 @@ test('solo sharing is optional, preserves a selection and survives a reload with
   await button(page, '已明牌').tap();
   const cards = page.getByRole('dialog').locator('[data-type]');
   expect(await types(cards)).toEqual(await types(page.locator('#hand [data-type]')));
+  await cards.first().tap();
+  await expect(page.locator('[data-sheet]')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: '我的明牌' })).toBeVisible();
 });
 
 test('a winner may reveal only at settlement and another game starts private', async ({ page }) => {
