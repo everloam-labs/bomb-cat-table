@@ -243,6 +243,7 @@
 }
 
 /* The original stock still owns the hit target while its packets move. */
+.table-scene:has([data-effect='shuffle']) #risk,
 .table-scene:has([data-covers-stock]) #stock {
   opacity: 0;
 }

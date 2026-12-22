@@ -1,9 +1,10 @@
 import { CoveredPreview, TurnMark } from './TurnEffects';
 import { CardBack } from '../../ui/Artwork';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { motion } from 'motion/react';
 import type { Spot } from './cardMotion';
-import { Shuffle, ExchangeEnds } from './DeckEffects';
+import { Shuffle } from './Shuffle';
+import { ExchangeEnds } from './DeckEffects';
 import { Impact } from './Impact';
 import { desktop } from '../../app/desktop';
 
@@ -21,8 +22,10 @@ interface Props {
 // React unmounts the whole cue when another action supersedes it.
 export function TableEffect({ mode, stock, pile, actor, contact, count, landing }: Props) {
   const [done, finish] = useState(false);
+  const complete = useCallback(() => finish(true), []);
   if (done) return null;
-  const complete = () => finish(true);
+  if (mode === 'shuffle')
+    return <Shuffle stock={stock} pile={pile} count={count} onComplete={complete} />;
   if (desktop.matches) {
     if (actor && ['peek', 'arrange', 'arranged'].includes(mode))
       return (
@@ -36,12 +39,11 @@ export function TableEffect({ mode, stock, pile, actor, contact, count, landing 
       );
     if (pile && ['reverse', 'skip', 'nope', 'cancel'].includes(mode))
       return <TurnMark at={pile} mode={mode} onComplete={complete} />;
-    if (mode === 'shuffle') return <Shuffle stock={stock} count={count} onComplete={complete} />;
     if (mode === 'swap_tb')
       return <ExchangeEnds stock={stock} count={count} onComplete={complete} />;
     if (landing && ['insert', 'reclaim', 'defuse', 'out'].includes(mode))
       return <Impact mode={mode} at={landing} delay={contact} onComplete={complete} />;
-  } else if (['shuffle', 'swap_tb', 'catomic'].includes(mode)) {
+  } else if (['swap_tb', 'catomic'].includes(mode)) {
     return <CompactShuffle stock={stock} onComplete={complete} />;
   }
   if (mode === 'attack' && pile && actor) {

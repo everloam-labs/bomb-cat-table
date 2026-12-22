@@ -3,7 +3,7 @@ import type { State } from './types';
 
 export const bottomMs = 740;
 export const gatherMs = 2100;
-export const mixMs = 1260;
+export const mixMs = 1840;
 export const turnOverMs = 860;
 export const searchMs = 820;
 export const takeMs = 1150;
@@ -26,12 +26,11 @@ export function resolvedBottom(s: State) {
 }
 export function motionBeat(s: State) {
   if (s.event.mode === 'insert' && s.event.who === 0 && motionEnabled()) return foldMs + 160;
+  if (s.event.mode === 'shuffle' && s.deck.length >= 2 && motionEnabled()) return mixMs;
   if (!tableMotion()) return 0;
   switch (s.event.mode) {
     case 'catomic':
       return gatherMs;
-    case 'shuffle':
-      return mixMs;
     case 'swap_tb':
       return turnOverMs;
     case 'reclaim-ready':
