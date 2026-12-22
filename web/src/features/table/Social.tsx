@@ -14,6 +14,7 @@ import { Artwork, Avatar } from '../../ui/Artwork';
 import { SpeechBubble } from '../../ui/SpeechBubble';
 import { VoiceMenu } from '../../ui/VoiceMenu';
 import { BombMark } from './BombMark';
+import { TargetBadge, type TargetCue } from './Targeting';
 
 function EmoteIcon({
   id,
@@ -148,7 +149,7 @@ function Emotes() {
   );
 }
 
-export function Self() {
+export function Self({ target }: { target?: TargetCue }) {
   const table = useTable(),
     { s } = table;
   const speaking = useGame((x) => x.speaking.has(x.room?.mySeat ?? 0));
@@ -163,6 +164,7 @@ export function Self() {
           className="size-7 desk:size-10"
         />
         {bombed > 0 && <BombMark count={bombed} name="你" self />}
+        {target && <TargetBadge cue={target} highlight />}
         <Sticker seat={0} />
       </div>
       <Emotes />

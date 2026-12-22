@@ -59,10 +59,15 @@ export async function privateRoom(
     expect(room.act(host, { action: 'play', ids, target }).ok).toBe(true);
     broadcast();
   }
+  function resolvePlay() {
+    resolve();
+    broadcast();
+  }
   return {
     snapshot,
     broadcast,
     play,
+    resolvePlay,
     draw: (player = 0) => {
       expect(room.act(seats[player], { action: 'draw' }).ok).toBe(true);
       broadcast();
@@ -74,8 +79,7 @@ export async function privateRoom(
     resolveAction: async (type: string, target?: number) => {
       play(type, target);
       await expect(page.locator('#centerPlay button [data-type="' + type + '"]')).toBeAttached();
-      resolve();
-      broadcast();
+      resolvePlay();
     },
   };
 }

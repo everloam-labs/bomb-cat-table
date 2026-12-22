@@ -24,8 +24,41 @@
   .table-scene:has(#opponents[data-dragging]) .player-controls {
     visibility: hidden;
   }
-  .table-scene:has(.target-line) .play-log {
+  .table-scene:has(#opponents[data-aim] .target-line) .play-log {
     visibility: hidden;
+  }
+
+  [data-effect-source] .seat-avatar {
+    box-shadow:
+      0 0 0 2px var(--aim-color),
+      0 0 11px var(--aim-color);
+  }
+  [data-effect-source] strong {
+    color: var(--aim-color);
+  }
+  [data-receiving-effect] {
+    box-shadow:
+      0 0 0 2px #fff6d9,
+      0 0 0 4px currentColor,
+      0 0 14px 3px currentColor;
+  }
+  .target-icon {
+    width: clamp(15px, 46%, 31px);
+    aspect-ratio: 1;
+    right: -21%;
+    bottom: -4%;
+    background: #291a16;
+    border: 2px solid currentColor;
+    box-shadow:
+      0 2px 4px #150806,
+      0 0 8px currentColor;
+  }
+  .target-line {
+    color: var(--aim-color);
+    filter: drop-shadow(0 1px 2px #201305) drop-shadow(0 0 3px currentColor);
+    &[data-negated] {
+      opacity: 0.6;
+    }
   }
 
   #opponents[data-aim] {
@@ -57,21 +90,7 @@
           0 0 17px 3px var(--aim-color);
       }
     }
-    .target-icon {
-      width: clamp(17px, 46%, 31px);
-      aspect-ratio: 1;
-      right: -21%;
-      bottom: -4%;
-      background: #291a16;
-      color: var(--aim-color);
-      border: 2px solid currentColor;
-      box-shadow:
-        0 2px 4px #150806,
-        0 0 8px var(--aim-color);
-    }
     .target-line {
-      color: var(--aim-color);
-      filter: drop-shadow(0 1px 2px #201305) drop-shadow(0 0 3px currentColor);
       mask-image: linear-gradient(
         black calc(100% - var(--rail) - 155px),
         #0002 calc(100% - var(--rail) - 110px),
@@ -86,6 +105,10 @@
     }
   }
   @media (orientation: landscape) and (max-height: 539px) {
+    /* Keep the log in the clear space under the right-hand navigation. */
+    .table-scene:has(.target-line[data-source]) .play-log {
+      width: min(190px, 34vw);
+    }
     #opponents[data-aim] [data-focus='locked'] .seat-avatar {
       scale: 1.07;
     }

@@ -1,4 +1,11 @@
-import { AttackLine, targetCue, type DragTarget } from './Targeting';
+import {
+  TargetBadge,
+  TargetLine,
+  targetCue,
+  type DragTarget,
+  type PublicTarget,
+  type TargetCue,
+} from './Targeting';
 import clsx from 'clsx';
 import { memo } from 'react';
 import { SpeechBubble } from '../../ui/SpeechBubble';
@@ -36,6 +43,8 @@ const Opponent = memo(function Opponent({
   badge,
   targetable,
   cue,
+  source,
+  receiving,
   lock,
   dragging,
 }: {
@@ -50,11 +59,14 @@ const Opponent = memo(function Opponent({
   active: boolean;
   badge?: string;
   targetable: boolean;
-  cue?: ReturnType<typeof targetCue>;
+  cue?: TargetCue;
+  source: boolean;
+  receiving?: TargetCue;
   lock?: number;
   dragging: boolean;
 }) {
   const aimed = targetable && lock === seat;
+  const icon = aimed ? cue : receiving;
   const speaking = useGame((x) => x.speaking.has((seat + (x.room?.mySeat ?? 0)) % n));
   const speech = useGame((x) => {
     const current = x.speech ?? x.table?.s.speech;
@@ -67,6 +79,7 @@ const Opponent = memo(function Opponent({
     <button
       type="button"
       data-seat={seat}
+      data-effect-source={source || undefined}
       id={'seat-' + seat}
       disabled={dragging || (!targetable && (!!cue || !shown))}
       data-focus={
@@ -90,15 +103,7 @@ const Opponent = memo(function Opponent({
           className={clsx('seat-avatar', eliminated)}
         />
         {bombed > 0 && <BombMark count={bombed} name={name} crowded={crowded} />}
-        {aimed && cue && (
-          <span
-            aria-hidden
-            data-target-icon={cue.style}
-            className="target-icon absolute grid place-items-center rounded-full"
-          >
-            <cue.icon className="size-[70%]" strokeWidth={2.6} />
-          </span>
-        )}
+        {icon && <TargetBadge cue={icon} highlight={!!receiving} />}
       </span>
       <strong className={clsx('flex max-w-[calc(100%_-_6px)] leading-tight', eliminated)}>
         <PlayerName name={name} />
@@ -142,7 +147,7 @@ const Opponent = memo(function Opponent({
   );
 });
 
-export function Opponents({ drag }: { drag?: DragTarget }) {
+export function Opponents({ drag, effect }: { drag?: DragTarget; effect?: PublicTarget }) {
   const table = useTable(),
     { s } = table;
   const choice = useGame((x) => x.choice);
@@ -164,7 +169,7 @@ export function Opponents({ drag }: { drag?: DragTarget }) {
         {
           gridTemplateColumns: 'repeat(' + count + ',minmax(0,1fr))',
           '--players': count,
-          '--aim-color': cue?.color,
+          '--aim-color': effect?.cue.color ?? cue?.color,
         } as React.CSSProperties
       }
     >
@@ -183,12 +188,18 @@ export function Opponents({ drag }: { drag?: DragTarget }) {
           seat={i + 1}
           targetable={targets.includes(i + 1)}
           cue={cue}
+          source={effect?.source === i + 1}
+          receiving={effect?.seat === i + 1 ? effect.cue : undefined}
           lock={lock}
           dragging={!!drag}
         />
       ))}
-      {cue?.style === 'attack' && lock !== undefined && card !== undefined && (
-        <AttackLine seat={lock} card={card} />
+      {effect ? (
+        <TargetLine key={active} {...effect} />
+      ) : (
+        lock !== undefined &&
+        card !== undefined &&
+        targets.includes(lock) && <TargetLine seat={lock} card={card} />
       )}
     </div>
   );

@@ -168,7 +168,9 @@ test('horizontal sweep forms a pair, then drag directly onto a valid opponent', 
   await page.mouse.move(target.x + target.width / 2, target.y + 15, { steps: 8 });
   await expect(page.locator('#tableDropdown')).toHaveCount(0);
   await expect(page.getByText('松手指定 ' + game.s.p[1].name)).toBeVisible();
+  await expect(page.locator('[data-target-line] path').first()).toHaveAttribute('d', /^M/);
   await page.mouse.up();
+  await expect(page.locator('[data-target-line]')).toHaveCount(0);
   await expect
     .poll(async () => (await lastMoves(page))[0])
     .toEqual([

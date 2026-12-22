@@ -3,7 +3,7 @@ import { trading } from '../../game/transfers';
 import { selected } from '../../game/selection';
 import { rules } from '../../game/core';
 import { PlayerName } from '../../ui/PlayerName';
-import { PreviewTarget, type DragTarget } from './Targeting';
+import { PreviewTarget, publicTarget, type DragTarget } from './Targeting';
 import clsx from 'clsx';
 import { Eye, Layers } from 'lucide-react';
 import { useGame, useTable, back, open } from '../../app/store';
@@ -85,6 +85,7 @@ function Play({ action }: { action?: TableAction }) {
   const { s } = useTable();
   const placement = usePlacementExit(action);
   const [drag, setDrag] = useState<DragTarget>();
+  const effect = publicTarget(s);
   const aim = useGame((x) => x.choice.aim);
   const busy = useGame((x) => trading(x.transfer) || x.dealing || x.choice.targeting || x.waiting);
   const title =
@@ -108,7 +109,7 @@ function Play({ action }: { action?: TableAction }) {
   return (
     <EmoteLayoutProvider>
       <RevealControls />
-      <Opponents drag={drag} />
+      <Opponents drag={drag} effect={effect} />
       <Board action={action} placement={placement} />
       <PlayLog />
       <section
@@ -121,7 +122,7 @@ function Play({ action }: { action?: TableAction }) {
             action === 'placement' && 'flat:grid-cols-[auto_1fr] flat:[&_#spread]:hidden',
           )}
         >
-          <Self />
+          <Self target={effect?.seat === 0 ? effect.cue : undefined} />
           <div className="grid min-w-0 grid-cols-1 justify-items-center text-center leading-tight">
             <span
               role="status"
