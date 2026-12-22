@@ -8,6 +8,7 @@ export const turnOverMs = 860;
 export const searchMs = 820;
 export const takeMs = 1150;
 export const foldMs = 1580;
+export const stealMs = 580;
 export const peekLiftMs = 360;
 export const peekLiftGapMs = 180;
 export const peekReturnMs = 420;
@@ -39,6 +40,7 @@ export function resolvedBottom(s: State) {
   return s.log.slice(1).find((e) => e.mode !== 'nope')?.faces[0] === 'bottom';
 }
 export function motionBeat(s: State) {
+  if (s.phase === 'steal') return s.pending?.slot == null ? 680 : 860;
   if (s.event.mode === 'insert' && s.event.who === 0 && motionEnabled()) return foldMs + 160;
   if (s.event.mode === 'shuffle' && s.deck.length >= 2 && motionEnabled()) return mixMs;
   if (s.event.who && ['peek', 'arrange', 'arranged'].includes(s.event.mode) && motionEnabled()) {

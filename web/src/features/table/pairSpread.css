@@ -1,0 +1,44 @@
+@layer components {
+  #stage:has(#pairSpread) {
+    container-type: size;
+  }
+  #pairSpread {
+    --log: 0px;
+    --slot: min(
+      28cqw,
+      var(--face-fit, 100cqw),
+      17dvh,
+      162px,
+      (100cqh + var(--stage-pad, 0px) - var(--log) - 12px) / 2.36
+    );
+    /* Let even the outermost rotated card clear the desktop play log. */
+    width: min(900px, 100% - 2 * var(--log-space, 0px) - var(--slot) * 0.45 - 12px);
+    margin-inline: auto;
+    bottom: var(--log);
+  }
+  /* Preserve the old pile positions for the flight planner. The backs
+     gather as the two piles reappear below them. */
+  #stage:has(#pairSpread) > div:has(.pile) {
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 120ms,
+      visibility 0s 120ms;
+  }
+  #stage:has(#pairSpread[data-closing]) > div:has(.pile) {
+    visibility: visible;
+    opacity: 1;
+    transition: opacity 190ms 330ms;
+  }
+  @media ((width < 900px) or (height < 600px)) and ((orientation: portrait) or (height >= 540px)) {
+    #pairSpread {
+      --log: 36px;
+    }
+    #stage:has(#pairSpread) + .play-log {
+      --fade: 6px;
+      bottom: 2px;
+      max-height: 32px;
+    }
+  }
+}

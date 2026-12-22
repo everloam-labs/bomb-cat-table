@@ -1,3 +1,4 @@
+import { publicHand } from '../../../shared/hand-visibility.mjs';
 import type { Card, Session, State, View } from './types';
 
 // One typed boundary around the browser exports of the shared UMD modules.
@@ -7,6 +8,7 @@ interface Rules {
   keys: string[];
   names: string[];
   startingHandSize: number;
+  stealHand(state: State): Card[] | undefined;
   cats: string[];
   singles: string[];
   combos: Record<string, { name: string; hint: string }>;
@@ -110,6 +112,17 @@ export function handOf(s: State) {
   return cards;
 }
 const rank = (c: Card) => (c.type === 'defuse' ? rules.keys.length : rules.keys.indexOf(c.type));
+
+export function soloView(game: Session, revealed = false): View {
+  // Engine methods mutate in place. Give React a stable snapshot between moves.
+  const s = structuredClone(game.s);
+  if (s.phase === 'steal' && s.pending) {
+    const { source, target, key } = s.pending;
+    s.pending = { source, target, key, ...game.stealPreview() };
+  }
+  if (revealed) s.p[0].publicHand = publicHand(game, 0);
+  return { ...game, s };
+}
 
 // Masked online snapshots expose the read-only engine queries. The only
 // write path in a room is an action sent to the authoritative server.

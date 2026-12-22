@@ -18,6 +18,7 @@ import { inspect } from '../../game/selection';
 import { CardBack } from '../../ui/Artwork';
 import { Button } from '../../ui/Button';
 import { CardView } from '../../ui/CardView';
+import { PairSpread } from './PairSpread';
 import { PublicHands } from './PublicHands';
 
 function Stock({ locked }: { locked: boolean }) {
@@ -190,6 +191,8 @@ function TableChoices({ action, placement }: { action: TableAction; placement?: 
 export function Board({ action, placement }: { action?: TableAction; placement?: PlacementExit }) {
   const { s } = useTable();
   const browsing = useGame((x) => x.tool?.kind === 'discard');
+  const taking = useGame((x) => x.transfer?.stealSlot !== undefined);
+  const picking = s.phase === 'steal' || taking;
   const peek = usePeekReturn();
   const choice = peek?.inlineWidth ? peek.mode : action;
   const spread = placement ? 'placement' : choice && choice !== 'out' ? choice : undefined;
@@ -204,7 +207,7 @@ export function Board({ action, placement }: { action?: TableAction; placement?:
       aria-label="牌桌"
       className="relative flex min-h-0 items-center justify-center"
     >
-      {!spread && <PublicHands />}
+      {!spread && (picking ? <PairSpread /> : <PublicHands />)}
       <div
         className={clsx(
           'flex items-center justify-center gap-[clamp(26px,10vw,115px)] flat:gap-[5vw]',
@@ -233,7 +236,7 @@ export function Board({ action, placement }: { action?: TableAction; placement?:
         </motion.div>
       </div>
       {peek?.flights}
-      {!action && !placement && s.discard.length > 0 && (
+      {!action && !placement && !picking && s.discard.length > 0 && (
         <AnimatePresence>{browsing && <DiscardSpread />}</AnimatePresence>
       )}
       {s.phase === 'defuse' && !action && !placement && (

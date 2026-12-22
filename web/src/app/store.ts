@@ -45,6 +45,7 @@ export interface Selection {
   targeting: boolean;
   aim?: number;
   wanted?: string;
+  stealSlot?: number;
 }
 export const none: Selection = { ids: [], five: false, targeting: false };
 interface Game {

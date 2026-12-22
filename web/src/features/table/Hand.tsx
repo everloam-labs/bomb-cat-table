@@ -105,6 +105,8 @@ const HandCard = memo(
 export function Hand({ action }: { action?: TableAction }) {
   const { s } = useTable();
   const cards = handOf(s);
+  const returning = useGame((x) => !!x.transfer?.ownerCards);
+  const onTable = returning || (s.phase === 'steal' && s.pending?.target === 0);
   const { row, overlap, onScroll, previewOffset } = useHandRail(s);
   const preview = useCardPreview();
   const active = cards.findIndex((card) => card.id === preview.active);
@@ -117,7 +119,7 @@ export function Hand({ action }: { action?: TableAction }) {
       <div
         ref={row}
         id="hand"
-        inert={!!action && action !== 'memory'}
+        inert={onTable || (!!action && action !== 'memory')}
         onPointerDownCapture={action === 'memory' ? back : undefined}
         onClickCapture={action === 'memory' ? back : undefined}
         role="group"
@@ -128,17 +130,26 @@ export function Hand({ action }: { action?: TableAction }) {
         )}
         style={{ '--count': Math.max(1, cards.length) } as React.CSSProperties}
       >
-        {cards.map((c, i) => (
-          <HandCard
-            key={c.id}
-            card={c}
-            index={i}
-            count={cards.length}
-            indexed={overlap && i < cards.length - 1}
-            preview={preview}
-            offset={previewOffset(i, active)}
-          />
-        ))}
+        {/* Leave only geometry for the face-up cards travelling to and from the table. */}
+        {cards.map((c, i) =>
+          onTable ? (
+            <span
+              key={c.id}
+              id={'hand-' + c.id}
+              className="hand-card invisible aspect-[.69] shrink-0"
+            />
+          ) : (
+            <HandCard
+              key={c.id}
+              card={c}
+              index={i}
+              count={cards.length}
+              indexed={overlap && i < cards.length - 1}
+              preview={preview}
+              offset={previewOffset(i, active)}
+            />
+          ),
+        )}
       </div>
     </div>
   );

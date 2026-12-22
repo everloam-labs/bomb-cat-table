@@ -74,7 +74,7 @@ export function initialize() {
           previous.table && current.table && fromBottom(previous.table.s, current.table.s);
         landing = window.setTimeout(
           () => patch({ incoming: undefined }),
-          bottom ? bottomMs + 150 : 460,
+          bottom ? bottomMs + 150 : Math.max(460, (current.transfer?.duration ?? 0) + 120),
         );
       }
     }

@@ -1,6 +1,6 @@
 import { rules } from './core';
-import type { State } from './types';
-import { bottomMs, fromBottom, motionEnabled, tableMotion, takeMs } from './timing';
+import type { Card, State } from './types';
+import { bottomMs, fromBottom, motionEnabled, stealMs, tableMotion, takeMs } from './timing';
 import { flightTime } from './presentation';
 
 // Only public seat numbers and counts pass to the other players' mini hands.
@@ -12,6 +12,8 @@ export interface Transfer {
   duration: number;
   settledAt: number;
   swap: boolean;
+  stealSlot?: number;
+  ownerCards?: Card[];
 }
 export function transfers(before: State, now: State, rate: number): Transfer | undefined {
   if (!motionEnabled() || now.serial !== before.serial + 1) return;
@@ -25,16 +27,20 @@ export function transfers(before: State, now: State, rate: number): Transfer | u
         ? (before.pending?.target ?? undefined)
         : undefined;
   const to = swap ? before.pending?.target : mode === 'gift' ? before.pending?.source : who;
-  if (to == null || (!swap && !to)) return;
+  const slot = mode === 'steal' && before.phase === 'steal' ? before.pending?.slot : null;
+  if (to == null || (!swap && !to && slot == null)) return;
   const desk = tableMotion();
-  const duration = swap
-    ? swapMs(rate)
-    : desk && fromBottom(before, now)
-      ? bottomMs
-      : desk && mode === 'reclaim'
-        ? takeMs
-        : flightTime(rate).duration;
-  const refan = !swap && now.p[to].h.length > rules.startingHandSize;
+  const duration =
+    slot != null
+      ? stealMs
+      : swap
+        ? swapMs(rate)
+        : desk && fromBottom(before, now)
+          ? bottomMs
+          : desk && mode === 'reclaim'
+            ? takeMs
+            : flightTime(rate).duration;
+  const refan = to !== 0 && !swap && now.p[to].h.length > rules.startingHandSize;
   return {
     from,
     to,
@@ -43,6 +49,9 @@ export function transfers(before: State, now: State, rate: number): Transfer | u
     duration,
     settledAt: duration + (refan ? Math.min(200, duration * 0.6) : 0),
     swap,
+    stealSlot: slot ?? undefined,
+    // The selected card leaves the hand before its neighbours animate home.
+    ownerCards: slot == null ? undefined : rules.stealHand(before),
   };
 }
 

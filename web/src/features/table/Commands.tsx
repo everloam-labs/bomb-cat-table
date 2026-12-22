@@ -16,6 +16,7 @@ import {
 } from '../../game/selection';
 import { hintFor, eventLine } from '../../game/presentation';
 import type { TableAction } from '../../app/store';
+import { PairChoice } from './PairChoice';
 import { ChoiceBar } from './ChoiceBar';
 
 const draw = { label: '摸牌', run: () => submit({ action: 'draw' }), id: 'draw' };
@@ -33,12 +34,14 @@ export function Commands({ action }: { action?: TableAction }) {
   const choice = useGame((x) => x.choice);
   const dealing = useGame((x) => x.dealing);
   const incoming = useGame((x) => x.incoming);
+  const taking = useGame((x) => x.transfer?.stealSlot !== undefined && x.transfer.to === 0);
   const showingCard = useGame((x) => !!x.tool?.card);
   const cards = selected(table, choice.ids);
   const last = cards.at(-1);
   const kind = rules.classify(cards);
   if (action && action !== 'reaction') return <ChoiceBar action={action} />;
-  if (dealing) return <ActionBar />;
+  if (dealing || taking) return <ActionBar />;
+  if (s.phase === 'steal') return <PairChoice />;
   if (s.phase === 'end')
     return <ActionBar primary={{ label: '查看结算', run: () => open('finish') }} />;
   if (!table.humanAction())
