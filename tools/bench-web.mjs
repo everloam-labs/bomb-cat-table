@@ -1,5 +1,6 @@
 // Browser globals below run inside Playwright page callbacks.
-/* global Element, MutationObserver, document, window */
+/* global Element, HTMLInputElement, MutationObserver, document, window */
+import { measureTouchDrag } from './bench-touch.mjs';
 // All timed work uses the production entry and the normal start button.
 // Fix only the opening seed, never the animation clock or the input path.
 async function deal(page, measure, seed) {
@@ -51,7 +52,7 @@ async function deal(page, measure, seed) {
   return { ...stats, seed };
 }
 
-export async function measureWeb(page, raw, measure, late, seed) {
+export async function measureWeb(page, raw, measure, late, seed, placement) {
   await page.addInitScript(() => {
     for (const key of ['bgm', 'sound', 'voice']) localStorage.setItem('miao.' + key, 'off');
     const original = Element.prototype.getBoundingClientRect;
@@ -95,6 +96,8 @@ export async function measureWeb(page, raw, measure, late, seed) {
     }
     await new Promise((done) => setTimeout(done, 200));
   });
+  const rails = {};
+  if (page.viewportSize().width < 900) rails.handDrag = await measureTouchDrag(page, measure);
   await page.evaluate((s) => sessionStorage.setItem('miaoyu.game.v2:/', s), late);
   await page.reload({ waitUntil: 'networkidle' });
   // Let the restore toast disappear. Observe one complete spark pulse on an
@@ -120,15 +123,36 @@ export async function measureWeb(page, raw, measure, late, seed) {
         throw Error('Could not reach the edge of ' + selector);
     };
   });
-  const rails = {};
   if (page.viewportSize().width < 900) {
     rails.handScroll = await measure(() => window.scrollAcross('#scrollHand'));
   }
-  await page.locator('#centerPlay [aria-expanded]').first().click();
-  await page.waitForFunction(
-    () => document.querySelectorAll('[data-discard-rows] [data-type]').length === 51,
-  );
-  await page.waitForTimeout(950);
+  rails.discardOpen = await measure(async () => {
+    await window.press(document.querySelector('#centerPlay [aria-expanded]'), 1250);
+    if (document.querySelectorAll('[data-discard-rows] [data-type]').length !== 51)
+      throw Error('Incomplete discard row');
+  });
   rails.discardScroll = await measure(() => window.scrollAcross('[data-discard-rows]'));
-  return { cold, catalog, opening, selection, tableIdle, ...rails };
+  await page.evaluate((s) => sessionStorage.setItem('miaoyu.game.v2:/', s), placement);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('#bombPlacement input[type=range]').waitFor();
+  await page.waitForTimeout(1800);
+  const depth = await measure(async () => {
+    const slider = document.querySelector('#bombPlacement input[type=range]');
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    const count = Number(slider.max) - 1;
+    if (count !== 36) throw Error('Unexpected number of depths');
+    // Drive the real controlled input, including the two exposed ends.
+    for (let i = 1; i <= 90; ++i) {
+      const value = 1 + Math.abs(count - ((count / 2 + i) % (count * 2)));
+      set.call(slider, value);
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      await window.nextFrame();
+      if (slider.getAttribute('aria-valuetext') !== '从牌顶数第 ' + value + ' 张')
+        throw Error('Depth caption did not track input');
+    }
+    await new Promise((done) => setTimeout(done, 350));
+    if (!slider.isConnected || document.querySelectorAll('[data-spread-card]').length !== count + 1)
+      throw Error('Lost a card or finalized the placement');
+  });
+  return { cold, catalog, opening, selection, tableIdle, ...rails, depth };
 }

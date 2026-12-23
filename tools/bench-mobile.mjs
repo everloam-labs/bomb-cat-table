@@ -3,7 +3,7 @@
 // Compare builds on one machine with alternating sample order. All requests
 // resolve to local assets or fixtures. Wall-clock numbers are not CI gates.
 import { chromium } from '@playwright/test';
-import { createRequire } from 'node:module';
+import { snapshot, lateGame, placement, routeLocal, blindPick } from './bench-fixtures.mjs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { measureWeb } from './bench-web.mjs';
@@ -31,56 +31,13 @@ if (
 const builds = { current: path.resolve(import.meta.dirname, '..') };
 if (values.before) builds.before = path.resolve(values.before);
 
-function snapshot(root) {
-  const game = createRequire(import.meta.url)(path.join(root, 'dist/session.js')).create(4, 5);
-  for (const step of 'dbbbbbbdbbbbbbdbbb') {
-    if (!(step === 'd' ? game.draw() : game.advanceBots())) throw Error('Replay failed');
-  }
-  if (game.s.p[0].h.length !== 7 || !game.humanAction()) throw Error('Expected a seven-card hand');
-  return game.snapshot();
-}
-
-// Reach this late position through the real rules. No synthetic deck sizes
-// or private room data are needed to exercise two long scrolling surfaces.
-function lateGame(root) {
-  const game = createRequire(import.meta.url)(path.join(root, 'dist/session.js')).create(8, 13);
-  for (let i = 0; i < 183; ++i) {
-    const ok = !game.humanAction()
-      ? game.advanceBots()
-      : game.s.phase === 'reaction'
-        ? game.react(0, false)
-        : game.draw();
-    if (!ok) throw Error('Late-game replay failed at ' + i);
-  }
-  if (game.s.discard.length !== 51 || game.s.p[0].h.length !== 13 || !game.humanAction())
-    throw Error('Late-game fixture changed');
-  return game.snapshot();
-}
-
-async function routeLocal(route, root) {
-  const url = new URL(route.request().url());
-  if (url.origin !== 'http://127.0.0.1') return route.abort();
-  const name = url.pathname;
-  if (name === '/mini/')
-    return route.fulfill({
-      contentType: 'text/html',
-      body: '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0}canvas{width:100vw;height:100vh;display:block}</style><canvas></canvas>',
-    });
-  if (name === '/api/ai-status') return route.fulfill({ json: { available: false } });
-  if (name.startsWith('/mini/assets/'))
-    return route.fulfill({ path: path.join(root, 'minigame', name.slice(6)) });
-  if (name !== '/' && !/^\/(assets|art|pwa|core|sfx)\/|^\/manifest\.webmanifest$/.test(name))
-    return route.abort();
-  return route.fulfill({ path: path.join(root, 'build/web', name === '/' ? 'index.html' : name) });
-}
-
 async function metrics(session) {
   const { metrics } = await session.send('Performance.getMetrics');
   return Object.fromEntries(metrics.map((x) => [x.name, x.value]));
 }
 
 function sampler(page, session) {
-  return async (task, sampleFrames = true) => {
+  return async (task, sampleFrames = true, driver = false) => {
     await page.evaluate((track) => {
       window.nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
       window.rectReads = 0;
@@ -127,7 +84,7 @@ function sampler(page, session) {
       };
     }, sampleFrames);
     const a = await metrics(session);
-    const details = await page.evaluate(task);
+    const details = driver ? await task(session) : await page.evaluate(task);
     const b = await metrics(session);
     const stats = await page.evaluate(() => window.finish());
     return {
@@ -164,8 +121,8 @@ async function run(browser, root, target, seed) {
     if (target === 'mini') await loadGame(page, root);
     const result =
       target === 'mini'
-        ? await measureMini(page, raw, measure)
-        : await measureWeb(page, raw, measure, lateGame(root), seed);
+        ? await measureMini(page, raw, measure, placement(root), lateGame(root), blindPick(root))
+        : await measureWeb(page, raw, measure, lateGame(root), seed, placement(root));
     if (errors.length) throw Error(errors.join('\n'));
     return result;
   } finally {
@@ -191,6 +148,12 @@ try {
       for (const label of order) {
         console.error(label, target, i + 1, '/', runs);
         const result = await run(browser, builds[label], target, 42 + i);
+        if (
+          label === 'current' &&
+          target === 'mini' &&
+          (!result.wxDepth || !result.wxDiscardScroll || !result.wxPair)
+        )
+          throw Error('Missing touch scenario');
         if (result.wxSticker?.stuck) {
           if (label === 'current') throw Error('Sticker still visible after expiry');
           console.warn('Baseline sticker still visible after expiry, retained in samples');

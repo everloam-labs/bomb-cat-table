@@ -2,6 +2,7 @@
 /* global Image, devicePixelRatio, document, innerHeight, innerWidth, location, window */
 // Run the real CommonJS game modules in Chromium's 2D canvas. Only the wx
 // platform, network and storage are replaced. No second implementation of play.
+import { measureMiniDepth, measureMiniDiscard, measureMiniPair } from './bench-touch.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -114,7 +115,7 @@ export async function loadGame(page, root) {
   await page.waitForFunction(() => window.pad.zones.some((z) => z.id === 'open-codex'));
 }
 
-export async function measureMini(page, snapshot, measure) {
+export async function measureMini(page, snapshot, measure, placement, late, pair) {
   const result = {};
   const scenario = async (name, fn, observeFrames = true) => {
     await page.evaluate(() => window.pad.reset());
@@ -123,7 +124,8 @@ export async function measureMini(page, snapshot, measure) {
       const { paints, backgrounds } = window.pad;
       return { paints, backgrounds };
     });
-    if (counts.paints < 2) throw Error('Scene did not paint: ' + name);
+    if (counts.paints < (name.endsWith('Open') ? 1 : 2))
+      throw Error('Scene did not paint: ' + name);
     result[name] = { ...metrics, ...counts };
   };
   await page.waitForTimeout(500);
@@ -139,7 +141,11 @@ export async function measureMini(page, snapshot, measure) {
       .filter((z) => z.id.startsWith('codex-card-'))
       .map((z) => z.id.slice('codex-card-'.length));
     if (!names.length) throw Error('Empty grid');
-    await app.services.assets.preload(names.map((id) => ['cards', window.pad.cards[id].art]));
+    const { assets } = app.services;
+    const entries = names.map((id) => ['cards', window.pad.cards[id].art]);
+    await assets.preload(entries);
+    if (entries.some(([kind, id]) => assets.status(kind, id) !== 'ready'))
+      throw Error('Catalog image missing');
     await window.nextFrame();
     await window.nextFrame();
   });
@@ -222,6 +228,10 @@ export async function measureMini(page, snapshot, measure) {
     false,
   );
   result.wxSticker.stuck = await page.evaluate(() => window.pad.stickerStuck);
+  await measureMiniDepth(page, placement, scenario);
+  await measureMiniDiscard(page, late, scenario);
+  if (!result.wxDiscardScroll) delete result.wxDiscardOpen;
+  await measureMiniPair(page, pair, scenario);
   await page.evaluate(() => window.pad.app.destroy());
   return result;
 }

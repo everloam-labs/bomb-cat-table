@@ -14,6 +14,7 @@
     "test": "node --test engine.test.js tests/*.test.cjs",
     "test:games": "node tests/full-games.cjs",
     "test:web": "playwright test",
+    "bench:frames": "node tools/bench-frames.mjs",
     "bench:mobile": "node tools/bench-mobile.mjs",
     "check:core": "node tools/sync-minigame-core.cjs --check",
     "review:files": "node tools/review-files.mjs",
