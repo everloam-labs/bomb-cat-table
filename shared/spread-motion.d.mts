@@ -21,3 +21,18 @@ export function spreadPose(
   sweep: number,
   home?: SpreadPose,
 ): SpreadPose;
+
+export function discardLayout(
+  viewWidth: number,
+  viewHeight: number,
+  pileWidth: number,
+  count: number,
+): {
+  size: SpreadSize;
+  step: number;
+  width: number;
+  left: number;
+  space: number;
+  top: number;
+  overflow: number;
+};

@@ -34,4 +34,27 @@ function spreadPose(size, target, sweep, home) {
   return { x, y, angle, zoom };
 }
 
-module.exports = { clamp, smooth, spreadPose };
+const arcHeight = 1.94;
+const tiltedWidth = 1.3;
+const header = 42;
+
+// Same paper width, exposed title and curvature on the DOM and Canvas tables.
+// Long piles grow horizontally without squeezing the readable edge of a card.
+function discardLayout(viewWidth, viewHeight, pileWidth, count) {
+  const height = viewHeight - header;
+  const room = viewWidth - 24;
+  const width = Math.min(164, pileWidth * 1.16, height / arcHeight, room / 3.4);
+  // Keep the exposed titles readable. Extra cards extend the strip without
+  // changing the size of a face or flattening the visible arc.
+  const span = room - tiltedWidth * width;
+  const step = Math.min(width * 1.02, Math.max(26, width * 0.46, span / Math.max(1, count - 1)));
+  const length = Math.max(0, count - 1) * step;
+  const travel = Math.min(length, span);
+  const size = { compact: false, width, travel, start: 0, stockY: 0, scale: 1 };
+  const space = (height - arcHeight * width) / 2;
+  const left = (viewWidth - travel) / 2;
+  const top = header + space + 1.06 * width;
+  return { size, step, width, left, space, top, overflow: Math.round(length - travel) };
+}
+
+module.exports = { clamp, smooth, spreadPose, discardLayout };
