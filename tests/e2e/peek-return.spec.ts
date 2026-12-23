@@ -145,9 +145,22 @@ for (const desktop of [true, false]) {
         const buttons = page.locator('#topCards button');
         await buttons.first().click();
         await buttons.nth(1).click();
-      } else await page.getByRole('button', { name: /右移/ }).first().tap();
+      } else {
+        const cards = page.locator('#topCards button');
+        await cards.first().tap();
+        await cards.nth(1).tap();
+      }
       const first = page.locator('[data-peek] [data-type]').first();
       await expect(first).toHaveAttribute('data-type', b.type);
+      // The slot is stationary on touch. Wait for the printed face to settle
+      // here; the next test deliberately confirms while it is still sliding.
+      if (!desktop)
+        await page.waitForFunction(() =>
+          Array.from(document.querySelectorAll('[data-order-slide]')).every((el) => {
+            const style = getComputedStyle(el).transform;
+            return style === 'none' || Math.abs(new DOMMatrixReadOnly(style).m41) < 0.1;
+          }),
+        );
       await first.scrollIntoViewIfNeeded();
       await checkReturn(page, '确认顺序', [b, a, c]);
       expect(await lastMoves(page)).toEqual([...before, ['alter', [b.id, a.id, c.id]]]);
@@ -162,7 +175,10 @@ for (const desktop of [true, false]) {
       const [a, b, c] = await peek(page, 'alter');
       const middle = page.locator('#topCards li').nth(1);
       if (desktop) await middle.getByRole('button').press('ArrowRight');
-      else await middle.getByRole('button', { name: /右移/ }).tap();
+      else {
+        await middle.getByRole('button').tap();
+        await page.locator('#topCards li').last().getByRole('button').tap();
+      }
       const confirm = page.getByRole('button', { name: '确认顺序' });
       const order = await confirm.evaluate(async (button: HTMLButtonElement) => {
         button.click();

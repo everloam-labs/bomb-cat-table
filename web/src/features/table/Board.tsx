@@ -10,77 +10,25 @@ import { usePeekReturn } from './usePeekReturn';
 import { BombPlacement, type PlacementExit } from './BombPlacement';
 import { ReclaimCards } from './ReclaimCards';
 import { HandCards, ReactionDetails, WantedCards } from './CardChoices';
-import { trading } from '../../game/transfers';
-import { patch, useGame, playbackRate, useTable, type TableAction } from '../../app/store';
-import { remainingBombs, deckCount, flightTime } from '../../game/presentation';
+import { Stock } from './Stock';
+import {
+  back,
+  patch,
+  read,
+  useGame,
+  playbackRate,
+  useTable,
+  type TableAction,
+} from '../../app/store';
+import { flightTime } from '../../game/presentation';
 import { rules } from '../../game/core';
 import { bottomMs, resolvedBottom, tableMotion } from '../../game/timing';
-import { submit } from '../../game/round';
-import { inspect } from '../../game/selection';
-import { CardBack } from '../../ui/Artwork';
+import { inspect, clearSelection, cancelTarget } from '../../game/selection';
 import { Button } from '../../ui/Button';
 import { CardView } from '../../ui/CardView';
 import { PairSpread } from './PairSpread';
 import { PublicHands } from './PublicHands';
 
-function Stock({ locked }: { locked: boolean }) {
-  const table = useTable(),
-    { s } = table;
-  const disabled = useGame(
-    (x) =>
-      trading(x.transfer) ||
-      x.dealing ||
-      x.choice.targeting ||
-      x.waiting ||
-      (!!x.room && x.link !== 'open'),
-  );
-  const left = useGame((x) => deckCount(s, x.dealing ? x.dealt : undefined));
-  const bombs = remainingBombs(table);
-  const top = s.p[0].known[0]?.type;
-  const risk = left ? Math.round((bombs / left) * 100) : 0;
-  return (
-    <div className="pile relative">
-      <span
-        id="risk"
-        className="absolute left-1/2 -top-[2.15em] -translate-x-1/2 flex w-max items-center gap-1 rounded-full bg-black/30 px-1 text-[#f4f7ed] phone:bg-[#0c251ee6] phone:px-2 phone:py-0.5 phone:ring-1 phone:ring-gold/25 compact:-top-[1.8em] compact:py-0 compact:px-1 desk:px-3 desk:py-0.5 [text-shadow:0_1px_3px_#191711]"
-      >
-        {!left ? (
-          s.phase === 'defuse' ? (
-            '等待藏回'
-          ) : (
-            '牌堆已空'
-          )
-        ) : top ? (
-          <>
-            下一张
-            <strong className={top === 'bomb' ? 'text-orange-300' : 'text-mint'}>
-              {rules.name(top)}
-            </strong>
-          </>
-        ) : (
-          <>
-            炸弹占比 {bombs}/{left} ·
-            <strong className={risk >= 33 ? 'text-orange-300' : 'text-gold'}>{risk}%</strong>
-          </>
-        )}
-      </span>
-      <motion.button
-        id="stock"
-        type="button"
-        aria-label="从牌顶摸牌"
-        className="relative block size-full -rotate-2 rounded-[9%] border-2 border-[#c1a467] bg-ink shadow-[0_2px_#28253b,0_3px_#ecd2a0,0_4px_#231921,0_6px_#aa915e,0_14px_20px_#160f1499]"
-        whileTap={{ scale: 0.97 }}
-        disabled={locked || disabled || !table.humanAction() || s.phase !== 'turn'}
-        onClick={() => submit({ action: 'draw' })}
-      >
-        <CardBack className="size-full" />
-        <b className="absolute bottom-[6%] left-1/2 w-max -translate-x-1/2 rounded-lg bg-ink px-2 py-0.5 text-gold">
-          {left} 张
-        </b>
-      </motion.button>
-    </div>
-  );
-}
 function Discard({ compact, expanded }: { compact: boolean; expanded: boolean }) {
   const { s } = useTable();
   const { taken, faces, first, base } = discardTop(s);
@@ -219,6 +167,15 @@ export function Board({ action, placement }: { action?: TableAction; placement?:
       id="stage"
       data-decision={spread}
       aria-label="牌桌"
+      onClick={(event) => {
+        if (desk) return;
+        if (action === 'hand' && !(event.target as Element).closest('button')) return back();
+        if (action || event.target !== event.currentTarget) return;
+        const { choice, tool } = read();
+        if (tool) return;
+        if (choice.targeting) cancelTarget();
+        else if (choice.ids.length || choice.five) clearSelection();
+      }}
       className="relative flex min-h-0 items-center justify-center"
     >
       {!spread && (picking ? <PairSpread /> : <PublicHands />)}

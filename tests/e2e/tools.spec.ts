@@ -93,9 +93,13 @@ test('known cards are exposed only in their panel, even after restore', async ({
   const next = await invoke(page, 'select', { revision: before.revision, cards: ['h1'] });
   expect((await invoke(page, 'play', { revision: next.revision })).ok).toBe(true);
   await expect(page.locator('#topCards')).toHaveAccessibleName('已知牌顶');
+  const visible = await invoke(page);
+  expect(visible).toHaveProperty('reveal');
   await page.locator('#stage #topCards > [title]').first().tap();
-  await expect(page.locator('[role=dialog], [data-sheet]')).toHaveCount(0);
-  const view = await invoke(page);
+  await expect(page.locator('[role=dialog], [data-sheet], #topCards')).toHaveCount(0);
+  const hidden = await invoke(page);
+  expect(hidden).not.toHaveProperty('reveal');
+  const view = await invoke(page, 'panel', { revision: hidden.revision, mode: 'memory' });
   expect(view).toHaveProperty('reveal');
   const closed = await invoke(page, 'panel', { revision: view.revision, mode: 'close' });
   expect(closed).not.toHaveProperty('reveal');

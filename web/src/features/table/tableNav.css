@@ -176,3 +176,21 @@
     }
   }
 }
+
+@layer utilities {
+  .table-nav[data-folded] [data-tool='game'] {
+    width: auto;
+    min-width: 112px;
+  }
+  .table-nav[data-folded]:not(:has(:focus-visible)) [data-tool]:not([data-tool='game']) {
+    display: none;
+  }
+  .table-nav[data-folded]:has(:focus-visible) [data-tool='game'] {
+    min-width: 0;
+    width: var(--tool-button);
+  }
+  .table-nav[data-folded]:has(:focus-visible) [data-tool='game'] span {
+    font-size: 0;
+    gap: 0;
+  }
+}

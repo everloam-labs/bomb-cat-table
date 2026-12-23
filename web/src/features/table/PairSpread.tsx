@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react';
-import { useDrag } from '@use-gesture/react';
+import { usePairGesture } from './usePairGesture';
 import {
   animate,
   motion,
@@ -33,12 +33,14 @@ interface Fan {
 
 interface FanSize extends SpreadSize {
   homes?: Map<number, SpreadPose>;
+  left?: number;
 }
 
 interface Slot extends Fan {
   index: number;
   size: MotionValue<FanSize>;
   sweep: MotionValue<number>;
+  pull: MotionValue<number>;
   preview: ReturnType<typeof useCardPreview>;
 }
 
@@ -51,6 +53,7 @@ function PairCard({
   closing,
   size,
   sweep,
+  pull,
   preview,
 }: Slot) {
   const chosen = slot === index;
@@ -59,7 +62,8 @@ function PairCard({
     const span = size.get();
     const offset = count > 1 ? (span.travel * index) / (count - 1) : 0;
     const home = card && span.homes?.get(card.id);
-    return spreadTransform(span, offset, sweep.get(), 0, home);
+    const pose = spreadTransform(span, offset, sweep.get(), 0, home);
+    return chosen && pull.get() ? 'translateY(' + pull.get() + 'px) ' + pose : pose;
   });
   const opacity = useTransform(() => (card ? Number(!!size.get().homes) : clamp(sweep.get() * 8)));
   const hovered = interactive && preview.active === index;
@@ -75,7 +79,7 @@ function PairCard({
       onClick={() => stageSteal(index)}
       className={clsx(
         'group absolute top-0 left-0 w-(--slot) touch-none rounded-[9%] focus-visible:outline-none',
-        chosen && 'z-10',
+        chosen && 'pointer-events-none z-10',
         closing && chosen && 'invisible',
       )}
       style={{ transform, opacity }}
@@ -84,7 +88,7 @@ function PairCard({
         pose={{ x: 0, y: chosen ? '-22%' : hovered ? '-7%' : '0%', rotate: 0, scale: 1 }}
         className={clsx(
           'relative shadow-xl',
-          chosen && 'ring-3 ring-gold shadow-[0_0_22px_#ffc14099]',
+          chosen && 'pointer-events-auto! ring-3 ring-gold shadow-[0_0_22px_#ffc14099]',
         )}
       >
         {card ? (
@@ -143,6 +147,7 @@ function PairFan(props: Fan) {
       }
       size.set({
         homes,
+        left: box.left,
         compact: true,
         width,
         travel: Math.max(0, box.width - width),
@@ -167,16 +172,11 @@ function PairFan(props: Fan) {
     return () => motion.stop();
   }, [closing, reduced, sweep]);
 
-  useDrag(
-    ({ xy: [x], canceled }) => {
-      const el = row.current;
-      if (!el || canceled) return;
-      const rect = el.getBoundingClientRect();
-      const { width, travel } = size.get();
-      if (travel) stageSteal(Math.round(clamp((x - rect.left - width / 2) / travel) * (count - 1)));
-    },
-    { target: row, enabled: interactive, axis: 'x', filterTaps: true, pointer: { keys: false } },
-  );
+  const { pull, events } = usePairGesture(row, interactive, (x) => {
+    const { left, width, travel } = size.get();
+    if (left !== undefined && travel)
+      return Math.round(clamp((x - left - width / 2) / travel) * (count - 1));
+  });
 
   return (
     <div
@@ -198,6 +198,7 @@ function PairFan(props: Fan) {
     >
       <div
         ref={row}
+        {...events}
         className="relative h-[calc(1.45*var(--slot))] w-full translate-y-[16%] touch-none"
         style={{ maxWidth: 'calc(var(--slot) * ' + span + ')' }}
       >
@@ -208,6 +209,7 @@ function PairFan(props: Fan) {
             index={index}
             size={size}
             sweep={sweep}
+            pull={pull}
             preview={preview}
           />
         ))}

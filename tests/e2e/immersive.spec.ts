@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, sessions, restore, load, lastMoves, tapCard } from './fixtures';
+import { test, expect, sessions, restore, load, lastMoves, tapCard, revealTools } from './fixtures';
 
 const rules: { keys: string[] } = require('../../dist/engine.js');
 
@@ -99,6 +99,7 @@ test('a private order stays on the felt through rotations, swaps, audio settings
   await cards.last().tap();
   const first = cards.first().locator('[data-type]');
   await expect(first).toHaveAttribute('data-type', c.type);
+  await revealTools(page);
   await page.locator('[data-tool=audio]').tap();
   await expect(page.locator('#arena > #tableDropdown[data-felt-tool]')).toBeVisible();
   await expect(first).toBeHidden();
@@ -147,16 +148,13 @@ test('a long hand folds without discarding its draft or playing any card', async
     await expect(page.locator('#hand')).toBeHidden();
     await expect(spread.locator('[data-type]').first()).toBeInViewport();
   }
-  const previous = spread.getByRole('button', { name: '上一组牌' });
-  const next = spread.getByRole('button', { name: '下一组牌' });
-  await expect(previous).toBeDisabled();
-  await expect(next).toBeEnabled();
+  await expect(spread.getByRole('button', { name: /上一组牌|下一组牌/ })).toHaveCount(0);
   const row = spread.locator(':scope > div').first();
-  await row.evaluate((el) => (el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2));
-  await expect(previous).toBeEnabled();
-  await expect(next).toBeEnabled();
+  await expect.poll(() => row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(1);
   await row.evaluate((el) => (el.scrollLeft = el.scrollWidth));
-  await expect(next).toBeDisabled();
+  await expect
+    .poll(() => row.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft))
+    .toBeLessThan(1);
   const last = spread
     .locator('button')
     .filter({ has: page.locator('[data-type]') })
@@ -228,6 +226,7 @@ test('a delayed defuse takes the central space from a tool before unlocking conf
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await restore(page, 378, 'dbdbb');
+  await revealTools(page);
   await page.locator('[data-tool=rules]').tap();
   await expect(page.locator('[data-felt-tool]')).toBeVisible();
   await page.locator('#draw').tap();

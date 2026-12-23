@@ -79,8 +79,8 @@ export function CodexCards({
   reader,
 }: {
   inline?: boolean;
-  onInspect?: (type: string) => void;
-  reader?: { type?: string; choose: (type?: string) => void };
+  onInspect?: (type: string, pages: string[]) => void;
+  reader?: { type?: string; choose: (type: string, pages: string[]) => void; close: () => void };
 }) {
   const [preview, setPreview] = useState<Preview>();
   const id = useId();
@@ -108,7 +108,7 @@ export function CodexCards({
               setPreview(undefined);
               if (reader) {
                 event.currentTarget.closest('[data-paper]')?.scrollTo({ top: 0 });
-                reader.choose();
+                reader.close();
               }
               setGroup(g);
             }}
@@ -135,7 +135,9 @@ export function CodexCards({
                   type={type}
                   caption={rules.C[type].hint}
                   selected={reader.type === type}
-                  onClick={() => reader.choose(reader.type === type ? undefined : type)}
+                  onClick={() =>
+                    reader.type === type ? reader.close() : reader.choose(type, group.types)
+                  }
                 />
               </figure>
             ) : (
@@ -155,7 +157,7 @@ export function CodexCards({
                     setPreview({ type, anchor: event.currentTarget });
                 }}
                 onBlur={() => setPreview(undefined)}
-                onClick={onInspect && (() => onInspect(type))}
+                onClick={onInspect && (() => onInspect(type, group.types))}
               />
             ),
           )}

@@ -1,0 +1,53 @@
+/* The original stock still owns the hit target while its packets move. */
+.table-scene:has([data-effect='shuffle']) #risk,
+.table-scene:has([data-covers-stock]) #stock {
+  opacity: 0;
+}
+
+/* Keep the public reveal legible without dimming the seats or controls. */
+.table-scene:has([data-effect='catomic'], [data-effect='search']) #stage .pile {
+  opacity: 0.18;
+}
+.table-scene:has([data-effect='catomic'], [data-effect='search']) #stage .pile > span:first-child {
+  visibility: hidden;
+}
+
+/* Fit the public row between seats and piles on phones. Reserve space for
+   the actor badge, risk label and stock shadow even with tall safe areas. */
+@media (width < 900px), (height < 600px) {
+  #stage:has([data-public-hands]) {
+    container: hand-space / size;
+    flex-direction: column;
+  }
+  @container hand-space (height < 285px) {
+    [data-public-hands] {
+      display: none;
+    }
+  }
+  @container hand-space (height >= 285px) {
+    [data-public-hands] + div .pile {
+      width: min(var(--stock), (100cqh - 204px) * 0.69);
+    }
+    [data-public-hands] + div #risk {
+      left: 50%;
+      translate: -50%;
+    }
+  }
+}
+
+/* Leave the original piles in place as flight anchors while reading the public faces. */
+#stage:has([data-discard-spread]) #centerPlay,
+.table-scene:has([data-discard-spread]) [data-effect='search'] {
+  visibility: hidden;
+}
+#stage :is(.pile:has(#stock), [data-public-hands], .defuse-notice),
+.play-log {
+  transition:
+    opacity 0.16s,
+    visibility 0.16s;
+}
+#stage:has([data-discard-spread]) :is(.pile:has(#stock), [data-public-hands], .defuse-notice),
+#stage:has([data-discard-spread]) + .play-log {
+  visibility: hidden;
+  opacity: 0;
+}

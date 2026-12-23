@@ -20,13 +20,12 @@ import { inspect } from '../../game/selection';
 import { Button } from '../../ui/Button';
 import { CardView } from '../../ui/CardView';
 import { CardDescription, CodexCards } from '../panels/CodexCards';
+import { useCatalogPaging } from '../panels/useCatalogPaging';
 import { RuleBook } from '../panels/Reference';
 import { AudioSettings, ComputerSettings, GameSettings, Takeover } from '../panels/Settings';
 
 function ToolBody({ tool }: { tool: TableTool }) {
   switch (tool) {
-    case 'codex':
-      return <CodexCards onInspect={(card) => inspect(card, 'reference')} />;
     case 'rules':
       return <RuleBook />;
     case 'audio':
@@ -50,6 +49,7 @@ interface Reader {
 
 function Dropdown({ tool, title, slim, listMounted, backToList }: Reader) {
   const card = useGame((x) => x.tool?.card);
+  const paging = useCatalogPaging(tool === 'codex' && listMounted ? card : undefined, inspect);
   const reduced = useReducedMotion();
   const scroll =
     'min-h-0 overflow-y-auto overscroll-contain px-3 py-2 text-sm leading-relaxed focus-visible:-outline-offset-4 desk:px-4 desk:py-3 flat:py-1 compact:py-1 [scrollbar-color:var(--color-gold)_transparent] [scrollbar-width:thin]';
@@ -105,16 +105,17 @@ function Dropdown({ tool, title, slim, listMounted, backToList }: Reader) {
       </header>
       {listMounted && (
         <div hidden={!!card} tabIndex={0} className={scroll}>
-          <ToolBody tool={tool} />
+          {tool === 'codex' ? <CodexCards onInspect={paging.inspect} /> : <ToolBody tool={tool} />}
         </div>
       )}
       {card && (
         <div
           key={card}
+          {...paging.bind()}
           tabIndex={0}
           className={clsx(
             scroll,
-            'flex items-start',
+            'flex items-start touch-pan-y desk:touch-auto',
             slim
               ? 'flex-1 gap-2 px-2! py-1! leading-snug flat:gap-1 flat:px-1!'
               : 'gap-3 desk:gap-4',
@@ -223,6 +224,8 @@ function ToolPanel({
 }
 
 export const TableNav = memo(function TableNav() {
+  const layout = useLayoutMode();
+  const turn = useGame((x) => (layout !== 'desk' ? x.table?.s.turn : undefined));
   const online = useGame((x) => !!x.room);
   const speed = useGame((x) => (x.fast ? 4 : x.speed));
   const tool = useGame((x) => x.tool?.kind);
@@ -252,6 +255,7 @@ export const TableNav = memo(function TableNav() {
       <nav
         ref={nav}
         aria-label="牌桌设置"
+        data-folded={layout !== 'desk' && !current ? '' : undefined}
         className="table-nav absolute z-20 flex items-center rounded-2xl border border-gold/50 bg-ink/95 p-0.5 shadow-lg"
       >
         {items.map(({ key, icon: Icon, name, title }) => (
@@ -267,8 +271,17 @@ export const TableNav = memo(function TableNav() {
             onClick={() => patch({ tool: tool === key ? undefined : { kind: key } })}
             className="h-9 phone:h-[41px] tablet:h-11 w-(--tool-button) flex-col gap-0.5! rounded-xl border-0! bg-transparent! text-xs leading-none shadow-none! hover:bg-white/10! aria-expanded:bg-gold! aria-expanded:text-ink! desk:w-auto desk:flex-row desk:gap-1.5! desk:px-3 desk:text-sm flat:size-8"
           >
-            <Icon aria-hidden className="size-[17px] desk:size-[18px]" />
-            <span className="flat:hidden">{name}</span>
+            {key === 'game' && turn && !current ? (
+              <span className="flex items-center gap-2 px-2 text-sm font-bold whitespace-nowrap text-gold flat:text-xs">
+                第 {turn} 回合
+                <Icon aria-hidden size={17} />
+              </span>
+            ) : (
+              <>
+                <Icon aria-hidden className="size-[17px] desk:size-[18px]" />
+                <span className="flat:hidden">{name}</span>
+              </>
+            )}
             {key === 'speed' && (
               <span className="hidden text-xs opacity-80 desk:inline">{speed}×</span>
             )}

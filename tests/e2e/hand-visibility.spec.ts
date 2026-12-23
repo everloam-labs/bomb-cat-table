@@ -1,6 +1,6 @@
 import type { Locator, Page, WebSocketRoute } from '@playwright/test';
 import type { Room, State } from '../../web/src/game/types';
-import { test, expect, restore, tapCard, lastMoves } from './fixtures';
+import { loadLongHand, test, expect, restore, tapCard, lastMoves } from './fixtures';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const types = (cards: Locator) =>
@@ -238,4 +238,28 @@ test('solo AI only sees public names after consent, including newly drawn cards'
   );
   expect(player).not.toHaveProperty('h');
   expect(player).not.toHaveProperty('known');
+});
+
+test('scrollable rows line up the first face even when the last row is shorter', async ({
+  page,
+}) => {
+  await loadLongHand(page);
+  await page.locator('#spread').tap();
+  const faces = page.getByRole('group', { name: '展开的手牌' }).locator('[data-type]');
+  await expect(faces).toHaveCount(13);
+  const positions = () =>
+    faces.evaluateAll((cards) => {
+      const start = cards[0].getBoundingClientRect().left;
+      const right = cards[0].closest('[role=group]')!.getBoundingClientRect().right;
+      const boxes = cards.map((card) => card.getBoundingClientRect());
+      return {
+        aligned: boxes.filter((b) => Math.abs(b.left - start) < 1).length,
+        shown: boxes.filter((b) => b.left >= start - 1 && b.right <= right + 1).length,
+      };
+    });
+  await expect.poll(positions).toEqual({ aligned: 3, shown: 9 });
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect.poll(async () => (await positions()).aligned).toBe(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(positions).toEqual({ aligned: 3, shown: 9 });
 });

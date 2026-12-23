@@ -147,7 +147,15 @@ function Emotes() {
   );
 }
 
-export const Self = memo(function Self({ target }: { target?: TargetCue }) {
+export const Self = memo(function Self({
+  target,
+  spread,
+  expanded,
+}: {
+  target?: TargetCue;
+  spread?: () => void;
+  expanded?: boolean;
+}) {
   const table = useTable(),
     { s } = table;
   const speaking = useGame((x) => x.speaking.has(x.room?.mySeat ?? 0));
@@ -164,6 +172,23 @@ export const Self = memo(function Self({ target }: { target?: TargetCue }) {
         {bombed > 0 && <BombMark count={bombed} name="你" self />}
         {target && <TargetBadge cue={target} highlight />}
         <Sticker seat={0} />
+        {spread && (
+          <button
+            type="button"
+            id="spread"
+            aria-label={expanded ? '我的手牌' : '展开手牌'}
+            aria-expanded={expanded}
+            onClick={spread}
+            className="absolute -inset-y-1.5 -left-1.5 right-0 rounded-xl"
+          >
+            <span
+              aria-hidden
+              className="absolute bottom-0 left-0 rounded-full border border-gold/60 bg-ink px-1 text-[10px] leading-3 font-bold text-gold"
+            >
+              {s.p[0].h.length}
+            </span>
+          </button>
+        )}
       </div>
       <Emotes />
       <MusicToggle />

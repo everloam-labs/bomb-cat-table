@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLayoutMode } from '../../app/desktop';
 import { trading } from '../../game/transfers';
@@ -23,21 +24,28 @@ export function Seconds() {
   return deadline ? text : null;
 }
 
-type Action = { label: ReactNode; run: () => void; id?: string; disabled?: boolean };
+type Action = {
+  label: ReactNode;
+  run: () => void;
+  id?: string;
+  disabled?: boolean;
+  quiet?: boolean;
+};
 interface BarProps {
+  guide?: ReactNode;
   primary?: Action;
   tone?: 'mint' | 'gold' | 'danger';
   left?: Action;
   right?: Action;
   hint?: ReactNode;
 }
-export function ActionBar({ primary, tone = 'gold', left, right, hint }: BarProps) {
+export function ActionBar({ guide, primary, tone = 'gold', left, right, hint }: BarProps) {
   const busy = useGame(
     (x) => trading(x.transfer) || x.waiting || x.paused || (!!x.room && x.link !== 'open'),
   );
   const inline = useLayoutMode() !== 'desk';
   const notice = useGame((x) => (inline ? x.toast : ''));
-  const passive = !primary && !left && !right;
+  const passive = !guide && !primary && !left && !right;
   const empty = passive && hint == null;
   function item(action: Action, main = false) {
     return (
@@ -45,7 +53,13 @@ export function ActionBar({ primary, tone = 'gold', left, right, hint }: BarProp
         id={action.id}
         disabled={busy || action.disabled}
         size="custom"
-        className={main ? 'main-action' : 'alt-action'}
+        className={clsx(
+          main ? 'main-action' : 'alt-action',
+          inline &&
+            main &&
+            (action.quiet || action.disabled) &&
+            'border-transparent! bg-none! bg-transparent! px-1! text-sm! text-gold! shadow-none! disabled:opacity-75 flat:text-xs!',
+        )}
         tone={main ? tone : 'wood'}
         onClick={action.run}
       >
@@ -64,6 +78,7 @@ export function ActionBar({ primary, tone = 'gold', left, right, hint }: BarProp
       >
         {/* Reserve the same responsive height while the opening hand is in flight. */}
         {passive && <span className="main-action" />}
+        {guide}
         {left && item(left)}
         {primary && item(primary, true)}
         {right && item(right)}

@@ -1,25 +1,15 @@
-import { smooth, spreadTransform, type SpreadSize } from './spreadMotion';
+import { smooth, spreadTransform, discardLayout, spreadPose } from './spreadMotion';
 import type { discardPose } from './cardMotion';
 
 const reach = 0.32;
-const arcHeight = 1.94;
-const tiltedWidth = 1.3;
-const header = 42;
 
 export function discardFan(bounds: DOMRect, pile: DOMRect, count: number) {
-  const height = bounds.height - header;
-  const room = bounds.width - 24;
-  const width = Math.min(164, pile.width * 1.16, height / arcHeight, room / 3.4);
-  // Keep the exposed titles readable. Extra cards extend the strip without
-  // changing the size of a face or flattening the visible arc.
-  const span = room - tiltedWidth * width;
-  const step = Math.min(width * 1.02, Math.max(26, width * 0.46, span / Math.max(1, count - 1)));
-  const length = Math.max(0, count - 1) * step;
-  const travel = Math.min(length, span);
-  const size: SpreadSize = { compact: false, width, travel, start: 0, stockY: 0, scale: 1 };
-  const space = (height - arcHeight * width) / 2;
-  const left = (bounds.width - travel) / 2;
-  const top = header + space + 1.06 * width;
+  const { size, step, width, left, space, top, overflow } = discardLayout(
+    bounds.width,
+    bounds.height,
+    pile.width,
+    count,
+  );
   const stack = {
     x: pile.left + pile.width / 2 - bounds.left - left,
     y: pile.top + pile.height / 2 - bounds.top - top,
@@ -31,16 +21,18 @@ export function discardFan(bounds: DOMRect, pile: DOMRect, count: number) {
       left: left + index * step,
       target: index * step,
       indexed: step < width * 0.95 && index !== count - 1,
-      prepareAt: (reach * 0.72 * (index + 1)) / count,
     };
   }
-  const overflow = Math.round(length - travel);
-  const resting = (target: number) =>
-    `translateX(${-target}px) ${spreadTransform(size, target, 1)}`;
+  const resting = (target: number) => {
+    const { y, angle } = spreadPose(size, target, 1);
+    return `translate3d(0,${y}px,0) rotate(${angle}deg)`;
+  };
   return {
     stack,
+    reach,
+    resting,
     leftEdge: resting(0),
-    rightEdge: resting(travel),
+    rightEdge: resting(size.travel),
     slot,
     size,
     width,
@@ -69,6 +61,7 @@ export function discardTransform(
   if (progress === 1) {
     if (x <= 0) return fan.leftEdge;
     if (x >= size.travel) return fan.rightEdge;
+    return fan.resting(x);
   }
   const sweep = smooth((progress - reach) / (1 - reach));
   if (

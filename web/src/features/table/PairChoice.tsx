@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLayoutMode } from '../../app/desktop';
 import { useGame, useTable } from '../../app/store';
 import { rules } from '../../game/core';
-import { submit } from '../../game/round';
-import { stageSteal, threatenedCard } from '../../game/selection';
+import { confirmSteal, stageSteal, threatenedCard } from '../../game/selection';
 import { PlayerName } from '../../ui/PlayerName';
 import { ActionBar } from './ActionBar';
 
@@ -24,6 +24,8 @@ export function PairChoice() {
   const { target, slot } = s.pending!;
   const local = useGame((x) => x.choice.stealSlot);
   const count = s.p[target!].h.length;
+  const desk = useLayoutMode() === 'desk';
+  const arrows = desk && count > 1;
   const picked = local ?? slot;
   if (s.actor || s.p[0].takeover) {
     const card = threatenedCard(s);
@@ -51,13 +53,12 @@ export function PairChoice() {
   });
   return (
     <ActionBar
-      left={count > 1 ? step(-1) : undefined}
-      right={count > 1 ? step(1) : undefined}
+      left={arrows ? step(-1) : undefined}
+      right={arrows ? step(1) : undefined}
       primary={{
         label: '确认抽走',
         disabled: slot == null || picked !== slot,
-        run: () =>
-          slot != null && submit({ action: 'steal', slot, serial: s.serial, roundId: s.roundId }),
+        run: () => slot != null && confirmSteal(slot),
       }}
       hint={
         <span aria-live="polite">
@@ -70,7 +71,13 @@ export function PairChoice() {
               ' / ' +
               count +
               ' 张' +
-              (count > 1 ? ' · 确认前可以换选' : '')}
+              (!desk
+                ? picked === slot
+                  ? ' · 下拉选中的牌抽走'
+                  : ' · 等待同步'
+                : count > 1
+                  ? ' · 确认前可以换选'
+                  : '')}
         </span>
       }
     />

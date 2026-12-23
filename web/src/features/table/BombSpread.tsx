@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
   animate,
   motion,
@@ -153,7 +153,7 @@ function SpreadCard({ track, index }: { track: Track; index?: number }) {
   );
 }
 
-export function BombSpread(props: Spread) {
+export const BombSpread = memo(function BombSpread(props: Spread) {
   const row = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const size = useMotionValue({
@@ -233,4 +233,4 @@ export function BombSpread(props: Spread) {
       <SpreadCard track={track} />
     </div>
   );
-}
+});

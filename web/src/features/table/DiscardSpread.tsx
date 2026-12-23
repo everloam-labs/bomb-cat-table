@@ -8,67 +8,15 @@ import {
   usePresence,
   useReducedMotion,
   useTransform,
-  type MotionValue,
 } from 'motion/react';
 import { patch, read, useGame, useTable } from '../../app/store';
 import { rules } from '../../game/core';
-import { CardView } from '../../ui/CardView';
-import { discardPose, discardTop, stackAngle } from './cardMotion';
-import { discardFan, discardTransform, type DiscardFan } from './discardFan';
-
-interface FaceProps {
-  type: string;
-  start?: ReturnType<typeof discardPose>;
-  fan: DiscardFan;
-  index: number;
-  progress: MotionValue<number>;
-  scroll: MotionValue<number>;
-}
-
-function Face({ type, start, fan, index, progress, scroll }: FaceProps) {
-  const slot = useMemo(() => fan.slot(index), [fan, index]);
-  // Paint the exposed faces immediately. Build the buried artwork in small
-  // batches while the packet moves left, before the first slot is uncovered.
-  const [ready, prepare] = useState(
-    () => !!start || !slot.indexed || progress.get() >= slot.prepareAt,
-  );
-  useLayoutEffect(() => {
-    if (ready) return;
-    return progress.on('change', (t) => {
-      if (t >= slot.prepareAt) prepare(true);
-    });
-  }, [ready, progress, slot.prepareAt]);
-  // Set the pose in the scroll callback so Motion can batch the DOM writes
-  // without scheduling a separate calculation per card on the next frame.
-  const transform = useMotionValue(
-    discardTransform(fan, slot, start, progress.get(), scroll.get()),
-  );
-  useLayoutEffect(() => {
-    const update = () =>
-      transform.set(discardTransform(fan, slot, start, progress.get(), scroll.get()));
-    update();
-    const move = scroll.on('change', update);
-    const open = progress.on('change', update);
-    return () => {
-      move();
-      open();
-    };
-  }, [fan, slot, start, progress, scroll, transform]);
-  if (!ready) return null;
-  return (
-    <motion.span
-      className="absolute -translate-1/2"
-      style={{ left: slot.left, top: fan.top, width: fan.width, transform }}
-    >
-      <CardView type={type} indexed={slot.indexed} />
-    </motion.span>
-  );
-}
+import { DiscardRow } from './DiscardRow';
+import { discardFan, type DiscardFan } from './discardFan';
 
 export function DiscardSpread() {
   const { s } = useTable();
   const { discard } = s;
-  const { first, base, faces } = discardTop(s);
   const count = discard.length;
   const [present, remove] = usePresence();
   const reduced = useReducedMotion();
@@ -225,23 +173,7 @@ export function DiscardSpread() {
             className="relative block h-full overflow-clip"
             style={{ width: `calc(100% + ${fan.overflow}px)` }}
           >
-            {discard.map(({ type, id }, i) => (
-              <Face
-                key={id}
-                type={type}
-                start={
-                  i < base
-                    ? undefined
-                    : i < first
-                      ? { angle: stackAngle(i - base), dx: 0, scale: 1 }
-                      : discardPose(faces.length - count + i, faces.length)
-                }
-                fan={fan}
-                index={i}
-                progress={progress}
-                scroll={scroll}
-              />
-            ))}
+            <DiscardRow state={s} fan={fan} scroll={scroll} progress={progress} />
           </span>
         )}
       </span>

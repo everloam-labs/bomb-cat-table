@@ -27,6 +27,26 @@ export function stageSteal(slot: number) {
   patch({ choice: { ...choice, stealSlot: slot } });
 }
 
+export function confirmedPick() {
+  const { table, choice } = read();
+  const s = table?.s;
+  if (
+    s?.phase !== 'steal' ||
+    s.actor ||
+    s.p[0].takeover ||
+    choice.stealSlot !== undefined ||
+    blocked()
+  )
+    return;
+  return s.pending?.slot ?? undefined;
+}
+
+export function confirmSteal(slot: number) {
+  const s = read().table?.s;
+  if (!s || confirmedPick() !== slot) return false;
+  return submit({ action: 'steal', slot, serial: s.serial, roundId: s.roundId });
+}
+
 export function stageReclaim(value?: number) {
   const panel = read().panels.at(-1);
   if (panel?.kind === 'reclaim' && panel.value !== value) updatePanel({ value });
@@ -130,10 +150,12 @@ export function pick(card: Card) {
 }
 export function chooseTarget(aim: number) {
   const { table, choice, panels } = read();
-  if (!table || !choice.targeting || blocked()) return;
+  if (!table || blocked() || !table.humanAction() || table.s.phase !== 'turn') return;
+  const quick = !choice.targeting;
+  if (quick && (desktop.matches || choice.five || panels.length)) return;
   const key = rules.classify(selected(table, choice.ids));
-  if (!key || !table.targets(key).includes(aim)) return;
-  patch({ choice: { ...choice, aim } });
+  if (!key || !rules.needsTarget(key) || !table.targets(key).includes(aim)) return;
+  patch({ choice: { ...choice, targeting: true, aim }, ...(quick && { tool: persistentTool() }) });
   if (key === 'triple' && !choice.wanted && panels.at(-1)?.kind !== 'wanted') open('wanted');
 }
 export function chooseWanted(type: string) {

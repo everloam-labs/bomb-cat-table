@@ -1,5 +1,14 @@
 import type { Page } from '@playwright/test';
-import { expect, handCard, lastMoves, load, restore, sessions, test } from './fixtures';
+import {
+  expect,
+  handCard,
+  lastMoves,
+  load,
+  restore,
+  sessions,
+  test,
+  revealTools,
+} from './fixtures';
 
 const rules = require('../../dist/engine.js');
 
@@ -58,6 +67,7 @@ test('reading a discard survives the next bot replacing it on the table', async 
 test('the last draw keeps the open catalogue at the same reading position', async ({ page }) => {
   await pauseBeforeBots(page);
   await restore(page, 8, 'dbbbdbbdi');
+  await revealTools(page);
   await page.locator('[data-tool=codex]').tap();
   const reader = page.locator('#tableDropdown [tabindex="0"]');
   const offset = await reader.evaluate((el) => {
@@ -113,6 +123,7 @@ test('moving on while reading discards a pending view of the old deck', async ({
   await handCard(page, 'future').tap();
   await page.locator('#play').tap();
   await expect(page.locator('#tableDropdown')).toHaveCount(0);
+  await revealTools(page);
   await page.locator('[data-tool=rules]').tap();
   await page.clock.runFor(1000);
   await expect(page.locator('#hintline')).toContainText('牌顶已知');

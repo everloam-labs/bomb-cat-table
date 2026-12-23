@@ -1,4 +1,5 @@
-import { test, expect, restore } from './fixtures';
+import { centerOf, dragAcross } from './touch';
+import { test, expect, restore, revealTools } from './fixtures';
 const rules = require('../../dist/engine.js');
 const { CODEX_GROUPS: groups } = require('../../shared/card-meta.js');
 
@@ -83,6 +84,7 @@ for (const [width, height, n] of [
       await expect(page.locator('#faces')).toBeVisible();
       await page.locator('#faces button').first().tap();
       await expect(page.locator('#self [alt]:not([alt=""])')).toBeVisible();
+      await revealTools(page);
       await page.getByRole('button', { name: '电脑设置' }).tap();
       const dropdown = page.locator('[data-table-dropdown]');
       await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -91,6 +93,7 @@ for (const [width, height, n] of [
         'aria-pressed',
         'true',
       );
+      await revealTools(page);
       await page.getByRole('button', { name: '声音设置' }).tap();
       await expect(dropdown.getByRole('button', { name: '背景音乐开关' })).toHaveAttribute(
         'aria-pressed',
@@ -118,6 +121,7 @@ test(
     await page.reload();
     await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
 
+    await revealTools(page);
     await page.getByRole('button', { name: '声音设置' }).tap();
     const menu = page.getByRole('region', { name: '声音设置' });
     const music = menu.getByRole('button', { name: '背景音乐开关' });
@@ -126,6 +130,7 @@ test(
       await expect(menu.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
     }
     await music.tap();
+    await revealTools(page);
     await page.getByRole('button', { name: '声音设置' }).tap();
     await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
     await shortcut.press('Space');
@@ -156,4 +161,25 @@ test('opening and restarting reserve the controls until the deal finishes', asyn
   await page.getByText('换人数').tap();
   await page.getByRole('button', { name: /开始 .* 人局/ }).tap();
   await checkOpening();
+});
+
+test('a seat sweep commits on release and a cancelled or vertical sweep keeps the roster', async ({
+  page,
+  browserName,
+}) => {
+  await page.goto('/');
+  const sizes = page.locator('#lobbySeats');
+  const at = (n: number) => centerOf(sizes.getByRole('button', { name: n + ' 人局' }));
+  const first = await at(2),
+    last = await at(8);
+  const current = sizes.locator('[aria-pressed=true]');
+  await dragAcross(page, first, { x: last.x, y: last.y + 90 });
+  if (browserName === 'chromium') await dragAcross(page, first, last, 6, true);
+  await expect(current).toHaveAccessibleName('4 人局');
+  await dragAcross(page, first, last);
+  await expect(page.locator('#lobbyStart')).toHaveText('开始 8 人局');
+  await dragAcross(page, last, first);
+  await expect(current).toHaveAccessibleName('2 人局');
+  await sizes.getByRole('button', { name: '5 人局' }).tap();
+  await expect(current).toHaveAccessibleName('5 人局');
 });

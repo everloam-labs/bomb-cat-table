@@ -1,12 +1,12 @@
-import { useRef, useState } from 'react';
+import { TouchOrder } from './TouchOrder';
+import { useRef, useState, type ReactNode } from 'react';
 import { motion, Reorder, useReducedMotion } from 'motion/react';
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import clsx from 'clsx';
 import { useLayoutMode } from '../../app/desktop';
-import { useGame, useTable } from '../../app/store';
+import { back, useGame, useTable } from '../../app/store';
 import { rules } from '../../game/core';
 import { stageOrder } from '../../game/selection';
-import { Button } from '../../ui/Button';
 import { RevealCard, useRevealedCount } from './RevealCard';
 
 export type Future = 'memory' | 'order';
@@ -53,11 +53,12 @@ export function TopCards({ mode }: { mode: Future }) {
   const [picked, setPicked] = useState<number>();
   const movable = order.length > 1;
   const revealed = useRevealedCount(cards.length);
+  const original = useRef<number[]>([]);
   const strip = useRef<HTMLUListElement>(null);
 
   function reorder(next: number[]) {
     setPicked(undefined);
-    stageOrder(next);
+    if (next.some((id, i) => order[i] !== id)) stageOrder(next);
   }
 
   // Reorder advances one neighbour per frame. A fast release can cross two
@@ -88,7 +89,30 @@ export function TopCards({ mode }: { mode: Future }) {
     else swap(order.indexOf(picked), index);
   }
 
+  function face(id: number, i: number, wrap: (child: ReactNode) => ReactNode = (child) => child) {
+    const { type } = cards.find((c) => c.id === id)!;
+    const name = i < revealed ? rules.name(type) : '牌背';
+    return (
+      <button
+        type="button"
+        disabled={!movable}
+        aria-pressed={picked === id}
+        aria-label={position(i) + '，' + name}
+        className="block w-full touch-none rounded-[8%] enabled:cursor-grab enabled:hover:brightness-105 enabled:active:cursor-grabbing"
+        onClick={() => choose(i)}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+          event.preventDefault();
+          const to = i + (event.key === 'ArrowLeft' ? -1 : 1);
+          if (to >= 0 && to < order.length) swap(i, to);
+        }}
+      >
+        {wrap(<RevealCard revealed={revealed} type={type} index={i} selected={picked === id} />)}
+      </button>
+    );
+  }
   if (mode === 'memory') {
+    const Face = desk ? 'div' : 'button';
     return (
       <div
         id="topCards"
@@ -99,10 +123,24 @@ export function TopCards({ mode }: { mode: Future }) {
       >
         <Positions revealed={revealed} count={cards.length} />
         {cards.map((card, i) => (
-          <div key={card.id} className="w-(--stock)" title={rules.C[card.type].note}>
+          <Face
+            key={card.id}
+            className="block w-(--stock)"
+            title={i < revealed ? rules.C[card.type].note : undefined}
+            {...(desk
+              ? {}
+              : {
+                  onClick: back,
+                  'aria-label':
+                    position(i) +
+                    '，' +
+                    (i < revealed ? rules.name(card.type) : '牌背') +
+                    '，轻点收起',
+                })}
+          >
             <span className="sr-only">{position(i)}</span>
             <RevealCard revealed={revealed} type={card.type} index={i} />
-          </div>
+          </Face>
         ))}
       </div>
     );
@@ -111,68 +149,37 @@ export function TopCards({ mode }: { mode: Future }) {
   return (
     <div id="topCards" data-peek="" role="group" aria-label="重排牌顶" className="relative">
       <Positions revealed={revealed} count={order.length} />
-      <Reorder.Group ref={strip} axis="x" values={order} onReorder={reorder} className={row}>
-        {order.map((id, i) => {
-          const { type } = cards.find((c) => c.id === id)!;
-          const name = rules.name(type);
-          return (
-            <Reorder.Item
-              value={id}
-              key={id}
-              className="relative w-(--stock) touch-none"
-              tabIndex={-1}
-              dragListener={movable}
-              onDragStart={() => setPicked(undefined)}
-              onDragEnd={(event, info) => {
-                if (event.type === 'pointercancel') return;
-                settle(id, 'clientX' in event ? event.clientX : info.point.x);
-              }}
-            >
-              <button
-                type="button"
-                disabled={!movable}
-                aria-pressed={picked === id}
-                aria-label={position(i) + '，' + name}
-                className="block w-full touch-none rounded-[8%] enabled:cursor-grab enabled:hover:brightness-105 enabled:active:cursor-grabbing"
-                onClick={() => choose(i)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-                  event.preventDefault();
-                  const to = i + (event.key === 'ArrowLeft' ? -1 : 1);
-                  if (to >= 0 && to < order.length) swap(i, to);
+      {!desk ? (
+        <TouchOrder className={row} order={order} onReorder={reorder} face={face} />
+      ) : (
+        <Reorder.Group ref={strip} axis="x" values={order} onReorder={reorder} className={row}>
+          {order.map((id, i) => {
+            return (
+              <Reorder.Item
+                value={id}
+                key={id}
+                className="relative w-(--stock) touch-none"
+                tabIndex={-1}
+                dragListener={movable}
+                dragMomentum={false}
+                onDragStart={() => {
+                  original.current = order;
+                  setPicked(undefined);
+                }}
+                onDragEnd={(event, info) => {
+                  if (event.type === 'pointercancel') {
+                    if (original.current.length) stageOrder(original.current);
+                    return;
+                  }
+                  settle(id, 'clientX' in event ? event.clientX : info.point.x);
                 }}
               >
-                <RevealCard revealed={revealed} type={type} index={i} selected={picked === id} />
-              </button>
-              {!desk && movable && (
-                <div
-                  className="mt-2 flex justify-center gap-0.5"
-                  onPointerDown={(e) => e.stopPropagation()}
-                >
-                  <Button
-                    size="compact"
-                    className="h-10! w-[min(45%,42px)] px-0! flat:h-8!"
-                    disabled={!i}
-                    aria-label={name + ' 左移'}
-                    onClick={() => swap(i, i - 1)}
-                  >
-                    <ChevronLeft size={18} />
-                  </Button>
-                  <Button
-                    size="compact"
-                    className="h-10! w-[min(45%,42px)] px-0! flat:h-8!"
-                    disabled={i === order.length - 1}
-                    aria-label={name + ' 右移'}
-                    onClick={() => swap(i, i + 1)}
-                  >
-                    <ChevronRight size={18} />
-                  </Button>
-                </div>
-              )}
-            </Reorder.Item>
-          );
-        })}
-      </Reorder.Group>
+                {face(id, i)}
+              </Reorder.Item>
+            );
+          })}
+        </Reorder.Group>
+      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { dragAcross } from './touch';
 import { test, expect, restore, sessions, lastMoves, handCard, tapCard, load } from './fixtures';
 
 test('select, inspect, cancel and play a targeted pair without accidental draws', async ({
@@ -70,7 +71,9 @@ test('reorder and keep known cards private after restoring the round', async ({ 
   const sheet = page.locator('#stage #tableChoices');
   await expect(sheet.locator('#topCards')).toHaveAccessibleName('重排牌顶');
   await expect(page.locator('[role=dialog], [data-sheet]')).toHaveCount(0);
-  await sheet.getByRole('button', { name: /右移/ }).first().tap();
+  await expect(sheet.getByRole('button', { name: /左移|右移/ })).toHaveCount(0);
+  await sheet.locator('#topCards button').first().tap();
+  await sheet.locator('#topCards button').nth(1).tap();
   await page.getByText('确认顺序').tap();
   await expect(page.locator('#hintline')).toContainText('牌顶已知');
   expect((await lastMoves(page)).at(-1)).toEqual(['alter', [ids[1], ids[0], ids[2]]]);
@@ -161,10 +164,12 @@ test('horizontal sweep forms a pair, then drag directly onto a valid opponent', 
   const first = (await twins.first().boundingBox())!,
     last = (await twins.last().boundingBox())!;
   const middle = first.y + first.height * 0.5;
-  await page.mouse.move(first.x + first.width * 0.5, middle);
-  await page.mouse.down();
-  await page.mouse.move(last.x + last.width * 0.5, middle, { steps: 10 });
-  await page.mouse.up();
+  await dragAcross(
+    page,
+    { x: first.x + first.width / 2, y: middle },
+    { x: last.x + last.width / 2, y: middle },
+    10,
+  );
   await expect(page.locator('#hand [aria-pressed=true]')).toHaveCount(2);
   await expect(page.locator('#tableDropdown')).toHaveCount(0);
   await page.getByText('说明', { exact: true }).tap();

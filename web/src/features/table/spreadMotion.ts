@@ -1,5 +1,7 @@
 import { spreadPose, type SpreadPose, type SpreadSize } from '../../../../shared/spread-motion.mjs';
 export {
+  spreadPose,
+  discardLayout,
   clamp,
   smooth,
   type SpreadPose,

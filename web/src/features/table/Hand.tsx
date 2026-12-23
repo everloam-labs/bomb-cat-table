@@ -18,6 +18,7 @@ const HandCard = memo(
     card,
     index,
     count,
+    scrollable,
     indexed,
     preview,
     offset,
@@ -25,6 +26,7 @@ const HandCard = memo(
     card: Card;
     index: number;
     count: number;
+    scrollable: boolean;
     indexed: boolean;
     preview: ReturnType<typeof useCardPreview>;
     offset: number;
@@ -34,7 +36,7 @@ const HandCard = memo(
     const incoming = useGame((x) => x.incoming === card.id);
     const swapping = useGame((x) => trading(x.transfer));
     const hidden = dealing || incoming || swapping;
-    const { drag, x, y, handlers } = useCardGesture(card);
+    const { drag, x, y, handlers } = useCardGesture(card, scrollable);
     const { angle, rise } = fanPose(index, count);
     const lifted = preview.active === card.id && !drag && !hidden;
     return (
@@ -59,7 +61,7 @@ const HandCard = memo(
             'hand-card group relative z-0 shrink-0 rounded-[8%] select-none focus-visible:outline-none',
             hidden && 'invisible',
             drag && 'opacity-30',
-            count > 6 ? 'touch-pan-x' : 'touch-none',
+            scrollable ? 'touch-pan-x' : 'touch-none',
           )}
           initial={false}
           layout="position"
@@ -97,6 +99,7 @@ const HandCard = memo(
     a.card.type === b.card.type &&
     a.index === b.index &&
     a.count === b.count &&
+    a.scrollable === b.scrollable &&
     a.indexed === b.indexed &&
     a.offset === b.offset &&
     (a.preview.active === a.card.id) === (b.preview.active === b.card.id),
@@ -107,7 +110,7 @@ export function Hand({ action }: { action?: TableAction }) {
   const cards = handOf(s);
   const returning = useGame((x) => !!x.transfer?.ownerCards);
   const onTable = returning || (s.phase === 'steal' && s.pending?.target === 0);
-  const { row, overlap, onScroll, previewOffset } = useHandRail(s);
+  const { row, scrollable, overlap, onScroll, previewOffset } = useHandRail(s);
   const preview = useCardPreview();
   const active = cards.findIndex((card) => card.id === preview.active);
   return (
@@ -144,6 +147,7 @@ export function Hand({ action }: { action?: TableAction }) {
               card={c}
               index={i}
               count={cards.length}
+              scrollable={scrollable}
               indexed={overlap && i < cards.length - 1}
               preview={preview}
               offset={previewOffset(i, active)}

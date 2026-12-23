@@ -1,3 +1,4 @@
+import { useLayoutMode } from '../../app/desktop';
 import { useState } from 'react';
 import { trading } from '../../game/transfers';
 import { selected } from '../../game/selection';
@@ -85,11 +86,21 @@ export function Table({ action }: { action?: TableAction | 'finish' }) {
 
 function Play({ action }: { action?: TableAction }) {
   const { s } = useTable();
+  const desk = useLayoutMode() === 'desk';
   const placement = usePlacementExit(action);
   const [drag, setDrag] = useState<DragTarget>();
   const effect = publicTarget(s);
   const aim = useGame((x) => x.choice.aim);
   const busy = useGame((x) => trading(x.transfer) || x.dealing || x.choice.targeting || x.waiting);
+  const canSpread =
+    !busy &&
+    s.phase !== 'steal' &&
+    s.p[0].h.length > (desk ? 4 : 0) &&
+    (!action || action === 'memory');
+  function spreadHand() {
+    if (action === 'memory') back();
+    open('hand');
+  }
   const title =
     action &&
     {
@@ -131,7 +142,13 @@ function Play({ action }: { action?: TableAction }) {
             action === 'placement' && 'flat:grid-cols-[auto_1fr] flat:[&_#spread]:hidden',
           )}
         >
-          <Self target={effect?.seat === 0 ? effect.cue : undefined} />
+          <Self
+            target={effect?.seat === 0 ? effect.cue : undefined}
+            expanded={action === 'hand'}
+            spread={
+              desk ? undefined : action === 'hand' ? back : canSpread ? spreadHand : undefined
+            }
+          />
           <div className="grid min-w-0 grid-cols-1 justify-items-center text-center leading-tight">
             <span
               role="status"
@@ -145,6 +162,9 @@ function Play({ action }: { action?: TableAction }) {
                     <span className="flex items-center gap-1 text-sm text-cream max-md:text-xs flat:hidden">
                       <Eye size={17} aria-hidden />
                       {action === 'hand' && s.p[0].publicHand ? '全桌可见' : '仅你可见'}
+                      {action === 'placement' && s.deck.length > 0 && (
+                        <span className="desk:hidden">· 横滑数字微调</span>
+                      )}
                     </span>
                   )}
                 </span>
@@ -154,24 +174,20 @@ function Play({ action }: { action?: TableAction }) {
             </span>
             {!action && <NextTurn />}
           </div>
-          <button
-            id="spread"
-            aria-label="展开手牌"
-            className="flex w-max items-center justify-self-end gap-1 rounded-full bg-black/30 px-2 py-1 text-xs text-cream phone:min-h-8 phone:border phone:border-gold/30 phone:text-gold disabled:invisible desk:gap-2 desk:px-4 desk:py-1.5 desk:text-base"
-            disabled={
-              busy ||
-              s.phase === 'steal' ||
-              s.p[0].h.length <= 4 ||
-              (!!action && action !== 'memory')
-            }
-            onClick={() => {
-              if (action === 'memory') back();
-              open('hand');
-            }}
-          >
-            <Layers size={14} />
-            展开
-          </button>
+          {desk ? (
+            <button
+              id="spread"
+              aria-label="展开手牌"
+              className="flex w-max items-center justify-self-end gap-1 rounded-full bg-black/30 px-2 py-1 text-xs text-cream phone:min-h-8 phone:border phone:border-gold/30 phone:text-gold disabled:invisible desk:gap-2 desk:px-4 desk:py-1.5 desk:text-base"
+              disabled={!canSpread}
+              onClick={spreadHand}
+            >
+              <Layers size={14} />
+              展开
+            </button>
+          ) : (
+            <span />
+          )}
         </div>
         <Commands action={action} />
       </section>

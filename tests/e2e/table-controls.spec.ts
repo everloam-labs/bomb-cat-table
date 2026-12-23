@@ -1,3 +1,4 @@
+import { centerOf, dragAcross } from './touch';
 import { expect, lastMoves, restore, tapCard, test } from './fixtures';
 import { privateRoom } from './private-room';
 
@@ -71,25 +72,30 @@ test('single-card nudges on a dense deck respect both edges, survive rotation an
   await page.setViewportSize({ width: 320, height: 568 });
   const game = await restore(page, 0, 'd', 8);
   const max = game.s.deck.length + 1;
-  const next = page.getByRole('button', { name: '靠近牌底一张' });
-  const prev = page.getByRole('button', { name: '靠近牌顶一张' });
+  await expect(page.getByRole('button', { name: /靠近牌/ })).toHaveCount(0);
   const slider = page.getByRole('slider');
+  const caption = page.locator('[data-fine-depth]');
+  const slide = async (dx: number) => {
+    const pt = await centerOf(caption);
+    await dragAcross(page, pt, { ...pt, x: pt.x + dx }, 3);
+  };
   await page.getByText('牌底', { exact: true }).tap();
-  await expect(next).toBeDisabled();
-  await prev.tap();
+  await slide(-18);
+  await expect(slider).toHaveValue(String(max));
+  await slide(18);
   await expect(slider).toHaveValue(String(max - 1));
   await page.getByText('牌顶', { exact: true }).tap();
-  await expect(prev).toBeDisabled();
+  await slide(18);
+  await expect(slider).toHaveValue('1');
   for (const step of [2, 3, 4]) {
-    await next.tap();
+    await slide(-18);
     await expect(slider).toHaveValue(String(step));
-    await expect(page.locator('#hintline')).toContainText('从顶数第 ' + step + ' / ' + max + ' 张');
+    await expect(caption).toContainText('从顶数第 ' + step + ' / ' + max + ' 张');
   }
-  await prev.tap();
+  await slide(18);
   await page.setViewportSize({ width: 568, height: 320 });
   await expect(slider).toHaveValue('3');
-  await expect(next).toBeInViewport({ ratio: 0.99 });
-  await expect(prev).toBeInViewport({ ratio: 0.99 });
+  await expect(caption).toBeInViewport({ ratio: 0.99 });
   expect(await lastMoves(page)).toEqual([['draw']]);
   await page.getByText('藏在第 3 张', { exact: true }).tap();
   expect((await lastMoves(page)).filter((m) => m[0] === 'insert')).toEqual([['insert', 2]]);

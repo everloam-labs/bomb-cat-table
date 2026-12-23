@@ -6,9 +6,11 @@ import { rules } from '../../game/core';
 import { Button } from '../../ui/Button';
 import type { ReferencePage } from '../lobby/useLobbyReference';
 
+import { useCatalogPaging } from './useCatalogPaging';
 import { CardDescription, CodexCards } from './CodexCards';
 export function MobileReference({ page }: { page: ReferencePage }) {
   const [type, choose] = useState<string>();
+  const paging = useCatalogPaging(type, choose);
   const previous = useGame((x) => x.panels.at(-2)?.kind);
   const codex = page === 'codex';
   const Icon = codex ? Layers : BookOpen;
@@ -40,7 +42,7 @@ export function MobileReference({ page }: { page: ReferencePage }) {
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4 text-sm leading-relaxed [scrollbar-width:thin]"
         >
           {codex ? (
-            <CodexCards reader={{ type, choose }} />
+            <CodexCards reader={{ type, choose: paging.inspect, close: () => choose(undefined) }} />
           ) : (
             <div className="p-2 pt-4">
               <RuleBook inline />
@@ -49,11 +51,16 @@ export function MobileReference({ page }: { page: ReferencePage }) {
         </div>
         {type && (
           <section
+            key={type}
+            {...paging.bind()}
             aria-live="polite"
             aria-label="卡牌用法"
-            className="relative max-h-[26dvh] overflow-auto overscroll-contain border-t border-gold/35 py-2 pr-11 pl-3 text-sm leading-snug text-cream flat:max-h-[34dvh]"
+            className="relative touch-pan-y max-h-[26dvh] overflow-auto overscroll-contain border-t border-gold/35 py-2 pr-11 pl-3 text-sm leading-snug text-cream flat:max-h-[34dvh]"
           >
-            <h3 className="text-base font-black text-gold">{rules.name(type)}</h3>
+            <div className="flex items-baseline gap-3">
+              <h3 className="text-base font-black text-gold">{rules.name(type)}</h3>
+              <span className="text-xs text-cream/75">左右滑动换牌</span>
+            </div>
             <CardDescription type={type} compact />
             <Button
               size="circle"

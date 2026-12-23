@@ -1,3 +1,4 @@
+import { dragAcross } from './touch';
 import type { Page } from '@playwright/test';
 import { expect, test, sessions, load, lastMoves, restore } from './fixtures';
 import type { State } from '../../web/src/game/types';
@@ -30,7 +31,8 @@ test('a solo blind pick may change and reload without taking a card or exposing 
   await slot(page, 0).tap();
   expect((await firstBack.boundingBox())!.y).toBeLessThan(resting.y - resting.height * 0.15);
   await expect(selected(page)).toHaveAttribute('data-pair-slot', '0');
-  await page.getByRole('button', { name: '下一张' }).tap();
+  await expect(page.getByRole('button', { name: /上一张|下一张/ })).toHaveCount(0);
+  await slot(page, 1).tap({ position: { x: 24, y: resting.height * 0.87 } });
   await expect(selected(page)).toHaveAttribute('data-pair-slot', '1');
   await page.reload();
   await expect(selected(page)).toHaveAttribute('data-pair-slot', '1');
@@ -62,10 +64,12 @@ test('a solo blind pick may change and reload without taking a card or exposing 
   expect(last.x + last.width).toBeLessThan(
     (await page.locator('.player-controls').boundingBox())!.x,
   );
-  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2, { steps: 12 });
-  await page.mouse.up();
+  await dragAcross(
+    page,
+    { x: first.x + first.width / 2, y: first.y + first.height / 2 },
+    { x: last.x + last.width / 2, y: last.y + last.height / 2 },
+    12,
+  );
   await expect(selected(page)).toHaveAttribute('data-pair-slot', String(count - 1));
   expect((await lastMoves(page)).filter((row) => row[0] === 'selectSteal')).toEqual([
     ['selectSteal', count - 1],

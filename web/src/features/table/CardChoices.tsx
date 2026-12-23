@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactElemen
 import clsx from 'clsx';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
+import { useFoldHand } from './useFoldHand';
+import { useLayoutMode } from '../../app/desktop';
 import { updatePanel, useGame, useTable } from '../../app/store';
 import { handOf, rules } from '../../game/core';
 import { requestTypes, hintFor } from '../../game/presentation';
@@ -26,25 +28,37 @@ export function CardRows({
       ? [children.slice(0, columns), children.slice(columns)]
       : [children];
   const row = useRef<HTMLDivElement>(null);
+  const desk = useLayoutMode() === 'desk';
   const reduced = useReducedMotion();
+  const folding = source === 'hand' && !desk;
+  const y = useFoldHand(row, folding);
   const [edges, setEdges] = useState(allVisible);
+  const needsFit = desk || (folding && children.length > 6);
   useLayoutEffect(() => {
+    if (!needsFit) return;
     const el = row.current!;
     // Only a resize can change the rail's extent. Crossing an edge is
     // the only reason to update the arrow buttons during a swipe.
     let limit = 0;
     let fits = true;
-    let visible = allVisible;
+    let visible: typeof allVisible | undefined;
     const updateArrows = () => {
       const left = el.scrollLeft;
       const first = left < 1;
       const last = left >= limit - 1;
-      if (first === visible.first && last === visible.last && fits === visible.fits) return;
+      if (visible && first === visible.first && last === visible.last && fits === visible.fits)
+        return;
       visible = { first, last, fits };
       setEdges(visible);
     };
     const measure = () => {
       fits = el.parentElement!.clientWidth >= el.firstElementChild!.clientWidth;
+      // With native scrolling, align every row to the same leading edge.
+      // Otherwise centering a short final row can hide a whole card there.
+      if (!desk) {
+        setEdges((previous) => (previous.fits === fits ? previous : { ...allVisible, fits }));
+        return;
+      }
       limit = el.scrollWidth - el.clientWidth;
       updateArrows();
     };
@@ -53,12 +67,12 @@ export function CardRows({
     observer.observe(el);
     observer.observe(el.parentElement!);
     observer.observe(el.firstElementChild!);
-    el.addEventListener('scroll', updateArrows);
+    if (desk) el.addEventListener('scroll', updateArrows);
     return () => {
       observer.disconnect();
       el.removeEventListener('scroll', updateArrows);
     };
-  }, []);
+  }, [desk, needsFit]);
   function move(direction: number) {
     const el = row.current!;
     el.scrollBy({
@@ -66,6 +80,7 @@ export function CardRows({
       behavior: reduced ? 'instant' : 'smooth',
     });
   }
+  const centered = !needsFit || edges.fits;
   return (
     <div
       role="group"
@@ -86,21 +101,25 @@ export function CardRows({
         } as CSSProperties
       }
     >
-      <div
+      <motion.div
         ref={row}
-        className="min-w-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+        style={folding ? { y } : undefined}
+        className={clsx(
+          'min-w-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-color:var(--color-gold)_transparent] [scrollbar-width:thin] desk:[scrollbar-width:none]',
+          folding && 'touch-pan-x',
+        )}
       >
         <div
           className={clsx(
             'choice-rows grid w-max gap-y-4 px-2',
-            edges.fits && 'justify-center',
+            centered && 'justify-center',
             source === 'winner' ? 'py-2' : 'py-3',
           )}
         >
           {rows.map((cards, index) => (
             <div
               key={index}
-              className={clsx('flex gap-(--choice-gap)', edges.fits && 'justify-center')}
+              className={clsx('flex gap-(--choice-gap)', centered && 'justify-center')}
             >
               {cards.map((child, i) => (
                 <motion.div
@@ -123,8 +142,8 @@ export function CardRows({
             </div>
           ))}
         </div>
-      </div>
-      {!edges.fits && (
+      </motion.div>
+      {desk && !centered && (
         <>
           <RoundButton
             compact

@@ -11,7 +11,7 @@ import type { Future } from './TopCards';
 // A quick confirmation can interrupt Reorder while two cards are crossing.
 // Finish that slide in the overlay before the rightmost card turns over.
 function pendingSlide(slot: HTMLElement) {
-  const item = slot.closest('li');
+  const item = slot.closest('[data-order-slide]') ?? slot.closest('li');
   const transform = item && getComputedStyle(item).transform;
   if (!transform || transform === 'none') return 0;
   const x = new DOMMatrixReadOnly(transform).m41;

@@ -10,7 +10,7 @@ export function useHandRail(s: State) {
   const previous = useRef(s);
   const landingOffset = useRef(0);
   const row = useRef<HTMLDivElement>(null);
-  const [spacing, setSpacing] = useState({ cover: 0, room: 0, step: 0 });
+  const [spacing, setSpacing] = useState({ cover: 0, room: 0, step: 0, scrollable: false });
   useLayoutEffect(() => {
     const rail = row.current;
     if (!rail) return;
@@ -22,9 +22,15 @@ export function useHandRail(s: State) {
       const exposed = card ? card.offsetWidth - cover : 0;
       const gap = Math.min(cover + 4, exposed / 2);
       const step = count > 2 && cover > 0 ? Math.min(4, gap / (count - 2)) : 0;
+      const scrollable = free < 0;
       const room = Math.max(0, Math.min(8, free));
       setSpacing((old) =>
-        old.cover === cover && old.room === room && old.step === step ? old : { cover, room, step },
+        old.cover === cover &&
+        old.room === room &&
+        old.step === step &&
+        old.scrollable === scrollable
+          ? old
+          : { cover, room, step, scrollable },
       );
     };
     measure();
@@ -66,5 +72,11 @@ export function useHandRail(s: State) {
     // other gap, keeping both ends fixed so previewing never scrolls the rail.
     return (index <= active ? -index : count - 1 - index) * spacing.step;
   }
-  return { row, overlap: spacing.cover > 8, onScroll, previewOffset };
+  return {
+    row,
+    scrollable: spacing.scrollable,
+    overlap: spacing.cover > 8,
+    onScroll,
+    previewOffset,
+  };
 }

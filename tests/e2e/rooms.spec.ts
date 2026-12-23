@@ -1,6 +1,6 @@
 import { leaveCall, virtualMic } from './voice';
 import { type Page } from '@playwright/test';
-import { test as base, expect } from './fixtures';
+import { test as base, expect, revealTools } from './fixtures';
 declare global {
   interface Window {
     roomSocket: WebSocket;
@@ -272,6 +272,7 @@ test(
     expect(await page.evaluate(() => localStorage.getItem('miao.bgmVol'))).toBeNull();
     await page.locator('#startRoomBtn').tap();
     await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '语音中');
+    await revealTools(page);
     await page.getByRole('button', { name: '声音设置' }).tap();
     await page.getByRole('button', { name: '背景音乐开关' }).tap();
     const music = page.locator('#bgm');
