@@ -65,7 +65,7 @@ export function Showcase({ page }: { page?: ReferencePage }) {
   const animate = !reduced;
   const pile = useRef<HTMLButtonElement>(null);
   return (
-    <div className="pointer-events-none! relative w-full desk:h-[calc(100dvh-46px)] desk:[--edge:min(0px,623px-50vw)] desk:[--pile:clamp(48px,8dvh,74px)]">
+    <div className="pointer-events-none! relative w-full phone:mt-auto phone:flex phone:min-h-[106px] phone:flex-col desk:h-[calc(100dvh-46px)] desk:[--edge:min(0px,623px-50vw)] desk:[--pile:clamp(48px,8dvh,74px)]">
       <motion.button
         ref={pile}
         type="button"

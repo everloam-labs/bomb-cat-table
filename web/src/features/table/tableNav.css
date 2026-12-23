@@ -1,6 +1,26 @@
 @layer components {
+  .table-nav,
+  .table-pinned {
+    top: max(6px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+  }
   .table-nav {
     --tool-button: clamp(48px, 15vw, 68px);
+  }
+
+  @media (orientation: portrait) and (width < 900px) {
+    .table-scene:not(:has([data-hand-sharing], #results)) .table-nav {
+      left: max(10px, env(safe-area-inset-left));
+      margin-inline: auto;
+      width: fit-content;
+    }
+    .table-nav {
+      background: linear-gradient(#41291dfc, #231611fc);
+      box-shadow:
+        inset 0 1px #ffe7ab30,
+        0 2px #160c09,
+        0 5px 10px #15070244;
+    }
   }
 
   /* On phones, use the space between the piles and the action bar. */
@@ -19,6 +39,12 @@
     margin-right: 0.35em;
   }
   @media (max-width: 899px) and (orientation: portrait) {
+    .play-log {
+      bottom: 4px;
+      width: min(60vw, 300px);
+      border-radius: 12px;
+      background: linear-gradient(90deg, #051e177a, #051e17af);
+    }
     #stage:has([data-public-hands]) + .play-log {
       max-height: 32px;
     }
@@ -78,25 +104,56 @@
   .table-dropdown[data-table-dropdown='takeover'] {
     max-height: min(44dvh, 390px);
   }
-  @media (orientation: portrait) {
+  @media (orientation: portrait) and (width < 900px) {
     /* The selection preview lives below the seats. On short screens share
        the remaining space between the risk label, piles and latest move. */
-    .table-scene:has([data-summary]) #stage:not(:has(#tableChoices, [data-public-hands])) {
+    #stage:not(:has(#tableChoices, [data-public-hands])) {
       container: card-preview / size;
     }
-    @container card-preview (height < 330px) {
-      #stage > div:has(.pile) {
-        --preview-stock: clamp(46px, (100cqh - 126px) * 0.69, var(--stock));
-        translate: 0 clamp(0px, 100px + var(--stock) * 0.725 - 50cqh, 30px);
-        gap: max(10vw, 130px - var(--preview-stock));
+    /* Keep the log and both labels still when a preview opens. Reserve
+       horizontal space for two full captions even above very small piles. */
+    .play-log {
+      --fade: 4px;
+      --extra: calc(100% - var(--stock) * 1.45);
+      max-height: clamp(26px, min(var(--extra) / 2 - 18px, var(--extra) - 126px), 82px);
+    }
+    @container card-preview (height < 490px) {
+      [data-piles] {
+        --fit: clamp(48px, (100cqh - 94px) * 0.69, var(--stock));
+        --pile-gap: max(10vw, min(44vw, 158px) - var(--fit));
       }
       #stage .pile {
-        width: var(--preview-stock);
-        font-size: 12px;
+        width: var(--fit);
+        font-size: clamp(12px, 3.2vw, 14px);
+      }
+      .table-scene:has([data-summary]) [data-piles] {
+        --fit: clamp(40px, (100cqh - 150px) * 0.69, var(--stock));
+        translate: 0 clamp(0px, clamp(102px, 26vw, 114px) + var(--fit) * 0.725 - 50cqh, 30px);
+      }
+      @media (height < 650px) {
+        .table-scene:has([data-summary]) [data-piles] {
+          --fit: clamp(38px, (100cqh - 116px) * 0.69, var(--stock));
+          translate: 0 17px;
+        }
+      }
+    }
+    @media (height < 650px) {
+      #hintline {
+        min-height: 28px;
+        padding-top: 4px;
       }
     }
   }
   @media (min-width: 900px) and (min-height: 600px) {
+    .table-scene {
+      --nav-height: calc(2.5rem + 2px);
+    }
+    .table-nav {
+      height: var(--nav-height);
+    }
+    .table-pinned {
+      margin-top: calc(var(--nav-height) + 7px);
+    }
     .table-dropdown {
       width: clamp(300px, 29vw, 390px);
       max-height: calc(100dvh - var(--rail) - 190px);
@@ -118,13 +175,16 @@
   @media (orientation: landscape) and (max-height: 539px) {
     .table-dropdown {
       width: min(390px, 54vw - 24px);
-      max-height: max(54px, 16dvh);
+      max-height: max(46px, 15dvh);
     }
     .table-dropdown[data-table-dropdown='takeover'] {
       max-height: clamp(56px, 30dvh - 28px, 118px);
     }
+    .table-scene:has([data-summary]) #stage > div:has(.pile) {
+      translate: 0 calc(-0.6 * env(safe-area-inset-bottom));
+    }
     .table-dropdown[data-summary] {
-      width: min(390px, 46vw - 18px);
+      width: min(390px, 46vw - 18px - env(safe-area-inset-left));
       max-height: min(180px, 54dvh);
     }
   }

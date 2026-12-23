@@ -62,3 +62,36 @@ test('fresh game hides bomb marks until someone defuses a bomb', async ({ page }
   await restore(page, 22, '', 8);
   await expect(page.locator('[data-bomb-mark]')).toHaveCount(0);
 });
+
+test('the second defuse keeps the spark aligned without animating SVG geometry', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await restore(page, 11, 'dbdbdbbdibbbbb');
+  const badge = page.locator('#seat-1 [data-bomb-mark="2"]');
+  const spark = badge.locator('.bomb-mark-spark');
+  await expect(badge).toHaveAttribute('data-danger', 'high');
+  await expect(spark).toBeVisible();
+  await expect(spark).toHaveCSS('animation-name', 'bomb-spark-pulse');
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const aligned = await spark.evaluate((el) => {
+      const icon = el.parentElement!.getBoundingClientRect();
+      const light = el.querySelector('circle')!.getBoundingClientRect();
+      return (
+        el instanceof HTMLElement &&
+        light.left > icon.left + icon.width / 2 &&
+        light.bottom < icon.top + icon.height / 2 &&
+        getComputedStyle(el, '::before').animationName === 'bomb-spark-glow'
+      );
+    });
+    expect(aligned).toBe(true);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(spark).toHaveCSS('animation-name', 'none');
+  await expect(spark).toBeVisible();
+  await expect(badge).toHaveText('×2');
+});

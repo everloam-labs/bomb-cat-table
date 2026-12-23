@@ -9,12 +9,12 @@ import {
 import clsx from 'clsx';
 import { memo } from 'react';
 import { SpeechBubble } from '../../ui/SpeechBubble';
-import { open, useGame, useTable } from '../../app/store';
+import { none, open, useGame, useTable } from '../../app/store';
 import type { Player, State } from '../../game/types';
 import { activeSeat, defusedCount } from '../../game/presentation';
 import { rules } from '../../game/core';
 import { selected, chooseTarget } from '../../game/selection';
-import { SeatHand } from './SeatHand';
+import { SeatHand, useOpeningRacks } from './SeatHand';
 import { Avatar } from '../../ui/Artwork';
 import { PlayerName } from '../../ui/PlayerName';
 import { BombMark } from './BombMark';
@@ -100,7 +100,11 @@ const Opponent = memo(function Opponent({
           index={avatar}
           active={active}
           speaking={speaking}
-          className={clsx('seat-avatar', eliminated)}
+          className={clsx(
+            'seat-avatar',
+            active && alive && 'phone:shadow-[0_0_12px_#ffbe427a]!',
+            eliminated,
+          )}
         />
         {bombed > 0 && <BombMark count={bombed} name={name} crowded={crowded} />}
         {icon && <TargetBadge cue={icon} highlight={!!receiving} />}
@@ -109,14 +113,7 @@ const Opponent = memo(function Opponent({
         <PlayerName name={name} />
       </strong>
       <span className="flex items-center justify-center gap-[.24em] text-[.9em]">
-        <SeatHand
-          seat={seat}
-          count={count}
-          n={n}
-          shown={shown}
-          alive={alive}
-          targetable={targetable}
-        />
+        <SeatHand seat={seat} count={count} shown={shown} alive={alive} targetable={targetable} />
         <Sticker seat={seat} />
         {!targetable && badge && (
           <span
@@ -150,16 +147,18 @@ const Opponent = memo(function Opponent({
 export function Opponents({ drag, effect }: { drag?: DragTarget; effect?: PublicTarget }) {
   const table = useTable(),
     { s } = table;
-  const choice = useGame((x) => x.choice);
+  const choice = useGame((x) => (x.choice.targeting ? x.choice : none));
   const kind = choice.targeting ? rules.classify(selected(table, choice.ids)) : drag?.kind;
   const cue = kind ? targetCue(kind) : undefined;
   const lock = choice.targeting ? choice.aim : drag?.seat;
   const card = choice.targeting ? choice.ids.at(-1) : drag?.card;
   const targets = kind ? table.targets(kind) : [];
+  const racks = useOpeningRacks(s.n);
   const count = s.n - 1;
   const active = activeSeat(table);
   return (
     <div
+      ref={racks}
       id="opponents"
       data-aim={cue?.style}
       data-dragging={drag ? '' : undefined}

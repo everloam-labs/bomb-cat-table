@@ -11,10 +11,24 @@
   }
   /* Keep the carved corners in frame. On extra tall phones the dark wood
      behind the local player's hand continues into the safe area. */
-  @media (max-aspect-ratio: 55/100) {
+  @media (max-aspect-ratio: 55/100) and (min-width: 900px) {
     .table-scene {
       background:
         linear-gradient(180deg, transparent 104vw, #180e0a55 136vw, #160c08 180vw),
+        var(--table-art) center top / 100% auto no-repeat #160c08;
+    }
+  }
+  @media (orientation: portrait) and (width < 900px) {
+    .table-scene {
+      /* Continue the candlelight under the hand without stretching the carved border. */
+      background:
+        radial-gradient(ellipse 74% 13% at 50% 97%, #64351b9c, transparent),
+        linear-gradient(
+          180deg,
+          transparent 55%,
+          #100a0736 min(147vw, 74%),
+          #160c08 min(180vw, 96%)
+        ),
         var(--table-art) center top / 100% auto no-repeat #160c08;
     }
   }

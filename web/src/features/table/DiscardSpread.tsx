@@ -26,7 +26,7 @@ interface FaceProps {
 }
 
 function Face({ type, start, fan, index, progress, scroll }: FaceProps) {
-  const slot = fan.slot(index);
+  const slot = useMemo(() => fan.slot(index), [fan, index]);
   // Paint the exposed faces immediately. Build the buried artwork in small
   // batches while the packet moves left, before the first slot is uncovered.
   const [ready, prepare] = useState(
@@ -38,9 +38,22 @@ function Face({ type, start, fan, index, progress, scroll }: FaceProps) {
       if (t >= slot.prepareAt) prepare(true);
     });
   }, [ready, progress, slot.prepareAt]);
-  const transform = useTransform(() =>
+  // Set the pose in the scroll callback so Motion can batch the DOM writes
+  // without scheduling a separate calculation per card on the next frame.
+  const transform = useMotionValue(
     discardTransform(fan, slot, start, progress.get(), scroll.get()),
   );
+  useLayoutEffect(() => {
+    const update = () =>
+      transform.set(discardTransform(fan, slot, start, progress.get(), scroll.get()));
+    update();
+    const move = scroll.on('change', update);
+    const open = progress.on('change', update);
+    return () => {
+      move();
+      open();
+    };
+  }, [fan, slot, start, progress, scroll, transform]);
   if (!ready) return null;
   return (
     <motion.span

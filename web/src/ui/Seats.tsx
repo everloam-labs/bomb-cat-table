@@ -19,7 +19,7 @@ export function Seats({
           key={n}
           size="custom"
           tone={n === value ? 'gold' : 'wood'}
-          className="min-h-[43px] rounded-[10px] text-[13px] aria-pressed:-translate-y-0.5 max-[360px]:text-xs desk:min-h-12 desk:text-[17px] flat:min-h-9"
+          className="min-h-[43px] rounded-[10px] text-[13px] aria-pressed:-translate-y-0.5 max-[360px]:text-xs phone:min-h-11 compact:min-h-10 tablet:min-h-12 tablet:text-base desk:min-h-12 desk:text-[17px] flat:min-h-9"
           disabled={n < min}
           aria-pressed={n === value}
           aria-label={n + ' 人局'}

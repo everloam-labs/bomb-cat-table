@@ -190,7 +190,7 @@ export function PwaLobbyBar() {
       id="lobbyPwaInstall"
       disabled={installing}
       onClick={() => void triggerInstall()}
-      className="wood group flex min-h-10 w-full items-center justify-between gap-2 rounded-[14px] border border-gold/40 px-2.5 py-1.5 text-left text-cream transition-colors hover:border-gold/75 active:scale-[0.99] desk:min-h-11 desk:px-3 flat:min-h-9"
+      className="wood group flex min-h-10 w-full items-center justify-between gap-2 rounded-[14px] border border-gold/40 px-2.5 py-1.5 text-left text-cream transition-colors hover:border-gold/75 active:scale-[0.99] compact:min-h-9 compact:py-0.5 tablet:min-h-12 desk:min-h-11 desk:px-3 flat:min-h-9"
     >
       <span className="flex min-w-0 items-center gap-2">
         <img
@@ -203,7 +203,7 @@ export function PwaLobbyBar() {
           <span className="block truncate text-xs font-bold text-[#ffe6a3] desk:text-sm">
             {canNativeInstall ? '一键装到桌面' : '装到手机桌面'}
           </span>
-          <small className="block truncate text-[10px] text-[#d6c5ad] desk:text-[14px] flat:hidden">
+          <small className="block truncate text-[10px] text-[#d6c5ad] desk:text-[14px] compact:hidden flat:hidden">
             全屏像 App 一样玩 · 离线可单机
           </small>
         </span>

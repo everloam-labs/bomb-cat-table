@@ -35,8 +35,12 @@ export function discardFan(bounds: DOMRect, pile: DOMRect, count: number) {
     };
   }
   const overflow = Math.round(length - travel);
+  const resting = (target: number) =>
+    `translateX(${-target}px) ${spreadTransform(size, target, 1)}`;
   return {
     stack,
+    leftEdge: resting(0),
+    rightEdge: resting(travel),
     slot,
     size,
     width,
@@ -60,6 +64,12 @@ export function discardTransform(
 ) {
   const { size, stack, width } = fan;
   const x = slot.target - scroll;
+  // Native scrolling moves the hidden ends of a long row. Their poses
+  // stay on the same tangent until a card enters the visible arc.
+  if (progress === 1) {
+    if (x <= 0) return fan.leftEdge;
+    if (x >= size.travel) return fan.rightEdge;
+  }
   const sweep = smooth((progress - reach) / (1 - reach));
   if (
     !start &&
@@ -82,8 +92,6 @@ export function discardTransform(
   const target = Math.min(size.travel, Math.max(0, x));
   const over = x - target;
   const extra =
-    progress === 1
-      ? over
-      : Math.min(over, width * 1.5) * (over < 0 ? smooth(sweep * 4) : smooth((sweep - 0.75) * 4));
+    Math.min(over, width * 1.5) * (over < 0 ? smooth(sweep * 4) : smooth((sweep - 0.75) * 4));
   return `translateX(${extra - x}px) ${spreadTransform(size, target, sweep)}`;
 }

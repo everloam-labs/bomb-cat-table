@@ -6,7 +6,7 @@ import { PlayerName } from '../../ui/PlayerName';
 import { PreviewTarget, publicTarget, type DragTarget } from './Targeting';
 import clsx from 'clsx';
 import { Eye, Layers } from 'lucide-react';
-import { useGame, useTable, back, open } from '../../app/store';
+import { useGame, useTable, back, open, none } from '../../app/store';
 import { Results } from './Results';
 import { Board } from './Board';
 import { usePlacementExit } from './BombPlacement';
@@ -26,7 +26,7 @@ function Status() {
   const table = useTable(),
     { s } = table;
   const deal = useGame((x) => x.dealing);
-  const choice = useGame((x) => x.choice);
+  const choice = useGame((x) => (x.choice.targeting ? x.choice : none));
   if (deal) return null;
   if (choice.targeting) {
     const kind = rules.classify(selected(table, choice.ids));
@@ -58,7 +58,7 @@ function NextTurn() {
   return (
     <span
       data-turn-order=""
-      className="flex max-w-[min(100%,36vw)] truncate text-[11px] leading-tight text-cream/90 desk:text-sm flat:text-[10px]"
+      className="flex max-w-[min(100%,36vw)] truncate text-[11px] leading-tight text-cream/90 phone:text-[clamp(11px,3.1vw,14px)] desk:text-sm flat:text-[10px]"
     >
       <PlayerName
         name={s.p[next].name}
@@ -115,7 +115,7 @@ function Play({ action }: { action?: TableAction }) {
       <Board action={action} placement={placement} />
       <PlayLog />
       <section
-        className="player-controls relative z-10 mx-auto flex w-full max-w-[800px] flex-col px-2 desk:w-[calc(100%_-_2_*_var(--log-space))]"
+        className="player-controls relative z-10 mx-auto flex w-full max-w-[800px] flex-col px-2 phone:px-[max(12px,4.2vw)] desk:w-[calc(100%_-_2_*_var(--log-space))]"
         aria-label="我的操作区"
       >
         <div
@@ -128,7 +128,7 @@ function Play({ action }: { action?: TableAction }) {
           <div className="grid min-w-0 grid-cols-1 justify-items-center text-center leading-tight">
             <span
               role="status"
-              className="max-w-full truncate text-center text-gold flat:text-xs"
+              className="max-w-full truncate text-center text-gold phone:font-black phone:[text-shadow:0_2px_2px_#150a04] flat:text-xs"
               id="current"
             >
               {title ? (
@@ -150,7 +150,7 @@ function Play({ action }: { action?: TableAction }) {
           <button
             id="spread"
             aria-label="展开手牌"
-            className="flex w-max items-center justify-self-end gap-1 rounded-full bg-black/30 px-2 py-1 text-xs text-cream disabled:invisible desk:gap-2 desk:px-4 desk:py-1.5 desk:text-base"
+            className="flex w-max items-center justify-self-end gap-1 rounded-full bg-black/30 px-2 py-1 text-xs text-cream phone:min-h-8 phone:border phone:border-gold/30 phone:text-gold disabled:invisible desk:gap-2 desk:px-4 desk:py-1.5 desk:text-base"
             disabled={
               busy ||
               s.phase === 'steal' ||

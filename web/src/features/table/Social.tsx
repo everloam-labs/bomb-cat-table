@@ -28,7 +28,7 @@ function EmoteIcon({
       name={'emote-' + id}
       alt={format === 'picker' ? '' : brain.faces[id]}
       className={clsx(
-        format === 'picker' && 'size-12 desk:size-14',
+        format === 'picker' && 'size-12 phone:size-[clamp(44px,6.5dvh,60px)] desk:size-14',
         format === 'captioned' && 'size-[31cqw] max-h-[88%] object-contain',
         format === 'icon' && 'size-[89cqw] max-h-[89%] object-contain',
       )}
@@ -119,11 +119,11 @@ function Emotes() {
       label="快捷表情"
       open={open}
       onOpenChange={set}
-      className="w-[238px] grid-cols-3 gap-1.5 bg-[#33241b] p-2 text-xs desk:w-[300px] desk:p-3"
+      className="w-[238px] grid-cols-3 gap-1.5 bg-[#33241b] p-2 text-xs phone:w-[min(76vw,308px)] phone:rounded-[20px] phone:border-2 phone:border-ink phone:bg-linear-to-br phone:from-[#503424] phone:to-[#251815] phone:shadow-[0_0_0_2px_#d99950,0_4px_#231713,0_12px_26px_#170c0aa0] desk:w-[300px] desk:p-3"
       trigger={
         <motion.button
           type="button"
-          className="grid size-7 place-items-center rounded-full desk:size-10"
+          className="grid size-7 place-items-center rounded-full phone:size-[clamp(30px,9vw,40px)] desk:size-10"
           whileTap={{ scale: 0.88 }}
           id="faceBtn"
           aria-label="快捷表情"
@@ -137,7 +137,7 @@ function Emotes() {
         <PopupClose asChild key={id}>
           <button
             type="button"
-            className="grid justify-items-center gap-0.5 rounded-xl p-0.5 hover:bg-white/10"
+            className="grid justify-items-center gap-0.5 rounded-xl p-0.5 hover:bg-white/10 phone:bg-white/6 phone:py-1.5 phone:ring-1 phone:ring-gold/15 phone:active:scale-95 phone:active:bg-gold/20"
             onClick={() => emote(id)}
           >
             <EmoteIcon id={id} />
@@ -161,7 +161,7 @@ export function Self({ target }: { target?: TargetCue }) {
           index={s.p[0].avatar ?? 0}
           speaking={speaking}
           active={activeSeat(table) === 0}
-          className="size-7 desk:size-10"
+          className="size-7 phone:size-[clamp(30px,9vw,40px)] desk:size-10"
         />
         {bombed > 0 && <BombMark count={bombed} name="你" self />}
         {target && <TargetBadge cue={target} highlight />}

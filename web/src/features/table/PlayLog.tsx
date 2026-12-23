@@ -151,8 +151,9 @@ export function PlayLog() {
   const bottom = useRef(0);
   const followLatest = useCallback(() => {
     const box = viewport.current!;
-    bottom.current = box.scrollHeight - box.clientHeight;
-    if (following.current) box.scrollTop = box.scrollHeight;
+    const height = box.scrollHeight;
+    bottom.current = height - box.clientHeight;
+    if (following.current) box.scrollTop = height;
   }, []);
 
   useLayoutEffect(followLatest, [followLatest, s.serial, incoming]);
@@ -175,7 +176,7 @@ export function PlayLog() {
         if (box.scrollHeight - box.clientHeight === bottom.current)
           following.current = bottom.current - box.scrollTop <= 2;
       }}
-      className="play-log absolute right-2 row-start-2 row-end-3 touch-pan-y overflow-y-auto overscroll-contain bg-black/35 px-3 text-xs leading-relaxed font-medium wrap-anywhere text-[#fff9ee]/80 focus-visible:-outline-offset-4 desk:right-[1.5vw] desk:row-start-3 desk:row-end-4 desk:text-sm desk:leading-relaxed min-[1200px]:px-5 flat:col-start-2 flat:col-end-3 flat:w-[95%] [scrollbar-width:none] [text-shadow:0_1px_3px_black]"
+      className="play-log absolute right-2 phone:right-[max(18px,6vw)] row-start-2 row-end-3 touch-pan-y overflow-y-auto overscroll-contain bg-black/35 px-3 text-xs leading-relaxed font-medium wrap-anywhere text-[#fff9ee]/80 focus-visible:-outline-offset-4 desk:right-[1.5vw] desk:row-start-3 desk:row-end-4 desk:text-sm desk:leading-relaxed min-[1200px]:px-5 flat:col-start-2 flat:col-end-3 flat:w-[95%] [scrollbar-width:none] [text-shadow:0_1px_3px_black]"
     >
       <ol className="grid gap-1 desk:gap-1.5">
         {s.log

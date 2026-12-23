@@ -1,18 +1,18 @@
 @layer components {
   .table-scene {
-    --card: min(22vw, 11dvh, 122px);
-    --stock: min(29vw, 20dvh, 164px);
-    --rail: calc(var(--card) * 1.45 + clamp(64px, 9.8dvh, 90px));
-    --top: max(7.4dvh, 55px, calc(48px + env(safe-area-inset-top, 0px)));
+    --card: min(23vw, 12dvh, 138px);
+    --stock: min(30vw, 20dvh, 172px);
+    --rail: calc(var(--card) * 1.45 + clamp(48px, 7dvh, 74px));
+    --top: max(7.65dvh, 62px, calc(58px + env(safe-area-inset-top, 0px)));
     grid-template-rows: auto minmax(0, 1fr) auto var(--rail);
     padding-block: var(--top) env(safe-area-inset-bottom);
   }
   #opponents {
     padding-inline: 3.5vw;
-    font-size: clamp(11px, 3.2vw, 14px);
+    font-size: clamp(11px, 3.35vw, 16px);
   }
   .seat-avatar {
-    width: min(11.5vw, 6.8dvh, calc(64vw / var(--players)));
+    width: min(12.5vw, 6.6dvh, calc(64vw / var(--players)));
   }
   .pile {
     width: var(--stock);
@@ -20,13 +20,13 @@
     font-size: clamp(12px, 3.2vw, 16px);
   }
   .player-bar {
-    height: 32px;
-    font-size: clamp(13px, 3.6vw, 17px);
+    height: clamp(34px, 4.8dvh, 46px);
+    font-size: clamp(14px, 4.2vw, 21px);
   }
   .main-action,
   .alt-action {
     border-radius: 999px;
-    min-height: 46px;
+    min-height: clamp(46px, 6dvh, 56px);
     padding: 0 14px;
   }
   .main-action {
@@ -39,12 +39,12 @@
   #hintline {
     min-height: 36px;
     padding-top: 6px;
-    font-size: clamp(11px, 2.9vw, 14px);
+    font-size: clamp(11px, 3.15vw, 16px);
     line-height: 1.25;
   }
   @media (orientation: portrait) {
     .many-cards {
-      --card: min(17.5vw, 11dvh, 122px);
+      --card: min(21.6vw, 11.5dvh, 130px);
     }
   }
   .hand-card {

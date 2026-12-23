@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { meta } from '../../game/core';
 import { CardView } from '../../ui/CardView';
@@ -47,9 +47,14 @@ function fanOffset(index: number, active: number | null) {
 export function Fan() {
   const [quote, show] = useState(center);
   const { active, bind } = useCardPreview({ touch: true });
+  const touch = useRef(false);
+  const [tapped, setTapped] = useState<number>();
+  const reduce = useReducedMotion();
+  // Touchscreens have no hover. Keep the chosen face visible after lift-off.
+  const focus = active ?? (reduce ? null : (tapped ?? null));
   return (
-    <div className="relative mx-auto flex w-full flex-col items-center justify-end gap-2 desk:translate-y-[12%]">
-      <div className="relative grid h-[clamp(135px,20dvh,190px)] w-full place-items-center short:h-[125px] desk:h-[min(28vw,34dvh,310px)] flat:h-[145px]">
+    <div className="relative mx-auto flex w-full flex-col items-center justify-end gap-2 phone:min-h-0 desk:translate-y-[12%]">
+      <div className="relative grid h-[clamp(135px,20dvh,190px)] w-full place-items-center short:h-[125px] phone:[container-type:size] phone:min-h-[72px] phone:h-[min(22dvh,245px)] phone:short:h-[19dvh] compact:h-[16dvh] desk:h-[min(28vw,34dvh,310px)] flat:h-[145px]">
         {spread.map((type, i) => {
           const p = poses[i];
           return (
@@ -60,14 +65,21 @@ export function Fan() {
               data-fan-angle={p.angle}
               data-fan-scale={p.scale}
               {...bind(i, type ? () => show(type) : undefined)}
-              onClick={() => {
+              onPointerDown={(event) => {
+                touch.current = event.pointerType === 'touch';
+                if (!touch.current) setTapped(undefined);
+              }}
+              onClick={(event) => {
+                if (event.detail && touch.current) {
+                  setTapped((old) => (old === i ? undefined : i));
+                }
                 if (type) show(type);
                 cue('lift');
               }}
               style={{ x: p.x + '%', y: p.y + '%', rotate: p.angle, scale: p.scale, zIndex: p.z }}
-              className="group pointer-events-auto absolute top-[8%] w-[min(23vw,10.5dvh)] rounded-lg focus-visible:outline-none short:w-[min(21vw,10dvh)] desk:w-[min(10.8vw,17dvh,156px)] flat:w-[min(11vw,20dvh)]"
+              className="group pointer-events-auto absolute top-[8%] w-[min(23vw,10.5dvh)] rounded-lg focus-visible:outline-none short:w-[min(21vw,10dvh)] phone:w-[min(26vw,11.5dvh,53cqh,138px)] desk:w-[min(10.8vw,17dvh,156px)] flat:w-[min(11vw,20dvh)]"
             >
-              <CardLift pose={fanOffset(i, active)}>
+              <CardLift pose={fanOffset(i, focus)}>
                 {type ? <CardView type={type} compact /> : <CardBack className="w-full" />}
               </CardLift>
             </motion.button>
@@ -76,7 +88,7 @@ export function Fan() {
       </div>
       <div
         aria-live="polite"
-        className="relative z-10 rounded-full border-2 border-ink bg-[#241712] px-3 py-1 text-xs text-cream shadow-md desk:px-5 desk:py-2 desk:text-[17px] flat:text-[11px]"
+        className="relative z-10 shrink-0 rounded-full border-2 border-ink bg-[#241712] px-3 py-1 text-xs text-cream shadow-md phone:border phone:border-gold/60 phone:bg-ink/95 phone:px-4 phone:tracking-wide tablet:text-base desk:px-5 desk:py-2 desk:text-[17px] flat:text-[11px]"
       >
         “{meta.QUIPS[quote]}”
       </div>

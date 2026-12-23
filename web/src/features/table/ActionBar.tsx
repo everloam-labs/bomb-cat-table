@@ -9,10 +9,15 @@ export function Seconds() {
   useEffect(() => {
     if (!deadline || !server) return;
     const end = performance.now() + deadline - server;
-    const tick = () => set(' · ' + Math.max(0, Math.ceil((end - performance.now()) / 1000)) + 's');
+    let timer: number | undefined;
+    const tick = () => {
+      const left = Math.max(0, end - performance.now());
+      const seconds = Math.ceil(left / 1000);
+      set(' · ' + seconds + 's');
+      if (seconds) timer = window.setTimeout(tick, Math.ceil(left - (seconds - 1) * 1000));
+    };
     tick();
-    const id = setInterval(tick, 200);
-    return () => clearInterval(id);
+    return () => window.clearTimeout(timer);
   }, [deadline, server]);
   return deadline ? text : null;
 }

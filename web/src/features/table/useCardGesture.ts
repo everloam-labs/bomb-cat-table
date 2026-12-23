@@ -18,6 +18,15 @@ interface Drag {
   target?: number;
   aimKind?: string;
 }
+// The snapshot, selection and five-card mode determine the legal preview.
+// Hit testing still follows the pointer. Always revalidate the actual release.
+function dragOptions(table: View, ids: number[], five: boolean) {
+  const key = rules.classify(selected(table, ids));
+  const giving = table.s.phase === 'favor';
+  const valid = giving || ((!five || key === 'five') && canPlay(table, key));
+  const aim = valid && key && rules.needsTarget(key) && !giving ? key : undefined;
+  return { table, five, ids, giving, valid, key, aim, targets: aim ? table.targets(aim) : [] };
+}
 function hitAttribute(x: number, y: number, attribute: string) {
   const el = document.elementsFromPoint(x, y).find((el) => el.hasAttribute(attribute));
   return el ? Number(el.getAttribute(attribute)) : undefined;
@@ -71,6 +80,7 @@ export function useCardGesture(card: Card) {
         pointerX: number;
         pointerY: number;
         sweeping?: boolean;
+        options?: ReturnType<typeof dragOptions>;
       }
     | undefined
   >(undefined);
@@ -167,15 +177,15 @@ export function useCardGesture(card: Card) {
         return;
       }
       if (dy >= -5) return;
-      const ids = origin.ids.includes(card.id) ? origin.ids : [card.id];
+      if (last || origin.options?.table !== table || origin.options.five !== choice.five) {
+        const ids = origin.ids.includes(card.id) ? origin.ids : [card.id];
+        origin.options = dragOptions(table, ids, choice.five);
+      }
+      const { ids, key, giving, valid, aim, targets } = origin.options;
       if (incoming !== undefined && ids.includes(incoming)) return;
-      const key = rules.classify(selected(table, ids));
-      const giving = table.s.phase === 'favor';
-      const valid = giving || ((!choice.five || key === 'five') && canPlay(table, key));
-      const aim = valid && key && rules.needsTarget(key) && !giving;
       if (active && aim && tool?.card) patch({ tool: undefined });
       const hit = aim ? hitAttribute(px, py, 'data-seat') : undefined;
-      const target = aim && hit != null && table.targets(key).includes(hit) ? hit : undefined;
+      const target = aim && hit != null && targets.includes(hit) ? hit : undefined;
       const ready = target !== undefined || (dy <= -52 && Math.abs(dx) <= -dy * 1.35);
       // Keep the face near the hand when aiming, clear of every selectable seat.
       const cx = origin.home.x + (aim ? dx * 0.06 : px - origin.pointerX);
@@ -195,7 +205,7 @@ export function useCardGesture(card: Card) {
                   ? '松手选目标'
                   : '松手出牌';
         const width = origin.home.width;
-        const aimKind = aim ? key : undefined;
+        const aimKind = aim;
         setDrag((prev) =>
           prev?.hint === hint && prev.target === target && prev.aimKind === aimKind
             ? prev

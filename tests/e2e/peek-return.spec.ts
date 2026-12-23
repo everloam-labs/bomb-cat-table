@@ -3,24 +3,41 @@ import type { Page } from '@playwright/test';
 import { expect, lastMoves, load, sessions, test } from './fixtures';
 import { privateRoom } from './private-room';
 
-async function peek(page: Page, action: 'future' | 'alter' = 'future') {
+type PeekWindow = typeof window & { peekFrames: Promise<string[]> };
+
+async function peek(page: Page, action: 'future' | 'alter' = 'future', stalled = false) {
   const game = sessions.create(2, action === 'future' ? 2841 : 3);
   expect(game.play([game.s.p[0].h.find((c) => c.type === action)!.id])).toBe(true);
   expect(game.advanceBots()).toBe(true);
-  await load(page, game);
   const top = action === 'future' ? game.s.p[0].known : game.s.pending!.top!;
-  if (await page.evaluate(() => !matchMedia('(prefers-reduced-motion: reduce)').matches)) {
-    const turns = await page.locator('[data-peek]').evaluate(async (row, count) => {
+  // The first flip can finish before navigation and the arena assertion
+  // return to Playwright. Sample actual frames from the first mounted row.
+  await page.addInitScript((count) => {
+    async function record() {
       const states = new Set<string>();
-      const start = performance.now();
-      while (performance.now() - start < 2000) {
+      let start: number | undefined;
+      while (start === undefined || performance.now() - start < 2000) {
+        await new Promise(requestAnimationFrame);
+        const row = document.querySelector('[data-peek]');
+        if (!row) continue;
+        start ??= performance.now();
         const faces = row.querySelectorAll<HTMLElement>('[data-type]');
         states.add(Array.from(faces, (face) => face.dataset.type).join());
         if (faces.length === count) break;
-        await new Promise(requestAnimationFrame);
       }
       return [...states];
-    }, top.length);
+    }
+    (window as PeekWindow).peekFrames = record();
+  }, top.length);
+  await load(page, game);
+  await expect(page.locator('[data-peek]')).toBeAttached();
+  if (stalled) {
+    // Run overdue callbacks together, as when a long task blocks the first reveal.
+    await page.clock.fastForward(700);
+    await page.clock.resume();
+  }
+  if (await page.evaluate(() => !matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    const turns = await page.evaluate(() => (window as PeekWindow).peekFrames);
     const types = top.map((c) => c.type);
     expect(turns).toContain(types[0]);
     expect(turns).toContain(types.slice(0, 2).join());
@@ -46,9 +63,11 @@ async function checkReturn(page: Page, name: string, top: Card[]) {
       frames: [] as { moved: number; remaining: number; covered: boolean; layer: number }[],
     }));
     button.click();
+    // Sample the committed origin before the first animation tick. A slow
+    // browser can already be partway through the arc at its first callback.
+    await Promise.resolve();
     const start = performance.now();
     while (performance.now() - start < 2500) {
-      await new Promise(requestAnimationFrame);
       if (document.querySelector('[data-flight=look]')) throw Error('duplicate seat preview');
       const flights = document.querySelectorAll('[data-peek-return] [data-flight=gather]');
       if (!flights.length && cards[0].frames.length) break;
@@ -65,6 +84,7 @@ async function checkReturn(page: Page, name: string, top: Card[]) {
           layer: Number(getComputedStyle(flight).zIndex),
         });
       }
+      await new Promise(requestAnimationFrame);
     }
     return cards;
   });
@@ -161,6 +181,30 @@ for (const desktop of [true, false]) {
     });
   });
 }
+
+test('overdue reveals still show one new face at a time', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+  await peek(page, 'future', true);
+});
+
+test('a viewport resize during phone sheet entry keeps the staggered reveal', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    // A phone can deliver the initial viewport notification after the sheet mounts.
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector('[data-sheet] [data-peek] [data-reveal]')) return;
+      observer.disconnect();
+      window.dispatchEvent(new Event('resize'));
+      window.performance.mark('peek-resized');
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await peek(page, 'alter');
+  expect(await page.evaluate(() => performance.getEntriesByName('peek-resized').length)).toBe(1);
+});
 
 test('dismissing an unconfirmed order leaves the choice open for later', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });

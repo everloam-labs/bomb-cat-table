@@ -1,21 +1,47 @@
 import clsx from 'clsx';
+import { useState } from 'react';
+import { X } from 'lucide-react';
 import { back, open, useGame } from '../../app/store';
 import { rules } from '../../game/core';
 import { Button } from '../../ui/Button';
 import { Sheet } from '../../ui/Sheet';
 
-import { CodexCards } from './CodexCards';
+import { CardDescription, CodexCards } from './CodexCards';
 import { ReturnButton } from './PanelActions';
 export function Codex() {
-  const table = useGame((x) => x.table);
+  const table = useGame((x) => !!x.table);
+  const [type, choose] = useState<string>();
   return (
     <Sheet
       title={'卡牌图鉴 · 全 ' + rules.keys.length + ' 张手绘'}
       wide
       onClose={back}
-      footer={<ReturnButton>{table ? '返回牌桌' : '返回主页'}</ReturnButton>}
+      footer={
+        <div className="grid w-full gap-2">
+          {type && (
+            <section
+              aria-live="polite"
+              aria-label="卡牌用法"
+              className="relative max-h-[28dvh] overflow-auto overscroll-contain rounded-2xl border border-gold/40 bg-[#102920] py-2 pr-11 pl-3 text-sm leading-snug text-cream flat:max-h-[24dvh]"
+            >
+              <h3 className="text-base font-black text-gold">{rules.name(type)}</h3>
+              <CardDescription type={type} compact />
+              <Button
+                size="circle"
+                tone="plain"
+                className="absolute top-1 right-1"
+                aria-label="收起用法"
+                onClick={() => choose(undefined)}
+              >
+                <X size={18} />
+              </Button>
+            </section>
+          )}
+          <ReturnButton>{table ? '返回牌桌' : '返回主页'}</ReturnButton>
+        </div>
+      }
     >
-      <CodexCards />
+      <CodexCards reader={{ type, choose }} />
     </Sheet>
   );
 }

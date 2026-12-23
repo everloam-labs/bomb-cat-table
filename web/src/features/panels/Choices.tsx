@@ -1,7 +1,7 @@
 import { ReturnButton } from './PanelActions';
 import { HandCards } from '../table/CardChoices';
 import { TopCards } from '../table/TopCards';
-import { RevealCard } from '../table/RevealCard';
+import { RevealCard, useRevealedCount } from '../table/RevealCard';
 import { back, dismiss, useGame, useTable } from '../../app/store';
 import { requestTypes, hintFor } from '../../game/presentation';
 import { confirmOrder, chooseWanted } from '../../game/selection';
@@ -41,6 +41,7 @@ export function HandPanel() {
 }
 export function Memory() {
   const { s } = useTable();
+  const revealed = useRevealedCount(s.p[0].known.length);
   return (
     <Sheet title="已知牌顶" onClose={back} footer={<ReturnButton>知道了</ReturnButton>}>
       <p>从左到右，第一张是接下来要摸的牌。仅你可见。</p>
@@ -48,7 +49,7 @@ export function Memory() {
         <CardGrid>
           {s.p[0].known.map((card, i) => (
             <CardOption key={card.id} type={card.type} caption={'第 ' + (i + 1) + ' 张'}>
-              <RevealCard type={card.type} index={i} inPlace />
+              <RevealCard revealed={revealed} type={card.type} index={i} inPlace />
             </CardOption>
           ))}
         </CardGrid>

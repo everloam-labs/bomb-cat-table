@@ -40,7 +40,7 @@ function Stock({ locked }: { locked: boolean }) {
     <div className="pile relative">
       <span
         id="risk"
-        className="absolute left-1/2 -top-[2.15em] -translate-x-1/2 flex w-max items-center gap-1 rounded-full bg-black/30 px-1 text-[#f4f7ed] desk:px-3 desk:py-0.5 [text-shadow:0_1px_3px_#191711]"
+        className="absolute left-1/2 -top-[2.15em] -translate-x-1/2 flex w-max items-center gap-1 rounded-full bg-black/30 px-1 text-[#f4f7ed] phone:bg-[#0c251ee6] phone:px-2 phone:py-0.5 phone:ring-1 phone:ring-gold/25 compact:-top-[1.8em] compact:py-0 compact:px-1 desk:px-3 desk:py-0.5 [text-shadow:0_1px_3px_#191711]"
       >
         {!left ? (
           s.phase === 'defuse' ? (
@@ -92,7 +92,7 @@ function Discard({ compact, expanded }: { compact: boolean; expanded: boolean })
   return (
     <div className="pile relative flex items-center justify-center" id="centerPlay">
       {!top ? (
-        <div className="flex size-full flex-col items-center justify-center gap-1 rounded-[10%] border-2 border-dashed border-gold/40 bg-black/10 text-cream/70">
+        <div className="flex size-full flex-col items-center justify-center gap-1 rounded-[10%] compact:text-[10px] compact:whitespace-nowrap border-2 border-dashed border-gold/40 bg-black/10 text-cream/70 phone:gap-2 phone:bg-[#0b271e]/30 phone:shadow-inner phone:[text-shadow:0_1px_2px_black]">
           <PawPrint className="size-[28%]" />
           出牌区
         </div>
@@ -100,14 +100,14 @@ function Discard({ compact, expanded }: { compact: boolean; expanded: boolean })
         <span
           className={clsx(
             'absolute -top-[2.1em] w-max',
-            compact ? 'max-w-[max(135%,120px)]' : 'max-w-[135%]',
+            compact ? 'max-w-[max(135%,120px)]' : 'max-w-[135%] phone:max-w-[min(39vw,150px)]',
           )}
         >
           <Button
             tone="plain"
             size="custom"
             aria-label={'查看' + rules.name(top) + '说明'}
-            className="relative flex! max-w-full gap-1! rounded-full border-0! px-1.5 after:absolute after:-inset-y-1 after:inset-x-0 desk:px-2"
+            className="relative flex! max-w-full gap-1! rounded-full border-0! px-1.5 after:absolute after:-inset-y-1 after:inset-x-0 phone:py-0.5 phone:ring-1 phone:ring-gold/25 desk:px-2"
             onClick={() => inspect(top)}
           >
             <span className="truncate">
@@ -209,8 +209,9 @@ export function Board({ action, placement }: { action?: TableAction; placement?:
     >
       {!spread && (picking ? <PairSpread /> : <PublicHands />)}
       <div
+        data-piles=""
         className={clsx(
-          'flex items-center justify-center gap-[clamp(26px,10vw,115px)] flat:gap-[5vw]',
+          'flex items-center justify-center gap-[var(--pile-gap,clamp(26px,10vw,115px))] flat:gap-[5vw]',
           spread && 'desk:gap-[clamp(52px,4vw,72px)] desk:[&_.pile]:w-[calc(var(--stock)*.8)] ',
         )}
       >

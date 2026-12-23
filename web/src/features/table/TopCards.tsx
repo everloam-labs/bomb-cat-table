@@ -6,14 +6,14 @@ import { useGame, useTable } from '../../app/store';
 import { rules } from '../../game/core';
 import { stageOrder } from '../../game/selection';
 import { Button } from '../../ui/Button';
-import { flipDelay, RevealCard } from './RevealCard';
+import { RevealCard, useRevealedCount } from './RevealCard';
 
 export type Future = 'memory' | 'order';
 
 const row = 'flex gap-[clamp(14px,1.6vw,28px)]';
 const position = (i: number) => (i ? '第 ' + (i + 1) + ' 张' : '下一张');
 
-function Positions({ count }: { count: number }) {
+function Positions({ count, revealed }: { count: number; revealed: number }) {
   const reduced = useReducedMotion();
   return (
     <div
@@ -25,8 +25,8 @@ function Positions({ count }: { count: number }) {
           key={i}
           className="flex flex-1 justify-center"
           initial={reduced ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: flipDelay(i), duration: 0.14 }}
+          animate={{ opacity: i < revealed ? 1 : 0 }}
+          transition={{ duration: 0.14 }}
         >
           <span
             className={clsx(
@@ -50,6 +50,7 @@ export function TopCards({ mode, inline = false }: { mode: Future; inline?: bool
   const order = staged ?? cards.map((c) => c.id);
   const [picked, setPicked] = useState<number>();
   const movable = order.length > 1;
+  const revealed = useRevealedCount(cards.length);
   const strip = useRef<HTMLUListElement>(null);
 
   function reorder(next: number[]) {
@@ -94,11 +95,11 @@ export function TopCards({ mode, inline = false }: { mode: Future; inline?: bool
         aria-label="已知牌顶"
         className={clsx('relative', row)}
       >
-        <Positions count={cards.length} />
+        <Positions revealed={revealed} count={cards.length} />
         {cards.map((card, i) => (
           <div key={card.id} className="w-(--stock)" title={rules.C[card.type].note}>
             <span className="sr-only">{position(i)}</span>
-            <RevealCard type={card.type} index={i} />
+            <RevealCard revealed={revealed} type={card.type} index={i} />
           </div>
         ))}
       </div>
@@ -107,7 +108,7 @@ export function TopCards({ mode, inline = false }: { mode: Future; inline?: bool
 
   return (
     <div id="topCards" data-peek="" role="group" aria-label="重排牌顶" className="relative">
-      {inline && <Positions count={order.length} />}
+      {inline && <Positions revealed={revealed} count={order.length} />}
       <Reorder.Group
         ref={strip}
         axis="x"
@@ -146,11 +147,11 @@ export function TopCards({ mode, inline = false }: { mode: Future; inline?: bool
                     if (to >= 0 && to < order.length) swap(i, to);
                   }}
                 >
-                  <RevealCard type={type} index={i} selected={picked === id} />
+                  <RevealCard revealed={revealed} type={type} index={i} selected={picked === id} />
                 </button>
               ) : (
                 <>
-                  <RevealCard type={type} index={i} inPlace />
+                  <RevealCard revealed={revealed} type={type} index={i} inPlace />
                   <div className="mt-3 flex justify-center gap-1">
                     <Button
                       size="compact"

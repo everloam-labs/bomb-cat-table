@@ -17,6 +17,9 @@
   --font-sans: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
 }
 @custom-variant desk (@media (min-width:900px) and (min-height:600px));
+@custom-variant phone (@media (width < 900px) and (orientation:portrait));
+@custom-variant compact (@media (height < 650px) and (orientation:portrait));
+@custom-variant tablet (@media (600px <= width < 900px) and (orientation:portrait));
 @custom-variant short (@media (max-height:740px));
 @custom-variant flat (@media (orientation:landscape) and (max-height:539px));
 

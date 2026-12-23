@@ -136,18 +136,37 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .bomb-mark-spark {
-      transform-origin: 25.6px 5.8px;
+      /* The spark sits at (25.6, 5.8) on the original 32-unit icon. */
+      transform-origin: 80% 18.125%;
       animation: bomb-spark-pulse 1.5s ease-in-out infinite alternate;
+    }
+    /* Fade the fixed glow instead of recalculating a blur on every frame. */
+    .bomb-mark-spark::before {
+      content: '';
+      position: absolute;
+      width: 62.5%;
+      height: 62.5%;
+      top: 18.125%;
+      left: 80%;
+      translate: -50% -50%;
+      background: radial-gradient(closest-side, #fff4a5b8, #ffdc5b66 48%, transparent);
+      animation: bomb-spark-glow 1.5s ease-in-out infinite alternate;
     }
   }
   @keyframes bomb-spark-pulse {
     from {
       transform: scale(0.92);
-      filter: drop-shadow(0 0 1px #ffae3466);
     }
     to {
       transform: scale(1.12);
-      filter: drop-shadow(0 0 3px #ffe87acc);
+    }
+  }
+  @keyframes bomb-spark-glow {
+    from {
+      opacity: 0.18;
+    }
+    to {
+      opacity: 1;
     }
   }
 }

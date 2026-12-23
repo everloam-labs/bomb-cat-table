@@ -116,23 +116,6 @@ function placeBubbles({ arena, row, bar, controls, discard, obstacles, anchors }
     });
   }
 
-  if (self && !flat) {
-    const large = self.right - self.left >= 40;
-    place(
-      self,
-      [
-        {
-          above: true,
-          left: first + 2,
-          right: last,
-          top: row.bottom + 6,
-          bottom: self.top - (large ? 20 : 13),
-        },
-      ],
-      large ? 220 : 180,
-    );
-  }
-
   // Share the row between current senders, not all players. Adjacent bubbles
   // keep separate columns even when both are entering or leaving together.
   for (const [i, anchor] of seats.entries()) {
@@ -149,6 +132,25 @@ function placeBubbles({ arena, row, bar, controls, discard, obstacles, anchors }
         { left, right, above: true, top: arena.top, bottom },
       ],
       Math.min(200, Math.max(134, Math.round((last - first) * 0.45))),
+    );
+  }
+
+  // The player has the whole left edge. Let narrow opponent columns
+  // reserve their only openings before expanding the player's sticker.
+  if (self && !flat) {
+    const large = self.right - self.left >= 40;
+    place(
+      self,
+      [
+        {
+          above: true,
+          left: first + 2,
+          right: last,
+          top: row.bottom + 6,
+          bottom: self.top - (large ? 20 : 13),
+        },
+      ],
+      large ? 220 : 180,
     );
   }
 

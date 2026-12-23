@@ -115,7 +115,7 @@ export function Gather({ children, pile, animate, page }: Props) {
         onScrollCapture={interrupt}
         onKeyDownCapture={interrupt}
         className={clsx(
-          'grid w-full min-w-0 items-center desk:absolute desk:inset-0',
+          'grid w-full min-w-0 items-center phone:min-h-0 phone:flex phone:flex-col desk:absolute desk:inset-0',
           paths.length && '[&_[data-fan-angle]]:invisible [&_[data-catalog]]:invisible',
         )}
       >

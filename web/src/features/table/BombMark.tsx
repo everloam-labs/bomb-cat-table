@@ -5,8 +5,27 @@ import { motionEnabled } from '../../game/timing';
 
 function MiniBomb({ high }: { high: boolean }) {
   const gradId = useId();
-  return (
-    <svg aria-hidden viewBox="0 0 32 32" className="bomb-mark-ico shrink-0 overflow-visible">
+  const spark = (
+    <g>
+      <path
+        d="M25.6 1.2 L27 4.4 L30.8 5.2 L27.6 7.4 L28.4 10.8 L25.4 8.7 L22.4 10.2 L23.4 6.9 L20.8 4.4 L24.4 4.5 Z"
+        fill="#ff7e24"
+        stroke="#221008"
+        strokeWidth="0.9"
+        strokeLinejoin="round"
+      />
+      <circle cx="25.6" cy="5.8" r="2.2" fill="#fff59e" />
+      <circle cx="29.4" cy="2.1" r="1" fill="#ffd966" />
+    </g>
+  );
+  const icon = (
+    <svg
+      aria-hidden
+      viewBox="0 0 32 32"
+      className={
+        high ? 'block size-full overflow-visible' : 'bomb-mark-ico shrink-0 overflow-visible'
+      }
+    >
       <defs>
         <radialGradient id={gradId} cx="34%" cy="30%" r="70%">
           <stop offset="0%" stopColor="#4e484c" />
@@ -28,17 +47,7 @@ function MiniBomb({ high }: { high: boolean }) {
         strokeWidth="1.8"
         strokeLinecap="round"
       />
-      <g className={high ? 'bomb-mark-spark' : undefined}>
-        <path
-          d="M25.6 1.2 L27 4.4 L30.8 5.2 L27.6 7.4 L28.4 10.8 L25.4 8.7 L22.4 10.2 L23.4 6.9 L20.8 4.4 L24.4 4.5 Z"
-          fill="#ff7e24"
-          stroke="#221008"
-          strokeWidth="0.9"
-          strokeLinejoin="round"
-        />
-        <circle cx="25.6" cy="5.8" r="2.2" fill="#fff59e" />
-        <circle cx="29.4" cy="2.1" r="1" fill="#ffd966" />
-      </g>
+      {!high && spark}
       <rect
         x="11.2"
         y="8.2"
@@ -73,6 +82,19 @@ function MiniBomb({ high }: { high: boolean }) {
         strokeLinecap="round"
       />
     </svg>
+  );
+  if (!high) return icon;
+  return (
+    <span aria-hidden className="bomb-mark-ico relative block shrink-0">
+      {icon}
+      {/* A pulsing SVG group invalidates layout on every beat. Keep its
+        original coordinates in a separate, independently composited layer. */}
+      <span className="bomb-mark-spark absolute inset-0">
+        <svg viewBox="0 0 32 32" className="relative block size-full overflow-visible">
+          {spark}
+        </svg>
+      </span>
+    </span>
   );
 }
 
