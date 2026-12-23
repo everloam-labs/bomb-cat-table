@@ -1,5 +1,6 @@
 'use strict';
 
+const { drawSeatPicker } = require('./seat-picker.js');
 const engine = require('../core/engine.js');
 const { theme, box, gradient, imageCover, clearShadow } = require('../ui/theme.js');
 const { inset, bottom } = require('../ui/layout.js');
@@ -37,10 +38,10 @@ function wood(ctx, area) {
 function createLobbyPanel({ state, services, actions, maxSeats, paintTitle }) {
   const { assets, audio } = services;
   function tap(action) {
-    return () => {
+    return (value) => {
       audio?.unlock?.();
       audio?.playSfx?.('tap');
-      return action();
+      return action(value);
     };
   }
 
@@ -84,60 +85,18 @@ function createLobbyPanel({ state, services, actions, maxSeats, paintTitle }) {
   }
 
   function solo(ctx, p, zones) {
-    const { seats, configOpen } = state;
+    const { seats } = state;
     const tiny = p.height < 200;
-    const mid = p.x + p.width / 2;
     const ctaH = tiny ? 47 : 54,
       start = bottom(p) - ctaH;
     const top = R(p.x, p.y, p.width, 44);
-    const adjust = R(p.x + 50, p.y, p.width - 100, 44);
-    const shift = (d) => tap(() => actions.setSeats(seats + d));
-    rectButton(ctx, zones, 'solo-minus', { ...top, width: 44 }, '−', shift(-1), {
-      disabled: seats <= 2,
-      fontSize: 23,
-      round: true,
+    drawSeatPicker(ctx, zones, top, {
+      value: seats,
+      max: maxSeats,
+      select: tap(actions.setSeats),
     });
-    rectButton(
-      ctx,
-      zones,
-      'solo-plus',
-      { ...top, x: p.x + p.width - 44, width: 44 },
-      '+',
-      shift(1),
-      { disabled: seats >= maxSeats, fontSize: 23, round: true },
-    );
-    box(ctx, inset(adjust, 0, 3), '#21130f', '#70472f', 19, 1);
-    text(ctx, seats + ' 人局', mid - 24, top.y + 22, {
-      size: 18,
-      weight: 900,
-      align: 'center',
-      fill: theme.cream,
-    });
-    text(ctx, configOpen ? '收起 ▴' : '调整 ▾', mid + 32, top.y + 23, {
-      size: 12,
-      align: 'center',
-      fill: theme.gold,
-    });
-    zones.push({ id: 'solo-config', rect: adjust, onTap: tap(actions.toggleConfig) });
-
     const row = R(p.x, p.y + 46, p.width, 44);
-    if (configOpen) {
-      const gap = Math.min(5, Math.max(1, (p.width - (maxSeats - 1) * 44) / (maxSeats - 2)));
-      for (let n = 2; n <= maxSeats; n++) {
-        const seat = distributed(row, n - 2, maxSeats - 1, gap);
-        rectButton(
-          ctx,
-          zones,
-          'seats-' + n,
-          seat,
-          n + ' 人',
-          tap(() => actions.setSeats(n)),
-          { radius: 10, fontSize: 13, selected: seats === n },
-        );
-      }
-    } else {
-      roster(ctx, row, actions.soloRoster(), false);
-    }
+    roster(ctx, row, actions.soloRoster(), false);
 
     const y = (bottom(row) + start) / 2;
     const aiW = Math.min(126, p.width * 0.39);
@@ -248,25 +207,12 @@ function createLobbyPanel({ state, services, actions, maxSeats, paintTitle }) {
       const n = room.maxSeats || state.seats,
         seats = row(128),
         bots = row(180);
-      rectButton(
-        ctx,
-        zones,
-        'room-minus',
-        distributed(seats, 0, 3),
-        '席位 −',
-        () => actions.configure({ maxSeats: n - 1 }),
-        { disabled: n <= Math.max(2, members.length) },
-      );
-      text(ctx, n + ' 席', mid, seats.y + 22, { align: 'center', size: 16 });
-      rectButton(
-        ctx,
-        zones,
-        'room-plus',
-        distributed(seats, 2, 3),
-        '席位 +',
-        () => actions.configure({ maxSeats: n + 1 }),
-        { disabled: n >= maxSeats },
-      );
+      drawSeatPicker(ctx, zones, seats, {
+        value: n,
+        min: Math.max(2, members.length),
+        max: maxSeats,
+        select: (maxSeats) => actions.configure({ maxSeats }),
+      });
       rectButton(
         ctx,
         zones,

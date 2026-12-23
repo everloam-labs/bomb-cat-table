@@ -13,7 +13,7 @@ function createCardRows(adapter) {
   function paint(ctx, { area, scroll, pitch, count, item, media, render, hit }) {
     if (!count || !area.width || !area.height || !(pitch > 0)) return;
     const rows = Math.ceil(count / 3);
-    const first = Math.floor(scroll / pitch);
+    const first = Math.max(0, Math.floor(scroll / pitch));
     const last = Math.min(rows, Math.ceil((scroll + area.height) / pitch));
     const slots = Math.min(rows, Math.ceil(area.height / pitch) + 1);
     const dpr = Math.min(ctx.getTransform?.()?.a || 2, 2);

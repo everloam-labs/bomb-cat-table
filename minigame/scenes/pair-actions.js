@@ -5,7 +5,7 @@ const { rect } = require('../ui/layout.js');
 const { theme } = require('../ui/theme.js');
 const { label } = require('./table-view.js');
 
-function drawPairActions({ ctx, view, fan, action, write, btn, select, table }) {
+function drawPairActions({ ctx, view, fan, action, write, btn, table }) {
   const { state: s, locked, canAct, picking } = view;
   const { source, target, slot, count } = fan;
   const { x, y, width } = action;
@@ -31,18 +31,7 @@ function drawPairActions({ ctx, view, fan, action, write, btn, select, table }) 
           : '已选中第 ' + (slot + 1) + ' 张，等待确认',
     );
   }
-  const w = Math.min(174, width - 122);
-  const step = (delta) => select(((slot ?? (delta > 0 ? -1 : 0)) + delta + count) % count);
-  if (count > 1) {
-    btn(rect(center - w / 2 - 59, y + 31, 50, 49), 'pair-prev', '‹', () => step(-1), {
-      round: true,
-      fontSize: 26,
-    });
-    btn(rect(center + w / 2 + 9, y + 31, 50, 49), 'pair-next', '›', () => step(1), {
-      round: true,
-      fontSize: 26,
-    });
-  }
+  const w = Math.min(208, width - 64);
   btn(rect(center - w / 2, y + 31, w, 49), 'pair-confirm', '确认抽走', () => table.act('steal', { slot }), {
     variant: 'primary',
     round: true,
@@ -54,7 +43,7 @@ function drawPairActions({ ctx, view, fan, action, write, btn, select, table }) 
       ? count === 1
         ? '点选最后一张牌'
         : '点选牌背或左右滑动，确认后抽走'
-      : '已选第 ' + (slot + 1) + ' / ' + count + ' 张' + (count > 1 ? ' · 确认前可以换选' : '');
+      : '已选第 ' + (slot + 1) + ' / ' + count + ' 张' + (picking === null ? ' · 下拉选中的牌抽走' : ' · 等待同步');
   write(ctx, hint, rect(x, y + 84, width, 18), { size: 12, color: '#e5d9cb' });
 }
 

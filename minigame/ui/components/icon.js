@@ -21,7 +21,8 @@ function icon(ctx,key,x,y,size,color){
   switch(key){
     case 'cards':line(6,5,3,7,6,21,10,20);line(8,3,20,2,21,18,9,19,8,3);line(14,7,16,10,14,13,12,10,14,7);break;
     case 'menu':for(const j of [6,12,18])line(4,j,20,j);break;
-    case 'history':
+    case 'history':case 'clockwise':case 'counterclockwise':
+      if(key==='clockwise')ctx.scale(-1,1);
       ctx.beginPath();ctx.arc(0,0,9*k,Math.PI,Math.PI*1.23,true);ctx.stroke();
       line(2,4,2,10,8,10);if(key==='history')line(12,7,12,12,16,14);break;
     case 'paw':

@@ -104,12 +104,13 @@ function paintTablePage({
       controls,
     });
   } else if (name === 'defuse') {
-    drawBombDepth({ ctx, view, body, footer: footerRow, ui, controls, table, invalidate });
+    drawBombDepth({ ctx, at, input, view, body, footer: footerRow, ui, controls, table, invalidate });
   } else if (name === 'peek' || name === 'alter') {
     drawTopCards({
       ctx,
       at,
       pile,
+      input,
       view,
       body,
       footer: footerRow,

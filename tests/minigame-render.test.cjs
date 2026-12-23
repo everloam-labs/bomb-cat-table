@@ -125,7 +125,8 @@ test('180 drag samples retain the newest coordinates and reuse the unchanging ta
 test('scrolling the cached catalog follows the pointer and keeps the correct detail and return row', (t) => {
   for (const offscreen of [true, false]) {
     const h = surface(t, { noOpening: true, seats: 4, seed: 42 }, { offscreen });
-    h.tap('codex');
+    h.tap('menu');
+    h.tap('modal-item-0');
     const row = () => h.zones().find((z) => z.id.startsWith('codex-card-'));
     const first = row().id;
     const p = h.point(first);
@@ -148,7 +149,12 @@ test('scrolling the cached catalog follows the pointer and keeps the correct det
     assert.notEqual(row().id, first);
     const item = h.zones().find((z) => z.id.startsWith('codex-card-') && z.rect.height > 130);
     h.tap(item.id);
-    assert.ok(h.zone('next'));
+    assert.ok(!h.zone('next') && !h.zone('prev'));
+    const detail = h.point('codex-detail');
+    h.input.start(detail);
+    h.input.end({ ...detail, x: detail.x - 80 });
+    h.frame();
+    assert.ok(h.zone('codex-detail'));
     assert.ok(!h.zone('codex-grid'));
     h.tap('all');
     assert.equal(h.zone('codex-grid').scrollOffset(), 360);
@@ -157,6 +163,7 @@ test('scrolling the cached catalog follows the pointer and keeps the correct det
     assert.equal(h.zone('codex-grid').scrollOffset(), 0);
     assert.equal(row().id, first);
     h.tap('codex-done');
+    h.tap('continue');
     if (offscreen) assert.equal(strip.width, 1);
     assert.ok(h.zone('draw'));
   }
@@ -194,7 +201,7 @@ test('a room update refreshes an open discard sheet, hiding or resizing drops al
   const h = surface(t, { room: room({ discard }) });
   h.tap('discard');
   const old = h.surfaces.slice();
-  assert.equal(old.length, 4);
+  assert.equal(old.length, 3, 'one desk, one player layer and one bounded strip of faces');
   const item = { type: 'nope', id: 200 };
   h.listener().onRoom(room({ discard: [...discard, item], serial: 2 }));
   h.frame();

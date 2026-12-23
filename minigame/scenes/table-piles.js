@@ -24,10 +24,24 @@ function drawPiles({ ctx, view, plane, controls, table, services, locked }) {
   for (let j = 6; j > 0; j -= 2)
     box(ctx, rect(pile.x + j * .38, pile.y + j, width, height), '#f0d6ac', '#36251e', width * .08, 1);
   card(pile, null, { back: true, angle: -.032 });
-  if (view.canAct && s.phase === 'turn' && !locked) add(pile, 'pile', () => {
-    services.audio?.unlock?.();
-    table.act('draw');
-  });
+  const playable = view.canAct && s.phase === 'turn' && !locked;
+  if (playable) {
+    const serial = s.serial;
+    function draw() {
+      const current = table.getView();
+      if (current.state?.serial !== serial || current.roundId !== view.roundId ||
+          current.state.phase !== 'turn' || !current.canAct) return;
+      services.audio?.unlock?.();
+      table.act('draw');
+    }
+    add(pile, 'draw', draw, {
+      kind: 'drag',
+      onRelease: ({ dx, dy }) => {
+        if (dy >= 52 && dy > Math.abs(dx) * 0.75) draw();
+        else return false;
+      },
+    });
+  }
 
   // A recent public reveal can differ from the actual contents of the pile.
   const reveal = s.event?.faces?.length ? s.event : s.face;
@@ -49,9 +63,13 @@ function drawPiles({ ctx, view, plane, controls, table, services, locked }) {
   }
   // The ink sits above the cards and below their labels.
   publicTarget(ctx, plane, s);
-  const deckBadge = badge(pile.x, Math.min(width - 5, 56));
-  box(ctx, deckBadge, '#26170f', null, 8);
-  write(ctx, count + ' 张', deckBadge, { size: small ? 12 : 14, color: theme.gold });
+  const deckBadge = badge(pile.x, Math.min(width - 4, playable ? 93 : 56));
+  box(ctx, deckBadge, '#26170f', playable ? '#83dcab' : null, 8, 1);
+  const split = playable ? deckBadge.width * 0.46 : 0;
+  if (playable) write(ctx, '摸牌', { ...deckBadge, x: deckBadge.x + 2, width: split - 2 },
+    { size: small ? 11 : 13, color: '#91efc1' });
+  write(ctx, count + ' 张', { ...deckBadge, x: deckBadge.x + split, width: deckBadge.width - split - 2 },
+    { size: small ? 12 : 14, color: theme.gold });
   const { tagWidth } = plane;
   const risk = tag(pile.x, tagWidth);
   const value = !count ? (s.phase === 'defuse' ? '等待藏回' : '牌堆已空') :

@@ -88,6 +88,20 @@ function drawFace(ctx, local, options, stock, ink) {
   icon(ctx, 'paw', 0, mark, w * .11, ink.accent);
 }
 
+// In a tightly overlapped packet only the bevel and gilt line are
+// exposed. Paint those at native resolution, without resampling the entire
+// hidden illustration or repeatedly darkening the edge with its shadow.
+function drawBackEdge(ctx, area, angle) {
+  const { width: w, height: h } = area;
+  const r = clamp(w * 0.08, 3, 13);
+  const local = rect(-w / 2, -h / 2, w, h);
+  ctx.save();
+  ctx.translate(area.x + w / 2, area.y + h / 2);
+  if (angle) ctx.rotate(angle);
+  box(ctx, local, '#111a34', '#c4a167', r, 1.3);
+  ctx.restore();
+}
+
 function selectedLift(height, selected) {
   return selected ? clamp(height * .07, 3, 10) : 0;
 }
@@ -142,14 +156,14 @@ function createMovingCard(adapter, paintCard = drawCard) {
     const pad = back ? 12 : 22;
     const bounds = { width: width + 2 * pad, height: height + 2 * pad, dpr };
     const lift = selectedLift(height, selected);
-    const key = [back ? 'back' : options.type, selected, revision].join(':');
+    const key = [back ? 'back' : options.type, selected, back ? '' : options.visibleWidth, revision].join(':');
     layer.paint(ctx, bounds, key, target => {
       if (target === ctx) return paintCard(ctx, area, face);
-      paintCard(target, rect(pad, pad + lift, width, height), { ...face, angle: 0 });
+      paintCard(target, rect(pad, pad + lift, width, height), { ...face, angle: 0, pressed: false });
     }, (image, w, h) => {
       ctx.save();
       try {
-        ctx.translate(area.x + area.width / 2, area.y + area.height / 2 - lift);
+        ctx.translate(area.x + area.width / 2, area.y + area.height / 2 - lift + (face.pressed ? 1.5 : 0));
         if (angle) ctx.rotate(angle);
         if (back) ctx.scale(area.width / width, area.height / height);
         ctx.drawImage(image, -w / 2, -h / 2, w, h);
@@ -164,30 +178,34 @@ function createMovingCard(adapter, paintCard = drawCard) {
 // Reuse only visible local faces while the hand opens or the player picks
 // cards from a long row. Pressed and selected cards keep their own shadow,
 // lift and stacking order. Hit testing always uses the live hand IDs.
-function drawHandFaces(ctx, { fronts, dpr }, cards, width, height, card) {
+function drawHandFaces(ctx, { fronts, dpr, capacity, revision }, cards, width, height, card) {
   const pad = 12;
   const stride = Math.ceil((width + 2 * pad) * dpr);
   const rows = Math.ceil((height + 2 * pad) * dpr);
-  const bounds = { width: (stride * cards.length) / dpr, height: rows / dpr, dpr };
-  const key = cards.map(({ c, visibleWidth }) => c.type + ':' + visibleWidth).join(',');
+  const bounds = { width: (stride * (capacity ?? cards.length)) / dpr, height: rows / dpr, dpr };
+  const single = cards.filter((item) => item.selected).length === 1;
+  // A scrolling fan reuses slots as new cards appear at either edge.
+  // The hand has a fixed order and can reuse its entire print at once.
+  const stamp = ({ c, visibleWidth, indexOnly }) => [c.type, visibleWidth, indexOnly].join(':');
+  const key = capacity ? [width, height, revision].join(':') : cards.map(stamp).join(',');
   function project(image) {
-    cards.forEach(({ c, pose, visibleWidth, selected, pressed }, i) => {
+    cards.forEach(({ c, pose, visibleWidth, selected, pressed, indexOnly, slot }, i) => {
       const box = pose.rect;
-      if (pressed || selected || (!image && box.width === width && box.height === height)) {
-        card(box, c, { angle: pose.angle, visibleWidth, selected, pressed });
+      if (selected || (!image && box.width === width && box.height === height)) {
+        card(box, c, { angle: pose.angle, visibleWidth, selected, pressed, indexOnly, moving: selected && single });
         return;
       }
       const x = -width / 2,
         y = -height / 2;
       ctx.save();
       try {
-        ctx.translate(box.x + box.width / 2, box.y + box.height / 2);
+        ctx.translate(box.x + box.width / 2, box.y + box.height / 2 + (pressed ? 1.5 : 0));
         if (pose.angle) ctx.rotate(pose.angle);
         ctx.scale(box.width / width, box.height / height);
         if (image) {
           ctx.drawImage(
             image,
-            i * stride,
+            (slot ?? i) * stride,
             0,
             stride,
             rows,
@@ -197,7 +215,7 @@ function drawHandFaces(ctx, { fronts, dpr }, cards, width, height, card) {
             rows / dpr,
           );
         } else {
-          card(rect(x, y, width, height), c, { visibleWidth });
+          card(rect(x, y, width, height), c, { visibleWidth, indexOnly });
         }
       } finally {
         ctx.restore();
@@ -209,14 +227,23 @@ function drawHandFaces(ctx, { fronts, dpr }, cards, width, height, card) {
     ctx,
     bounds,
     key,
-    (target) => {
+    (target, saved = []) => {
       if (target === ctx) return project();
-      cards.forEach(({ c, visibleWidth }, i) => {
-        card(rect((stride * i) / dpr + pad, pad, width, height), c, { visibleWidth }, target);
+      cards.forEach((item, i) => {
+        const { c, visibleWidth, indexOnly, slot = i } = item;
+        const x = (stride * slot) / dpr;
+        if (capacity) {
+          const imprint = stamp(item);
+          if (saved[slot] === imprint) return;
+          saved[slot] = imprint;
+          target.clearRect(x, 0, stride / dpr, bounds.height);
+        }
+        card(rect(x + pad, pad, width, height), c, { visibleWidth, indexOnly }, target);
       });
+      return saved;
     },
     project,
   );
 }
 
-module.exports = { drawCard, createMovingCard, drawHandFaces };
+module.exports = { drawCard, drawBackEdge, createMovingCard, drawHandFaces };

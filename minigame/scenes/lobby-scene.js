@@ -1,19 +1,19 @@
 'use strict';
+const {seatPreview}=require('./seat-picker.js');
 const engine=require('../core/engine.js');
 const {createLobbyFan}=require('./lobby-fan.js');
 const brain=require('../core/ai-personas.js');
 const session=require('../core/session.js');
 const {drawFelt}=require('./table-surface.js');
-const {createReaderLayer}=require('../ui/reader-layer.js');
 const {createFrameLayer}=require('../ui/frame-layer.js');
 const {configureCanvas}=require('../ui/canvas.js');
-const {createInput}=require('../ui/input.js');
+const {createInput,forwardTouch}=require('../ui/input.js');
 const {createAssetPool}=require('../ui/assets.js');
 const {computeLayout}=require('../ui/layout.js');
 const {createLobbyPanel}=require('./lobby-panel.js');
 const {highlightPress}=require('../ui/components/button.js');
 const {drawToast}=require('../ui/components/toast.js');
-const {createCodexModal,R}=require('./codex-modal.js');
+const {createCodexModal,R,warmReference,paintReference}=require('./codex-modal.js');
 const {createGuideModal}=require('./guide-modal.js');
 
 const ROOM=/^[A-Z0-9]{4,6}$/;
@@ -29,7 +29,7 @@ function push(storage,key,value){
 }
 function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
   const {online,ai,input,assets,ctx}=services;
-  const state={mode:'solo',configOpen:false,joinOpen:false,seats:4,nickname:pull(adapter.storage,STORE_NICK,'玩家'),code:'',room:null,
+  const state={mode:'solo',joinOpen:false,seats:4,nickname:pull(adapter.storage,STORE_NICK,'玩家'),code:'',room:null,
     available:false,preferAI:pull(adapter.storage,STORE_AI,true)!==false,roomAI:false,modal:null,
     message:'',messageUntil:0,fan:2,fanTouched:false,fanPrev:-1,
     lanterns:[0,0,0],busy:false,pendingStart:false};
@@ -38,16 +38,16 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
   const time=()=>services.now?services.now():Date.now();
   let cachedSave,cachedHasSave=false;
   const background=createFrameLayer(adapter,{assets});
-  const sheet=createReaderLayer(adapter,assets);
-  function release(){background.release();sheet.release();codex?.release();}
+  let warmed=false;
+  function release(){background.release();codex?.release();}
   const touched=()=>{background.invalidate();invalidate()};
   const {paintTitle,fanBusy}=createLobbyFan({state,services,time,touched,
     reduced:!!pull(adapter.storage,'miao.table.prefs.v1',{}).reduced});
   const show=(message,ms=2300)=>{
     state.message=String(message||'');state.messageUntil=message?time()+ms:0;touched();
   };
-  function dismiss(){codex?.release();sheet.release();state.modal=null;invalidate();}
-  function openCodex(){codex?.release();codex=createCodexModal({adapter,invalidate,onClose:dismiss});state.modal='codex';sheet.invalidate();invalidate();}
+  function dismiss(){codex?.release();state.modal=null;invalidate();}
+  function openCodex(){codex?.release();codex=createCodexModal({adapter,invalidate,onClose:dismiss});state.modal='codex';background.invalidate();invalidate();}
   function openGuide(){guide=createGuideModal({onCodex:openCodex,onClose:dismiss});state.modal='guide';invalidate();}
   function setSeats(number){
     if(!Number.isInteger(number)||number<2||number>nSeats)return false;
@@ -59,7 +59,7 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
   }
   function soloAIEnabled(){return state.available&&state.preferAI;}
   function soloRoster(){return Array.from({length:state.seats},(_,i)=>({name:engine.names[i],avatar:i}));}
-  function view(){return {configOpen:state.configOpen,mode:state.mode,seats:state.seats,room:state.room,modal:state.modal,nickname:state.nickname,
+  function view(){return {mode:state.mode,seats:state.seats,room:state.room,modal:state.modal,nickname:state.nickname,
     code:state.code,busy:state.busy,available:state.available,soloAI:soloAIEnabled(),roomAI:state.roomAI,fan:state.fan,fanTouched:state.fanTouched,
     button:'开始 '+state.seats+' 人局',roster:soloRoster(),controls:painted.map(({id,rect})=>({id,rect:{...rect}}))};}
   function startSolo(){if(state.mode!=='solo'||state.busy||state.room)return false;
@@ -168,7 +168,7 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
     touched();return true;
   }
   function enter(params={}){
-    active=true;state.configOpen=!!params.configOpen;state.busy=false;state.pendingStart=false;
+    active=true;state.busy=false;state.pendingStart=false;
     if(!state.modal)painted=[];
     savedGame();
     if(online?.subscribe) unsubscribe=online.subscribe({onRoom:updateRoom,onStatus:status,onError:handleError});
@@ -195,12 +195,8 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
     if(ROOM.test(code)&&code!==state.room?.code&&!(state.busy&&state.code===code))join(code,{supersede:true});
   }
   function onHide(){release();offKeyboard?.();offKeyboard=null;input?.reset?.();}
-  function toggleConfig(open=!state.configOpen){
-    state.configOpen=!!open;
-    touched();
-  }
   const paintLobby=createLobbyPanel({state,services,maxSeats:nSeats,paintTitle,actions:{
-    toggleAI,setSeats,toggleConfig,soloRoster,soloAIEnabled,savedGame:()=>cachedHasSave,startSolo,resumeGame,
+    toggleAI,setSeats,soloRoster,soloAIEnabled,savedGame:()=>cachedHasSave,startSolo,resumeGame,
     keys,createRoom,join,configure,share,leave,startOnline,canStart,touched,setMode,openCodex,openGuide,
     showJoin(){state.joinOpen=true;touched();}
   }});
@@ -213,7 +209,10 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
     const reader=state.modal==='codex'?codex:null;
     const highlight=!live&&!state.modal&&pressed&&!pressed.startsWith('hero-')&&!pressed.startsWith('lantern-');
     const key=state.modal?'reference':live?null:highlight?'':pressed??'';
-    let zones=background.paint(ctx,layout,key,layer=>{
+    const toast=!!state.message&&state.messageUntil>now;
+    if(!warmed&&!live&&!state.modal&&!state.busy)warmed=warmReference(layout,assets);
+    let zones=reader?paintReference(ctx,layout,assets,background,reader,pressed,toast,drawFelt):
+      background.paint(ctx,layout,key,layer=>{
       const regions=[];
       regions.pressedId=state.modal||highlight?null:pressed;
       if(state.modal)drawFelt(layer,layout,assets);
@@ -221,28 +220,20 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
       return regions;
     });
     if(highlight)highlightPress(ctx,zones.find(z=>z.id===pressed)?.rect);
-    if(reader){
-      const page=sheet.paint(ctx,layout,reader.frameKey(pressed),(layer,safe)=>{
-        const fixed=[];
-        fixed.pressedId=pressed;
-        const frame=reader.fixed(layer,safe,assets,fixed);
-        return {frame,fixed};
-      });
-      zones=page.fixed.slice();
-      reader.drawGrid(ctx,page.frame,assets,zones);
-    }else if(state.modal){
+    if(!state.modal)seatPreview(ctx,zones,input?.state?.drag);
+    if(state.modal&&!reader){
       zones=[];
       zones.pressedId=pressed;
       guide.render(ctx,modalSafe,assets,zones);
     }
     if(state.message&&state.messageUntil>now)drawToast(ctx,R(safe.x+10,safe.y+safe.height-46,safe.width-20,36),{message:state.message});
-    const surface=state.room?'room:'+state.room.code:state.busy?'connecting:'+state.mode+':'+state.code:state.mode+':'+(state.mode==='solo'?state.configOpen:state.joinOpen);
+    const surface=state.room?'room:'+state.room.code:state.busy?'connecting:'+state.mode+':'+state.code:state.mode+':'+state.joinOpen;
     const overlay=state.modal==='codex'?'codex:'+codex.inputScope():state.modal||'base';
     painted=zones;input?.setZones?.(zones,'lobby:'+surface+':'+overlay);
     manager.wakeAt?.(state.messageUntil,now,time);
     return animated||live;
   }
-  return {enter,exit,onShow,onHide,resize(value){release();layout=services.prepareCanvas?.(value)??computeLayout(value);touched();},render,view,toggleConfig,setSeats,setMode,
+  return {enter,exit,onShow,onHide,resize(value){input?.reset?.();release();layout=services.prepareCanvas?.(value)??computeLayout(value);touched();},render,view,setSeats,setMode,
     startSolo,toggleAI,setNick,createRoom,join,share,leave,configure,startOnline,openCodex,openGuide,dismiss,
     getCodex:()=>codex,getGuide:()=>guide};
 }
@@ -261,17 +252,7 @@ function installLobby(app) {
     configureCanvas(services.canvas,services.ctx,Math.round(width*dpr),Math.round(height*dpr),dpr);
     return layout;
   };
-  function touch(kind,event){
-    const candidates=event?.changedTouches||event?.touches||[];
-    if(kind==='cancel'&&!candidates.length){services.input.cancel();return;}
-    for(const item of candidates){
-      const x=Number(item.clientX??item.x), y=Number(item.clientY??item.y);
-      if(!Number.isFinite(x)||!Number.isFinite(y))continue;
-      // RAF and DOM style event stamps can have differing origins on WeChat;
-      // input timers and render ticks use the same epoch throughout.
-      services.input[kind]({x,y,id:item.identifier??0,time:Date.now()});
-    }
-  }
+  const touch=(kind,event)=>forwardTouch(services.input,kind,event);
   const offTouch=adapter.onTouch?.({
     start:event=>{services.audio?.unlock?.();touch('start',event)},move:event=>touch('move',event),
     end:event=>touch('end',event),cancel:event=>touch('cancel',event)

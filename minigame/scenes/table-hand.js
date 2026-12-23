@@ -1,5 +1,7 @@
 'use strict';
 
+const { label } = require('./table-view.js');
+const { hitTarget } = require('./table-targeting.js');
 const { openingPose } = require('../fx/deal.js');
 const { drawHandFaces } = require('../ui/components/card-view.js');
 const { handPose } = require('../fx/pair-fan.js');
@@ -14,6 +16,7 @@ function orderedHand(s) {
 function unplayable(view, cards, table, five) {
   if (!view.canAct || view.state.phase !== 'turn') return '当前还不能出牌';
   if (!cards.length) return '请选择要出的牌';
+  if (five && cards.length < 5) return '凑齐 5 种不同的牌 · 已选 ' + cards.length + '/5';
   if (cards.length === 1) {
     const t = cards[0].type;
     if (t === 'defuse') return '泻火不能主动出 · 摸到炸弹自动救命';
@@ -21,7 +24,7 @@ function unplayable(view, cards, table, five) {
     if (t === 'wild' || rules.cats.includes(t)) return '单张猫牌不能出 · 需凑同名对子或三张';
   }
   const key = rules.classify(cards);
-  if (!key) return five ? '请选择五张不同牌名的牌' : '这些牌不能直接组合打出';
+  if (!key || (five && key !== 'five')) return five ? '请选择五张不同牌名的牌' : '这些牌不能直接组合打出';
   if (key === 'five' && !table.reclaimOptions().length) return '弃牌堆暂无可回收的牌';
   if (rules.needsTarget(key) && !table.allowedTargets(key).length) return '当前没有可选择的对手目标';
   return '';
@@ -118,7 +121,8 @@ function drawPlayerHand({
   }
   const strip = rail.sliding && max ? scrollingHand(ctx, rail, r, content, card) : null;
   if (!strip) rail.strip?.release();
-  const faces = view.dealShown || (max && rail.reuseFaces) ? [] : null;
+  if (input.state.pressedId?.startsWith('hand-') || view.selected.length) rail.interacted = true;
+  const faces = view.dealShown || ((max || rail.interacted) && rail.reuseFaces) ? [] : null;
   hand.slice(0, n).forEach((c, i) => {
     const hit = R(left + i * step - rail.scroll, r.y + Math.max(2, r.height - h - 12), w, h);
     const chosen = view.selected.includes(c.id),
@@ -154,8 +158,15 @@ function drawPlayerHand({
       ctx.globalAlpha = 0.26;
       card(drawn, c, { angle, selected: false });
       ctx.restore();
-      const trial = chosen ? hand.filter(x => view.selected.includes(x.id)) : [c];
-      rail.drag = { drawn, card: c, key: rules.classify(trial), reason: unplayable(view, trial, table, five) };
+      if (view.canAct && s.phase === 'favor' && s.pending.target === 0) {
+        const from = s.pending.source;
+        rail.drag = { drawn, card: c, targets: [from], gift: label(s, from) };
+      } else {
+        const trial = chosen ? hand.filter(x => view.selected.includes(x.id)) : [c];
+        const key = rules.classify(trial);
+        const targets = rules.needsTarget(key) ? table.allowedTargets(key) : [];
+        rail.drag = { drawn, card: c, key, targets, reason: unplayable(view, trial, table, five) };
+      }
     } else if (!strip) {
       const pressed = input.state.pressedId === 'hand-' + c.id;
       if (faces) faces.push({ c, pose: { rect: drawn, angle }, visibleWidth, selected: chosen, pressed });
@@ -182,16 +193,35 @@ function drawPlayerHand({
         onLongPress: () => show(c.type),
         onSwipe: (e) => {
           services.audio?.unlock?.();
-          if (!view.canAct || s.phase !== 'turn' || !inside(plane.arena, e.x, e.y))
-            return view.prefs.reduced ? true : false;
-          const trial = view.selected.includes(c.id) ? hand.filter((x) => view.selected.includes(x.id)) : [c];
+          if (!view.canAct) return false;
+          if (s.phase === 'favor') {
+            const current = table.getView();
+            const q = current.state?.pending;
+            if (!current.canAct || current.state.phase !== 'favor' || current.state.serial !== s.serial ||
+                current.roundId !== view.roundId || q?.target !== 0 || q.source !== s.pending.source ||
+                !hitTarget(plane, [q.source], e) || !current.state.p[0].h.some(item => item.id === c.id)) return false;
+            return table.act('give', { cardId: c.id });
+          }
+          if (s.phase !== 'turn') return false;
+          const trial = chosen ? hand.filter((x) => view.selected.includes(x.id)) : [c];
+          const key = rules.classify(trial);
+          const target = rules.needsTarget(key) ? hitTarget(plane, table.allowedTargets(key), e) : undefined;
+          if (!target && !inside(plane.arena, e.x, e.y)) return false;
           const reason = unplayable(view, trial, table, five);
           if (reason) {
             notice(reason);
             if (!view.prefs.muted) services.audio?.playSfx?.('snap');
             return view.prefs.reduced ? true : false;
           }
-          if (!view.selected.includes(c.id) && !table.toggle(c.id, { five })) return false;
+          if (!chosen) {
+            if (view.selected.length) table.clearChoice();
+            if (!table.toggle(c.id, { five })) return false;
+          }
+          if (target && table.pickTarget(target)) {
+            if (key !== 'triple') return table.playSelection();
+            controls.open('wanted');
+            return true;
+          }
           if (attempt()) {
             if (!view.prefs.muted) services.audio?.playSfx?.('play');
             return true;
@@ -213,12 +243,19 @@ function drawPlayerHand({
 }
 
 function drawDraggedCard(ctx, plane, drag, visual, { card, write }) {
+  if (visual?.id === 'draw' && visual.dy > (visual.released ? 0 : 6) && visual.dy > Math.abs(visual.dx) * 0.75) {
+    const r = plane.pile;
+    card({ ...r, x: r.x + visual.dx, y: r.y + visual.dy }, null,
+      { angle: visual.angle, back: true, moving: true });
+    return;
+  }
   if (!drag || !visual || visual.id !== 'hand-' + drag.card.id) return;
   const { reason, key, drawn } = drag;
   const scale = visual.released ? 1 : 1.08;
   const w = drawn.width * scale, h = drawn.height * scale;
   if (!visual.released) {
-    const over = inside(plane.arena, visual.x, visual.y);
+    const target = hitTarget(plane, drag.targets, visual);
+    const over = !!target || (!drag.gift && inside(plane.arena, visual.x, visual.y));
     const cue = R(
       plane.arena.x + 16,
       plane.arena.y + plane.arena.height * 0.34,
@@ -238,13 +275,16 @@ function drawDraggedCard(ctx, plane, drag, visual, { card, write }) {
     ctx.strokeRect(cue.x, cue.y, cue.width, cue.height);
     ctx.setLineDash?.([]);
     ctx.restore();
-    write(ctx, reason || (over ? '松手打出 · ' + rules.name(key) : '继续上滑到桌心出牌'), cue, {
+    const hint = drag.gift ? (target ? '松手交给' : '拖到头像交给') + drag.gift : target ? '松手指定目标' : over ? '松手打出 · ' + rules.name(key) : '继续上滑到桌心出牌';
+    write(ctx, reason || hint, cue, {
       size: 13,
       color: reason ? '#ffd2c6' : '#ffebb0',
     });
   }
   const to = R(drawn.x + visual.dx - (w - drawn.width) / 2,
     drawn.y + visual.dy - (h - drawn.height) / 2, w, h);
+  // Let the fingertip cross a seat without hiding the highlighted portrait.
+  if (!visual.released && drag.targets.length) to.y = Math.max(to.y, plane.lane + 16);
   card(to, drag.card, { selected: true, angle: visual.angle, moving: true });
 }
 module.exports = { drawPlayerHand, drawDraggedCard, orderedHand, unplayable };

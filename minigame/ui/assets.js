@@ -11,10 +11,14 @@ function createAssetPool({ createImage, manifest = {}, onChange = () => {} } = {
     const entry = id == null ? manifest[key] : manifest[key]?.[id];
     return typeof entry === 'string' ? entry : entry?.path;
   }
-  function load(path) {
+  function load(path, visible = true) {
     if (!path) return null;
-    if (cache.has(path)) return cache.get(path);
-    const item = { status: 'pending', image: null, promise: null };
+    if (cache.has(path)) {
+      const item = cache.get(path);
+      if (visible) item.visible = true;
+      return item;
+    }
+    const item = { visible, status: 'pending', image: null, promise: null };
     cache.set(path, item);
     item.promise = new Promise(resolveLoad => {
       let image;
@@ -26,8 +30,12 @@ function createAssetPool({ createImage, manifest = {}, onChange = () => {} } = {
         item.image = ok ? image : null;
         image.onload = image.onerror = null;
         resolveLoad(item.image);
-        revision++;
-        onChange(path, item.status);
+        // A silent warm-up never wakes the table. Joining a pending request
+        // from a visible layer promotes it to a normal image read.
+        if (item.visible) {
+          revision++;
+          onChange(path, item.status);
+        }
       }
       image.onload = () => settle(true);
       image.onerror = () => settle(false);
@@ -55,7 +63,10 @@ function createAssetPool({ createImage, manifest = {}, onChange = () => {} } = {
       return image;
     })));
   }
-  return { resolve, imageFor, status, preload, get revision() { return revision; }, get pendingReads() { return pendingReads; } };
+  function warm(kind, id) {
+    load(resolve(kind, id), false);
+  }
+  return { resolve, imageFor, status, preload, warm, get revision() { return revision; }, get pendingReads() { return pendingReads; } };
 }
 
 module.exports = { createAssetPool };

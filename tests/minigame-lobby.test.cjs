@@ -44,28 +44,62 @@ function fixture(router){
 test('lobby defaults to 4 seats, updates the full 2–8 roster, and starts solo through the scene manager',async()=>{
   const x=fixture();x.begin();await wait();
   assert.equal(x.scene.view().mode,'solo');assert.equal(x.scene.view().seats,4);
-  assert.equal(x.scene.view().configOpen,false);
-  assert.equal(x.zone('seats-4'),undefined);
+  assert.ok(x.zone('seats-4'));
+  assert.ok(!x.zone('solo-minus')&&!x.zone('solo-plus'));
   x.tap('lobby-audio');
   assert.equal(x.audio.muted,true);
   assert.equal(require('../minigame/platform/audio.js').createAudio(x.adapter).muted,true);
   x.tap('lobby-audio');assert.equal(x.audio.muted,false);
-  x.tap('solo-config');x.scene.render();
-  assert.equal(x.scene.view().configOpen,true);
   for(let i=2;i<=8;i++){x.tap('seats-'+i);x.scene.render();
     assert.equal(x.scene.view().button,'开始 '+i+' 人局');assert.equal(x.scene.view().roster.length,i);}
   x.tap('start-solo');
   assert.deepEqual(x.moves,[['table',{mode:'solo',seats:8,aiEnabled:true}]]);
 });
+test('seat sweep previews until release and checks the latest room capacity',()=>{
+  const input=require('../minigame/ui/input.js').createInput();
+  const x=fixture(input);x.begin();
+  const point=n=>{
+    const {rect:r}=x.zone('seats-'+n);
+    return {x:r.x+r.width/2,y:r.y+r.height/2};
+  };
+  const drag=(from,to,interrupt)=>{
+    const end=point(to);
+    assert.ok(input.start(point(from)));
+    assert.ok(input.move(end));x.scene.render();
+    interrupt?.();input.end(end);x.scene.render();
+  };
+  drag(2,8,()=>input.cancel());
+  assert.equal(x.scene.view().seats,4);
+  drag(2,7,()=>assert.equal(x.scene.view().seats,4));
+  assert.equal(x.scene.view().seats,7);
+  assert.ok(x.scene.join(x.room.code));
+  x.emit(x.room);x.scene.render();
+  const writes=()=>x.calls.filter(([type])=>type==='configure');
+  drag(4,2,()=>{
+    x.emit({...x.room,roster:Array.from({length:3},(_,i)=>({name:String(i),avatar:i}))});
+    x.scene.render();
+  });
+  assert.equal(x.zone('seats-2'),undefined);
+  assert.deepEqual(writes(),[]);
+  drag(4,8,()=>assert.deepEqual(writes(),[]));
+  assert.deepEqual(writes(),[['configure',{type:'configure',maxSeats:8}]]);
+});
 test('codex lists every engine card, the six-cat category and uninterrupted detail navigation',()=>{
-  const x=fixture();x.begin();x.tap('open-codex');x.scene.render();
+  const input=require('../minigame/ui/input.js').createInput();
+  const x=fixture(input);x.begin();x.tap('open-codex');x.scene.render();
+  const slide=dx=>{
+    const r=x.zone('codex-detail').rect;
+    const p={x:r.x+r.width/2,y:r.y+r.height/2};
+    input.start(p);input.end({...p,x:p.x+dx});x.scene.render();
+  };
   const codex=x.scene.getCodex();
   assert.equal(codex.view().types.length,21);assert.deepEqual(new Set(codex.view().types),new Set(engine.keys));
   x.tap('group-cats');x.scene.render();assert.equal(codex.view().types.length,6);
   const [first,second]=codex.view().types;
   x.tap('codex-card-'+first);x.scene.render();assert.equal(codex.view().detail.type,first);
-  x.tap('next');x.scene.render();assert.equal(codex.view().detail.type,second);
-  x.tap('prev');x.scene.render();assert.equal(codex.view().detail.type,first);
+  assert.ok(!x.zone('next')&&!x.zone('prev'));
+  slide(-75);assert.equal(codex.view().detail.type,second);
+  slide(75);assert.equal(codex.view().detail.type,first);
   assert.ok(codex.view().detail.quip&&codex.view().detail.note);
   x.tap('all');assert.equal(codex.view().detail,null);
 });
@@ -104,8 +138,7 @@ test('cold and hot room invites route to waiting lobby without restarting a matc
 function overlap(a,b){return a.x<b.x+b.width-.01&&b.x<a.x+a.width-.01&&a.y<b.y+b.height-.01&&b.y<a.y+a.height-.01;}
 for(const metric of [sizeA,sizeB])test('all main lobby controls fit and avoid overlapping at '+metric.width+'×'+metric.height,()=>{
   const x=fixture();x.begin();x.scene.resize(metric);x.scene.render();
-  x.tap('solo-config');x.scene.render();
-  const expected=['lobby-audio','solo-config','mode-solo','mode-online','seats-2','seats-3','seats-4','seats-5','seats-6','seats-7','seats-8','start-solo','open-codex','open-guide'];
+  const expected=['lobby-audio','mode-solo','mode-online','seats-2','seats-3','seats-4','seats-5','seats-6','seats-7','seats-8','start-solo','open-codex','open-guide'];
   const zones=x.scene.view().controls.filter(z=>expected.includes(z.id));
   assert.equal(zones.length,expected.length);
   const safe=computeLayout(metric).safe;

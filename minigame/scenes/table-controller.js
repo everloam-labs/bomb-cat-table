@@ -76,7 +76,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     timer=arm(step,ms);
   }
   function clearChoice(){selected=[];target=null;requested=null;ordering=[]}
-  function refresh({silent=false}={}){
+  function refresh({silent=false,choosing=false}={}){
     state=mode==='solo'?solo.s:room?.state??null;
     if(!state)return;
     preview=mode==='solo'&&state.phase==='steal'?soloChoice(state,solo.stealPreview()):null;
@@ -105,7 +105,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
         if(curRound===roundId&&Array.isArray(rows)&&rows.length){soloTrace=rows;announce('trace');}
       }).catch(()=>{});
     }
-    save();announce();schedule();
+    save();announce(choosing?'pick':'state');schedule();
   }
   function receive(snapshot){
     if(mode!=='online'||!snapshot?.code||room?.code&&room.code!==snapshot.code)return false;
@@ -198,9 +198,9 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     return rules.game(state.n,Math.random,state).reclaimOptions();
   }
   function chosen(){return (state?.p[0]?.h??[]).filter(c=>selected.includes(c.id))}
-  function selectionKey(){
+  function selectionKey(five=false){
     const key=rules.classify(chosen());
-    if(key==='five'&&!reclaimOptions().length)return null;
+    if(five&&key!=='five'||key==='five'&&!reclaimOptions().length)return null;
     if(rules.needsTarget(key)&&!allowedTargets(key).length)return null;
     return key;
   }
@@ -240,7 +240,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
         if(choosing){
           picking=slot;
           if(!online?.act?.(action,payload)){picking=null;announce();return false}
-          announce();return true;
+          announce('pick');return true;
         }
       }
     }
@@ -254,7 +254,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     const args={draw:[],play:[payload.ids,payload.target??null,payload.wanted??null],react:[0,!!payload.stop],
       give:[payload.cardId],reorder:[payload.order],hide:[payload.at],reclaim:[payload.discardId],selectSteal:[payload.slot],steal:[payload.slot]}[action];
     if(!solo[METHODS[action]](...args))return false;
-    refresh();return true;
+    refresh({choosing});return true;
   }
   function playSelection(){
     if(!canAct()||state.phase!=='turn')return false;

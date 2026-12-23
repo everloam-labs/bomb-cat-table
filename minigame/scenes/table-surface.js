@@ -10,7 +10,8 @@ function drawFelt(ctx, bounds, media) {
   const portrait = height > width;
   const image = media?.imageFor(portrait ? 'bgPortrait' : 'bgTable');
   ctx.fillStyle = '#190f0b';
-  ctx.fillRect(0, 0, width, height);
+  // A fractional device scale can round the backing store up by one pixel.
+  ctx.fillRect(0, 0, width + 1, height + 1);
   if (portrait && image?.width) {
     const h = (width * image.height) / image.width;
     ctx.drawImage(image, 0, 0, width, h);
@@ -50,13 +51,11 @@ function drawNav({ ctx, view, head, controls }) {
   const { add, open, write } = controls;
   const online = view.mode === 'online';
   const items = [
-    ['history', '记录', 'history'],
+    ['history', '第 ' + view.state?.turn + ' 回合', 'history'],
     ['menu', '牌局', 'sliders'],
   ];
-  if (head.width >= 4 * 44 + (online ? 34 : 0)) items.unshift(['guide', '规则', 'book']);
-  if (!online) items.unshift(['codex', '图鉴', 'cards']);
-  const roomW = online ? Math.min(105, head.width - 44 * items.length) : 0;
-  const w = Math.min(62, (head.width - roomW) / items.length);
+  const roomW = online ? Math.min(86, head.width - 44 * items.length) : 0;
+  const w = Math.min(76, (head.width - roomW) / items.length);
   const nav = rect(head.x, head.y, roomW + w * items.length, 44);
   box(ctx, nav, gradient(ctx, nav.y, 44, '#482c1f', '#241610'), '#b98043', 15, 1.2);
   box(ctx, inset(nav, 2), null, 'rgba(255,239,182,.12)', 13, 1);
@@ -75,6 +74,12 @@ function drawNav({ ctx, view, head, controls }) {
     write(ctx, label, rect(r.x, r.y + 22, w, 17), { size: 11, color: theme.cream });
     add(r, id, () => open(id));
   });
+}
+
+function tableMetrics(adapter){
+  const sys=adapter.getSystemInfoSync?.()??adapter.getSystemInfo?.()??adapter.systemInfo?.()??adapter.metrics?.()??{};
+  return {...sys,width:sys.width??sys.windowWidth??sys.screenWidth??375,height:sys.height??sys.windowHeight??sys.screenHeight??667,
+    menuButton:sys.menuButton??adapter.getMenuButtonBoundingClientRect?.()??adapter.menuButton?.()};
 }
 
 function tablePlane(layout, state) {
@@ -237,7 +242,7 @@ function drawSticker({ ctx, view, plane, media, at }) {
   });
 }
 
-module.exports = {
+module.exports = { tableMetrics,
   drawFelt,
   drawNav,
   tablePlane,

@@ -49,6 +49,14 @@ function text(ctx, value, x, y, options = {}) {
   else ctx.fillText(String(value), x, y);
 }
 
+function writeBox(ctx, value, area, { color = '#f6e2af', size = 14, weight = 700, align = 'center' } = {}) {
+  if (!area || area.width <= 0) return;
+  const x = align === 'left' ? area.x : area.x + area.width / 2;
+  ctx.save();
+  text(ctx, value, x, area.y + area.height / 2, { color, size, weight, align, maxWidth: area.width });
+  ctx.restore();
+}
+
 function gradient(ctx, y, height, ...stops) {
   const fill = ctx.createLinearGradient?.(0, y, 0, y + height);
   if (!fill) return stops[0];
@@ -84,4 +92,4 @@ function clearShadow(ctx) {
   ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 0;
 }
-module.exports = { gradient, imageCover, clearShadow, theme, clamp, roundedRect, box, text, imageContain, stockFor };
+module.exports = { gradient, imageCover, clearShadow, theme, clamp, roundedRect, box, text, writeBox, imageContain, stockFor };

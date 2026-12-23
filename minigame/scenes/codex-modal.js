@@ -5,7 +5,8 @@ const {box,theme,text:drawText}=require('../ui/theme.js');
 const { createCardRows } = require('../ui/card-rows.js');
 const {drawCard} = require('../ui/components/card-view.js');
 const {drawButton} = require('../ui/components/button.js');
-const {drawBoardFrame}=require('../ui/components/board-frame.js');
+const {copyRegion}=require('../ui/frame-layer.js');
+const {boardAreas,drawBoardFrame}=require('../ui/components/board-frame.js');
 
 const R = (x,y,width,height) => ({x,y,width,height});
 function modalRect(rect) {
@@ -87,6 +88,49 @@ function drawCardDetail(ctx,body,assets,type,renderCard=drawCard) {
   lines(ctx,note,body.x+17,top+22,body.width-34,23,6,{size:15,fill:'#fff6e2'});
 }
 
+function gridArea(body) {
+  const offset = Math.ceil(meta.CODEX_GROUPS.length / 3) * 46 + 19;
+  return R(body.x + 4, body.y + offset, body.width - 8, Math.max(0, body.height - offset - 7));
+}
+
+function gridCells(grid) {
+  const gap = 9, w = (grid.width - 2 * gap) / 3;
+  const cardW = w - 2, cardH = cardW / .69;
+  return { gap, w, cardW, cardH, h: cardH + 35 };
+}
+
+// Only the first screen, after the lobby artwork has appeared. The felt
+// is also used by the next game, even when the catalog is never opened.
+function warmReference(layout, assets) {
+  if (!assets?.warm || assets.status('bgLobby') !== 'ready') return false;
+  const grid = gridArea(boardAreas(layout.modalSafe, true).body);
+  const { h, gap } = gridCells(grid);
+  const count = Math.min(12, 3 * Math.ceil(grid.height / (h + gap)));
+  assets.warm(layout.height > layout.width ? 'bgPortrait' : 'bgTable');
+  const group = meta.CODEX_GROUPS.find(g => g.id === 'all') || meta.CODEX_GROUPS[0];
+  for (const type of group.types.slice(0, count)) assets.warm('cards', engine.C[type].art);
+  return true;
+}
+
+// In the lobby the entire page is opaque. Keep the felt and the header
+// on one surface. Repaint the grid only while the page remains unchanged.
+function paintReference(ctx, layout, assets, background, reader, pressed, toast, drawFelt) {
+  const key = 'catalog:' + reader.frameKey(pressed) + ':' + toast;
+  const page = background.paint(ctx, layout, key, layer => {
+    drawFelt(layer, layout, assets);
+    const fixed = [];
+    fixed.pressedId = pressed;
+    const frame = reader.fixed(layer, layout.modalSafe, assets, fixed);
+    return { frame, fixed };
+  }, (image, w, h, { frame }, fresh) => {
+    if (fresh || !frame.grid || toast) ctx.drawImage(image, 0, 0, w, h);
+    else copyRegion(ctx, image, layout.dpr, frame.grid);
+  });
+  const zones = page.fixed.slice();
+  reader.drawGrid(ctx, page.frame, assets, zones);
+  return zones;
+}
+
 function createCodexModal({adapter,returnLabel='返回主页',onClose=()=>{},invalidate=()=>{}}={}) {
   const strip = createCardRows(adapter);
   const state={group:'all',detail:null,scroll:0};
@@ -111,13 +155,16 @@ function createCodexModal({adapter,returnLabel='返回主页',onClose=()=>{},inv
     const body=frame.body, footer=frame.footer;
     if(state.detail){
       drawCardDetail(ctx,body,assets,state.detail);
-      [['prev','‹ 上一张',()=>turn(-1)],['all','全部图鉴',overview],['next','下一张 ›',()=>turn(1)]].forEach(
-        ([id,label,tap],i)=>rectButton(ctx,zones,id,distributed(footer,i,3),label,tap,{variant:i===1?'primary':'secondary'}));
+      const ids=types(), index=ids.indexOf(state.detail);
+      zones.push({id:'codex-detail',rect:body,onTap:overview,onRelease:({dx,dy})=>{
+        if(Math.abs(dx)>=32&&Math.abs(dx)>Math.abs(dy))turn(dx<0?1:-1);
+      }});
+      const hint=ids.length>1?'左右滑动换牌  ·  '+(index+1)+' / '+ids.length:'轻点卡牌回到图鉴';
+      text(ctx,hint,footer.x+footer.width/2,footer.y+footer.height/2,{align:'center',size:14,fill:theme.cream});
+      zones.push({id:'all',rect:footer,onTap:overview});
       return frame;
     }
     const tabs=meta.CODEX_GROUPS;
-    const rows=Math.ceil(tabs.length/3);
-    const offset=rows*46+19;
     tabs.forEach((g,i)=>{
       const width=(body.width-20)/3;
       const r=R(body.x+6+i%3*(width+4),body.y+10+Math.floor(i/3)*46,width,44);
@@ -129,7 +176,7 @@ function createCodexModal({adapter,returnLabel='返回主页',onClose=()=>{},inv
       box(ctx,R(cx-9,r.y+11,20,17),selected?'rgba(123, 68, 20, 0.169)':'rgba(255, 244, 214, 0.133)',null,9);
       text(ctx,g.types.length,cx+1,r.y+20,{align:'center',fill:ink,size:11});
     });
-    const grid=R(body.x+4,body.y+offset,body.width-8,Math.max(0,body.height-offset-7));
+    const grid=gridArea(body);
     rectButton(ctx,zones,'codex-done',{...footer,x:footer.x+7,width:footer.width-14,height:48},returnLabel,onClose,{variant:'mint'});
     return {...frame,grid};
   }
@@ -137,9 +184,7 @@ function createCodexModal({adapter,returnLabel='返回主页',onClose=()=>{},inv
   function drawGrid(ctx,frame,assets,zones) {
     const {grid}=frame;
     if(!grid)return;
-    const gap=9,w=(grid.width-2*gap)/3;
-    const cardW=w-2,cardH=cardW/.69;
-    const h=cardH+35;
+    const {gap,w,cardW,cardH,h}=gridCells(grid);
     const data=types();
     const height=Math.ceil(data.length/3)*(h+gap)-gap;
     const limit=Math.max(0,height-grid.height);
@@ -179,4 +224,4 @@ function createCodexModal({adapter,returnLabel='返回主页',onClose=()=>{},inv
   return {render,fixed,drawGrid,view,filter,open,turn,overview,release:strip.release,inputScope,frameKey};
 }
 
-module.exports={createCodexModal,drawCardDetail,R,text,lines,rectButton,modalRect,distributed,cardImage};
+module.exports={createCodexModal, warmReference, paintReference,drawCardDetail,R,text,lines,rectButton,modalRect,distributed,cardImage};

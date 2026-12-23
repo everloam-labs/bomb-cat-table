@@ -21,6 +21,19 @@ function onFelt(h) {
 }
 
 const small = { width: 320, height: 568 };
+test('a final elimination shows the result without a stale spectating hint', (t) => {
+  const h = surface(t, { room: room() }, small);
+  const event = { num: 2, who: 0, mode: 'out' };
+  const dead = [7, 6, 5, 4, 3, 2, 0];
+  const last = room({ phase: 'end', dead, winner: 1, serial: 2, event });
+  for (const i of dead) last.state.p[i].alive = false;
+  h.listener().onRoom(last);
+  h.frame();
+  assert.ok(h.zone('history'));
+  assert.ok(h.calls.labels.some((s) => s.includes('获胜')));
+  assert.ok(h.calls.labels.every((s) => !s.includes('观战')));
+});
+
 for (const offscreen of [true, false]) {
   const mode = offscreen ? 'cached' : 'direct';
   test(mode + ' gift is private while changing the selection and expanding the hand', (t) => {
@@ -114,11 +127,24 @@ for (const offscreen of [true, false]) {
         [201, 202, 203],
       );
       assert.deepEqual(h.table.getView().ordering, [203, 202, 201]);
-      if (size.width > 320) {
-        assert.equal(h.zone('left-203'), undefined);
-        h.tap('right-203');
-        h.tap('left-203');
-      }
+      assert.equal(h.zone('left-203'), undefined);
+      assert.equal(h.zone('right-203'), undefined);
+      const end = h.point('order-201');
+      h.input.start(first);
+      h.input.move(end);
+      h.frame();
+      assert.deepEqual(h.table.getView().ordering, [203, 202, 201]);
+      h.input.cancel(end);
+      h.frame();
+      assert.deepEqual(h.table.getView().ordering, [203, 202, 201]);
+      h.input.start(first);
+      h.input.end(end);
+      h.frame();
+      assert.deepEqual(h.table.getView().ordering, [202, 201, 203]);
+      h.input.start(end);
+      h.input.end(first);
+      h.frame();
+      assert.deepEqual(h.table.getView().ordering, [203, 202, 201]);
       assert.deepEqual(h.sent, []);
       h.tap('reorder');
       assert.deepEqual(h.sent, [['reorder', { order: [203, 202, 201] }]]);

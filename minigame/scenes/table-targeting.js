@@ -2,7 +2,7 @@
 
 const rules = require('../core/engine.js');
 const { theme, box } = require('../ui/theme.js');
-const { rect, inset, bottom } = require('../ui/layout.js');
+const { rect, inset, contains } = require('../ui/layout.js');
 const { icon } = require('../ui/components/icon.js');
 const { label } = require('./table-view.js');
 
@@ -83,29 +83,55 @@ function publicTarget(ctx, plane, s) {
   if (target) mark(ctx, plane.seats[target], color, !negated);
 }
 
+function seatBox(plane, i) {
+  const face = plane.seats[i];
+  const width = Math.min(plane.step, 98);
+  return rect(face.x + (face.width - width) / 2, face.y - 4, width, face.height + 29);
+}
+
+function hitTarget(plane, targets, point) {
+  return targets.find((i) => contains(seatBox(plane, i), point.x, point.y));
+}
+
+// A tap on an eligible seat enters the existing private confirmation stage.
+// The lit seats also receive a hand card dragged all the way to a player.
+function pointAtSeats({ ctx, plane, controls, view, table, input, drag }) {
+  if (!view.canAct) return;
+  const moving = input.state.drag;
+  const aiming = moving && !moving.released && drag && !drag.reason;
+  const giving = aiming && drag.gift;
+  if (!giving && view.state.phase !== 'turn') return;
+  const key = aiming ? drag.key : view.selected.length ? table.selectionKey() : null;
+  if (!giving && (!key || !rules.needsTarget(key))) return;
+  const targets = aiming ? drag.targets : table.allowedTargets(key);
+  const at = aiming ? hitTarget(plane, targets, moving) : undefined;
+  for (const i of targets) {
+    const active = i === at || input.state.pressedId === 'target-' + i;
+    mark(ctx, plane.seats[i], active ? theme.gold : '#8df3bf', active);
+    if (!aiming) controls.add(seatBox(plane, i), 'target-' + i, () => {
+      if (table.pickTarget(i)) controls.open(key === 'triple' ? 'wanted' : 'target');
+    });
+  }
+  if (at !== undefined) trajectory(ctx, publicRoute(plane, 0, at), theme.gold, false);
+}
+
 function chooseTarget({ ctx, plane, controls, view, table, input }) {
   const { write, add, buttonsIn, open } = controls;
   const { state: s, target } = view;
-  const { actions, arena, seats, step } = plane;
+  const { actions, arena, seats } = plane;
   const key = table.selectionKey();
   const targets = table.allowedTargets(key);
   const focused = targets.find((i) => input.state.pressedId === 'target-' + i) ?? target;
   const mid = actions.x + actions.width / 2;
-  ctx.fillStyle = 'rgba(7,20,16,.6)';
-  ctx.fillRect(0, arena.y - 5, mid * 2, bottom(actions) + 5 - arena.y);
+  add(arena, 'leave-target', () => open(null));
   for (const i of targets) {
     const face = seats[i];
-    const width = Math.min(step, 98);
-    const r = rect(face.x + (face.width - width) / 2, face.y - 4, width, face.height + 29);
+    const r = seatBox(plane, i);
     mark(ctx, face, focused === i ? theme.gold : '#8df3bf', focused === i);
     add(r, 'target-' + i, () => table.pickTarget(i));
   }
-  if (targets.includes(focused)) {
-    const a = { x: mid, y: actions.y + 13 },
-      b = anchor(plane, focused);
-    const cx = (a.x + b.x) / 2 + (b.x < mid ? 42 : -42);
-    trajectory(ctx, { a, b, cx, cy: (a.y + b.y) / 2 }, theme.gold, false);
-  }
+  if (targets.includes(focused))
+    trajectory(ctx, publicRoute(plane, 0, focused), theme.gold, false);
   const prompt = focused == null ? '点头像选择对手' : '目标  ·  ' + label(s, focused);
   const w = Math.min(334, actions.width - 8);
   const strip = rect(mid - w / 2, actions.y, w, 40);
@@ -125,4 +151,4 @@ function chooseTarget({ ctx, plane, controls, view, table, input }) {
   ]);
 }
 
-module.exports = { chooseTarget, publicTarget, publicRoute };
+module.exports = { chooseTarget, hitTarget, pointAtSeats, publicTarget, publicRoute };

@@ -1,11 +1,29 @@
 'use strict';
 const rules = require('../core/engine.js');
-const { theme } = require('../ui/theme.js');
+const { theme, box, text } = require('../ui/theme.js');
 const { icon } = require('../ui/components/icon.js');
 const { rect: R, centered } = require('../ui/layout.js');
 const { label } = require('./table-view.js');
 const { unplayable } = require('./table-hand.js');
 const { drawPairActions } = require('./pair-actions.js');
+
+// Drawing a symbol inside the label can trigger a cold font fallback on
+// the final frame of the deal. Keep the direction and the name centered.
+function drawNextSeat(ctx, status, direction, name) {
+  const title = '下一位 ' + name;
+  const y = status.y + 27.5;
+  const size = 12;
+  const gap = 4;
+  ctx.save();
+  ctx.font = '700 ' + size + 'px ' + theme.font;
+  const width = Math.min(status.width - size - gap, ctx.measureText?.(title)?.width ?? title.length * size);
+  const left = status.x + (status.width - width - size - gap) / 2;
+  icon(ctx, direction === -1 ? 'counterclockwise' : 'clockwise', left + size / 2, y, size, theme.cream);
+  text(ctx, title, left + size + gap, y, {
+    size, weight: 700, align: 'left', color: theme.cream, maxWidth: width,
+  });
+  ctx.restore();
+}
 
 // A gift is private until the player confirms the selected card, in either hand layout.
 function giftAction(view, table, committed) {
@@ -58,7 +76,6 @@ function drawActions({
   media,
   five,
   invalidate,
-  selectPair,
   handRow,
   lobby,
   setFive,
@@ -67,7 +84,7 @@ function drawActions({
   const { actions: action } = plane;
   const { write, add, btn, buttonsIn, open, attempt } = controls;
   const { drawAvatar } = components;
-  const selected = table.selectionKey(),
+  const selected = table.selectionKey(five),
     can = view.canAct;
   if (!s.p[0].alive && s.phase !== 'end') {
     const watching = fan
@@ -113,13 +130,7 @@ function drawActions({
       { ...status, height: next === undefined ? 34 : 19 },
       { size: 16, color: theme.gold, weight: 900 },
     );
-    if (next !== undefined)
-      write(
-        ctx,
-        (s.dir === -1 ? '↺ ' : '↻ ') + '下一位 ' + label(s, next),
-        { ...status, y: status.y + 20, height: 15 },
-        { size: 12, color: theme.cream },
-      );
+    if (next !== undefined) drawNextSeat(ctx, status, s.dir, label(s, next));
   }
   const face = R(action.x + 32, action.y - 4, 44, 44);
   drawAvatar(ctx, R(action.x, action.y + 2, 31, 31), {
@@ -139,13 +150,14 @@ function drawActions({
       invalidate();
     });
   }
-  if (!fan && s.p[0].h.length > 4)
-    btn(R(action.x + action.width - 70, face.y, 70, 44), 'expand', '展开', () => open('hand'), {
-      fontSize: 13,
-      round: true,
-    });
+  if (!fan && s.p[0].h.length) {
+    const badge = R(action.x - 5, face.y + 27, 19, 15);
+    box(ctx, badge, theme.ink, theme.gold, 8, 1);
+    write(ctx, s.p[0].h.length, badge, { size: 11, color: theme.gold });
+    add(R(action.x - 6, face.y, 38, 44), 'expand', () => open('hand'));
+  }
   if (fan) {
-    drawPairActions({ ctx, view, fan, action, write, btn, select: selectPair, table });
+    drawPairActions({ ctx, view, fan, action, write, btn, table });
     return handRow(view, fan);
   }
   const bar = centered(
@@ -165,7 +177,7 @@ function drawActions({
     const card = s.p[0].h.find((c) => c.id === view.selected[0]);
     write(
       ctx,
-      view.notice || (card ? '将交出「' + rules.name(card.type) + '」' : '点选手牌后确认'),
+      view.notice || (card ? '将交出「' + rules.name(card.type) + '」' : '点牌后确认，或拖到对方头像交牌'),
       R(action.x, bar.y + bar.height + 5, action.width, 17),
       { size: 12 },
     );
@@ -179,19 +191,15 @@ function drawActions({
         () => setFive(!five),
         { selected: five, fontSize: 12, round: true },
       );
-    if (view.selected.length) {
-      btn(bar, 'play', '出牌', () => attempt(), {
-        variant: 'primary',
-        round: true,
-        disabled: !selected,
-      });
-      btn(R(action.x, bar.y, 65, 44), 'cancel', '取消', () => table.clearChoice(), { round: true });
-    } else
-      btn(bar, 'draw', '摸牌', () => table.act('draw'), {
-        variant: 'mint',
-        round: true,
-        fontSize: 16,
-      });
+    if (view.selected.length || five) {
+      if (!selected) {
+        write(ctx, five ? '已选 ' + view.selected.length + ' / 5' : '再点取消 · 长按看牌', bar, { size: 14 });
+      } else if (rules.needsTarget(selected)) {
+        write(ctx, '点亮起的对手头像', bar, { size: 14, color: theme.gold });
+        add(bar, 'play', () => attempt());
+      } else btn(bar, 'play', '出牌', () => attempt(), { variant: 'primary', round: true });
+      if (view.selected.length) btn(R(action.x, bar.y, 65, 44), 'cancel', '取消', () => table.clearChoice(), { round: true });
+    } else write(ctx, '点牌堆或向下拖动摸牌', bar, { size: 14, color: theme.cream });
   } else if (s.phase === 'end')
     buttonsIn(bar, [['result', '结算', () => open('result'), { variant: 'primary' }]]);
   else {
@@ -218,8 +226,8 @@ function drawActions({
           table,
           five,
         )
-    : view.viewReady && can && s.phase === 'turn'
-      ? '点牌选中，再点出牌  ·  上滑直接出'
+    : five ? '依次点选五种不同的牌' : view.viewReady && can && s.phase === 'turn'
+      ? '点牌选中  ·  上滑直接出  ·  点头像看手牌'
       : '';
   const hintLine = R(action.x, bar.y + bar.height + 5, action.width, 17);
   if (view.notice) components.drawToast(ctx, hintLine, { message: view.notice, inline: true });

@@ -219,7 +219,7 @@ const canvasContext = () =>
     },
   );
 
-test('real touch routing supports repeated taps, scrub, arrows and explicit confirmation', () => {
+test('real touch routing supports repeated scrubs and explicit confirmation without arrows', () => {
   const clock = makeClock(),
     input = createInput();
   let now = 1000,
@@ -251,10 +251,16 @@ test('real touch routing supports repeated taps, scrub, arrows and explicit conf
   now += 700;
   scene.render();
   assert.ok(!zone('pair-confirm') && !zone('pile'));
-  tap('pair-next');
-  tap('pair-next');
-  assert.equal(scene.table.getView().state.pending.slot, 1);
+  assert.ok(!zone('pair-prev') && !zone('pair-next'));
   const strip = zone('pair-strip').rect;
+  const pick = (part) => {
+    const p = {x: strip.x + strip.width * part, y: strip.y + strip.height / 2};
+    input.start({ ...p, x: p.x - 30 });
+    input.end(p);
+    scene.render();
+  };
+  pick(0.35);
+  assert.equal(scene.table.getView().state.pending.slot, 1);
   const from = { x: strip.x + 10, y: strip.y + strip.height / 2 };
   assert.ok(input.start(from));
   for (const dx of [30, 130, 180, strip.width - 19]) {
@@ -264,7 +270,7 @@ test('real touch routing supports repeated taps, scrub, arrows and explicit conf
   input.end({ ...from, x: from.x + strip.width - 19 });
   scene.render();
   assert.equal(scene.table.getView().state.pending.slot, 3);
-  tap('pair-prev');
+  pick(0.65);
   assert.equal(scene.table.getView().state.pending.slot, 2);
   tap('pair-confirm');
   assert.ok(!zone('draw') && !zone('pair-confirm'));

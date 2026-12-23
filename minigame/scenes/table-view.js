@@ -190,9 +190,16 @@ function orderTopCards(top, draft, id, swapWith) {
   if (!ids.includes(id)) return null;
   if (swapWith === undefined)
     return draft.includes(id) ? draft.slice(0, draft.indexOf(id)) : [...draft, id];
-  if (id === swapWith || !ids.includes(swapWith)) return null;
   const order = draft.length === ids.length ? [...draft] : ids;
   const a = order.indexOf(id);
+  if (a < 0) return null;
+  if (Number.isInteger(swapWith?.insert)) {
+    if (swapWith.insert < 0 || swapWith.insert >= ids.length) return null;
+    order.splice(a, 1);
+    order.splice(swapWith.insert, 0, id);
+    return order;
+  }
+  if (id === swapWith || !order.includes(swapWith)) return null;
   const b = order.indexOf(swapWith);
   [order[a], order[b]] = [order[b], order[a]];
   return order;

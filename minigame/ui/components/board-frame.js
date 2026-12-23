@@ -16,7 +16,7 @@ function tableSpace(layout, mode) {
   if (full) return { host: safe, surface: 'page' };
   const height = hand.y - arena.y - 6;
   const retainHand =
-    ['peek', 'alter', 'room', 'defuse', 'emote'].includes(mode) &&
+    ['peek', 'alter', 'room', 'defuse', 'emote', 'discard', 'reclaim'].includes(mode) &&
     height >= (mode === 'defuse' ? 366 : mode === 'emote' ? 262 : 232);
   return {
     host: rect(safe.x, arena.y, safe.width, retainHand ? height : bottom(hand) - arena.y),
@@ -24,7 +24,7 @@ function tableSpace(layout, mode) {
   };
 }
 
-function drawBoardFrame(ctx, host, { title, onClose, zones, plain = false }) {
+function boardAreas(host, onClose, plain = false) {
   const width = Math.min(496, host.width - Math.min(44, Math.floor(host.width * 0.106)));
   const area = centered(host, width, host.height);
   const headerH = onClose ? 48 : area.height < 320 ? 30 : 40;
@@ -32,7 +32,14 @@ function drawBoardFrame(ctx, host, { title, onClose, zones, plain = false }) {
   const header = rect(area.x, area.y, width, headerH);
   const footer = rect(area.x, bottom(area) - footerH, width, footerH);
   const body = rect(area.x, bottom(header), width, footer.y - bottom(header));
-  const mid = area.x + width / 2,
+  return { header, body, footer };
+}
+
+function drawBoardFrame(ctx, host, { title, onClose, zones, plain = false }) {
+  const areas = boardAreas(host, onClose, plain);
+  const { header } = areas;
+  const { width, height: headerH } = header;
+  const mid = header.x + width / 2,
     y = header.y + headerH / 2;
   ctx.save();
   text(ctx, title, mid, y, {
@@ -42,7 +49,7 @@ function drawBoardFrame(ctx, host, { title, onClose, zones, plain = false }) {
     maxWidth: width - (onClose ? 100 : 12),
   });
   if (onClose) {
-    const back = rect(area.x, header.y + 2, 50, 44);
+    const back = rect(header.x, header.y + 2, 50, 44);
     text(ctx, '‹ 返回', back.x + 24, y, {
       color: zones.pressedId === 'modal-close' ? theme.gold : theme.cream,
       size: 13,
@@ -51,7 +58,7 @@ function drawBoardFrame(ctx, host, { title, onClose, zones, plain = false }) {
     zones.push({ id: 'modal-close', rect: back, onTap: onClose });
   }
   ctx.restore();
-  return { header, body, footer };
+  return areas;
 }
 
 function drawTurnContext(ctx, head, state, notice) {
@@ -75,4 +82,4 @@ function drawTurnContext(ctx, head, state, notice) {
   ctx.restore();
 }
 
-module.exports = { tableSpace, drawBoardFrame, drawTurnContext };
+module.exports = { tableSpace, drawBoardFrame, boardAreas, drawTurnContext };

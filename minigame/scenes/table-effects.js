@@ -70,4 +70,20 @@ function queueEffects(fx, at, event, { state, plane, media, transferring }) {
   if (event.mode === 'draw' && state.face?.faces?.includes('bottom') && plane.pile)
     fx.emit('bottom', at, { rect: plane.pile });
 }
-module.exports = { queueEffects };
+// Local cards are revealed by the hand rail. Other seats receive only backs.
+function queueDeal(fx, at, step, plane, rail, services, muted) {
+  if (step.seat === 0) {
+    if (!step.card) rail.started = at;
+    if (!muted) services.audio?.playSfx?.('deal');
+  } else if (plane.pile) {
+    const seat = plane.seats?.[step.seat] ?? plane.hand;
+    fx.emit('deal', at, {
+      from: plane.pile,
+      to: centered(seat, 27, 39),
+      back: true,
+      duration: step.duration,
+    });
+  }
+}
+
+module.exports = { queueEffects, queueDeal };

@@ -77,7 +77,7 @@ function createFrameLayer(
         const complete = pending != null && pending === assets.pendingReads;
         saved = { key, value, revision: complete ? null : assets?.revision };
       }
-      if (project) project(surface, w / dpr, h / dpr);
+      if (project) project(surface, w / dpr, h / dpr, saved.value, fresh);
       else ctx.drawImage(surface, 0, 0, w / dpr, h / dpr);
     } catch {
       // Some hosts expose incomplete drawing or compositing support. A
@@ -117,4 +117,16 @@ function createRegionLayer(adapter, assets, maxPixels) {
   return { paint, release: layer.release, invalidate: layer.invalidate };
 }
 
-module.exports = { createFrameLayer, createRegionLayer };
+// Copy whole device pixels. Include a one-pixel guard for a fractional
+// clip edge, including after changing the device pixel ratio.
+function copyRegion(ctx, image, dpr, area, originX = 0, originY = 0) {
+  const x = Math.max(0, Math.floor((area.x - originX) * dpr) - 1);
+  const y = Math.max(0, Math.floor((area.y - originY) * dpr) - 1);
+  const w = Math.min(image.width, Math.ceil((area.x - originX + area.width) * dpr) + 1) - x;
+  const h = Math.min(image.height, Math.ceil((area.y - originY + area.height) * dpr) + 1) - y;
+  if (w > 0 && h > 0)
+    ctx.drawImage(image, x, y, w, h, originX + x / dpr, originY + y / dpr, w / dpr, h / dpr);
+  return { x: originX + x / dpr, y: originY + y / dpr, width: w / dpr, height: h / dpr };
+}
+
+module.exports = { createFrameLayer, createRegionLayer, copyRegion };

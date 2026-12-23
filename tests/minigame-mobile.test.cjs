@@ -99,7 +99,19 @@ test('bomb placement uses deck bottom on the left, top on the right, and a disti
         h.tap('top');
         assert.equal(h.zone('shallower'), undefined);
         h.tap('bomb-depth', at === 0 ? 0.99 : at === count ? 0.01 : 0.5);
-        if (at > 0 && at < count) h.tap('mid');
+        assert.equal(h.zone('mid'), undefined);
+        assert.equal(h.zone('bomb-depth').scrollOffset(), at);
+        const origin = h.point('bomb-fine');
+        const step = at === 0 ? -18 : 18;
+        const adjust = (dx) => {
+          h.input.start(origin);
+          h.input.end({ ...origin, x: origin.x + dx });
+          h.frame();
+        };
+        adjust(step);
+        assert.equal(h.zone('bomb-depth').scrollOffset(), at - Math.sign(step));
+        adjust(-step);
+        assert.equal(h.zone('bomb-depth').scrollOffset(), at);
       } else assert.equal(h.zone('bomb-depth'), undefined);
       assert.deepEqual(h.sent, []);
       h.tap('hide');

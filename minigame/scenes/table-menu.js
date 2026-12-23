@@ -102,7 +102,6 @@ function drawMenu({
       { size: 12, color: '#c2ddcb' },
     );
   const actions = [['home', solo ? '返回主页' : '离开房间', () => lobby(view)]];
-  if (solo) actions.push(['seats', '换人数', () => lobby(view, true)]);
   actions.push(['continue', '继续牌局', () => open(null), { variant: 'mint' }]);
   buttonsIn(row(footer.y + 4, 48), actions, { gap: 7 });
 }
