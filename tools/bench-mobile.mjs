@@ -1,9 +1,12 @@
+// Browser globals below run inside Playwright page callbacks.
+/* global cancelAnimationFrame, requestAnimationFrame, window */
 // Compare builds on one machine with alternating sample order. All requests
 // resolve to local assets or fixtures. Wall-clock numbers are not CI gates.
 import { chromium } from '@playwright/test';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { measureWeb } from './bench-web.mjs';
 import { loadGame, measureMini } from './bench-minigame.mjs';
 
 const { values } = parseArgs({
@@ -114,6 +117,7 @@ function sampler(page, session) {
         if (track)
           Object.assign(stats, {
             frames: times.length,
+            maxFrameMs: Math.max(...times),
             frameP95Ms: p95(times),
             over25ms: times.filter((t) => t > 25).length,
           });
@@ -123,11 +127,12 @@ function sampler(page, session) {
       };
     }, sampleFrames);
     const a = await metrics(session);
-    await page.evaluate(task);
+    const details = await page.evaluate(task);
     const b = await metrics(session);
     const stats = await page.evaluate(() => window.finish());
     return {
       ...stats,
+      ...details,
       mainMs: (b.TaskDuration - a.TaskDuration) * 1000,
       scriptMs: (b.ScriptDuration - a.ScriptDuration) * 1000,
       layouts: b.LayoutCount - a.LayoutCount,
@@ -135,92 +140,7 @@ function sampler(page, session) {
   };
 }
 
-async function web(page, raw, measure, late) {
-  await page.addInitScript(() => {
-    for (const key of ['bgm', 'sound', 'voice']) localStorage.setItem('miao.' + key, 'off');
-    const original = Element.prototype.getBoundingClientRect;
-    window.rectReads = 0;
-    Element.prototype.getBoundingClientRect = function () {
-      window.rectReads++;
-      return original.call(this);
-    };
-  });
-  await page.goto('http://127.0.0.1/', { waitUntil: 'networkidle' });
-  const cold = await page.evaluate(() => ({
-    paintMs: performance.getEntriesByName('first-contentful-paint')[0].startTime,
-    resourceBytes: performance
-      .getEntriesByType('resource')
-      .reduce((n, e) => n + e.encodedBodySize, 0),
-  }));
-  const catalog = await measure(async () => {
-    await window.press(document.getElementById('lobbyCodex'), 800);
-    for (let i = 0; i < 6; i++) {
-      const parent =
-        document.getElementById('lobbyCodex').getAttribute('aria-pressed') === 'true'
-          ? '[data-lobby-page]'
-          : '[data-sheet]';
-      await window.press(document.querySelector(parent + ' button[aria-pressed=false]'));
-    }
-  });
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(700);
-  await page.getByRole('button', { name: '8 人局', exact: true }).click();
-  const opening = await measure(async () => {
-    await window.press(document.querySelector('#lobbyStart'), 2000);
-    if (!document.querySelector('[data-hand-id]:enabled')) throw Error('Hand unavailable');
-  });
-  await page.evaluate((s) => sessionStorage.setItem('miaoyu.game.v2:/', s), raw);
-  await page.reload({ waitUntil: 'networkidle' });
-  await page.waitForTimeout(900);
-  const selection = await measure(async () => {
-    const cards = document.querySelectorAll('[data-hand-id]');
-    if (cards.length !== 7) throw Error('Unexpected hand size');
-    for (let i = 0; i < 16; i++) {
-      await window.press(cards[0]);
-      if (cards[0].getAttribute('aria-pressed') !== String(i % 2 === 0))
-        throw Error('Selection did not toggle');
-    }
-    await new Promise((done) => setTimeout(done, 200));
-  });
-  await page.evaluate((s) => sessionStorage.setItem('miaoyu.game.v2:/', s), late);
-  await page.reload({ waitUntil: 'networkidle' });
-  // Let the restore toast disappear. Observe one complete spark pulse on an
-  // otherwise idle table without adding a sampling loop to the main thread.
-  await page.waitForTimeout(2500);
-  const tableIdle = await measure(async () => {
-    if (!document.querySelector('[data-bomb-mark][data-danger="high"]'))
-      throw Error('Missing late-game danger mark');
-    await new Promise((done) => setTimeout(done, 1500));
-  }, false);
-  await page.evaluate(() => {
-    window.scrollAcross = async (selector) => {
-      const row = document.querySelector(selector);
-      const distance = row.scrollWidth - row.clientWidth;
-      if (distance < 80) throw Error('No horizontal overflow: ' + selector);
-      const fromRight = row.scrollLeft > distance / 2;
-      for (let i = 1; i <= 90; ++i) {
-        row.scrollLeft = distance * (fromRight ? 1 - i / 90 : i / 90);
-        await window.nextFrame();
-      }
-      await window.nextFrame();
-      if (Math.abs(row.scrollLeft - (fromRight ? 0 : distance)) > 2)
-        throw Error('Could not reach the edge of ' + selector);
-    };
-  });
-  const rails = {};
-  if (page.viewportSize().width < 900) {
-    rails.handScroll = await measure(() => window.scrollAcross('#scrollHand'));
-  }
-  await page.locator('#centerPlay [aria-expanded]').first().click();
-  await page.waitForFunction(
-    () => document.querySelectorAll('[data-discard-rows] [data-type]').length === 51,
-  );
-  await page.waitForTimeout(950);
-  rails.discardScroll = await measure(() => window.scrollAcross('[data-discard-rows]'));
-  return { cold, catalog, opening, selection, tableIdle, ...rails };
-}
-
-async function run(browser, root, target) {
+async function run(browser, root, target, seed) {
   const pc = target === 'pc';
   const context = await browser.newContext({
     viewport: pc ? { width: 1440, height: 900 } : { width: 390, height: 844 },
@@ -245,7 +165,7 @@ async function run(browser, root, target) {
     const result =
       target === 'mini'
         ? await measureMini(page, raw, measure)
-        : await web(page, raw, measure, lateGame(root));
+        : await measureWeb(page, raw, measure, lateGame(root), seed);
     if (errors.length) throw Error(errors.join('\n'));
     return result;
   } finally {
@@ -270,7 +190,7 @@ try {
       if (i % 2 === 0) order.reverse();
       for (const label of order) {
         console.error(label, target, i + 1, '/', runs);
-        const result = await run(browser, builds[label], target);
+        const result = await run(browser, builds[label], target, 42 + i);
         if (result.wxSticker?.stuck) {
           if (label === 'current') throw Error('Sticker still visible after expiry');
           console.warn('Baseline sticker still visible after expiry, retained in samples');

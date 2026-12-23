@@ -1,3 +1,5 @@
+// Browser globals below run inside Playwright page callbacks.
+/* global Image, devicePixelRatio, document, innerHeight, innerWidth, location, window */
 // Run the real CommonJS game modules in Chromium's 2D canvas. Only the wx
 // platform, network and storage are replaced. No second implementation of play.
 import { readFile, readdir } from 'node:fs/promises';
