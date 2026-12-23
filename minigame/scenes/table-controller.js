@@ -5,7 +5,7 @@ const brain=require('../core/ai-personas.js');
 const session=require('../core/session.js');
 const {overlapDeal}=require('../fx/deal.js');
 const opening=require('../core/opening.js');
-const {eventRows,projectRoom,soloChoice}=require('./table-view.js');
+const {eventRows,orderTopCards,projectRoom,soloChoice}=require('./table-view.js');
 
 const SAVE='miao.table.v1', SETTINGS='miao.table.prefs.v1';
 const SPEEDS=[.5,1,2,4];
@@ -205,8 +205,9 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     return key;
   }
   function toggle(id,{five=false}={}){
-    if(!canAct()||state.phase!=='turn'||!state.p[0].h.some(c=>c.id===id))return false;
+    if(!canAct()||!['turn','favor'].includes(state.phase)||!state.p[0].h.some(c=>c.id===id))return false;
     if(selected.includes(id))selected=selected.filter(x=>x!==id);
+    else if(state.phase==='favor')selected=[id];
     else {
       const type=state.p[0].h.find(c=>c.id===id).type;
       let reason;
@@ -218,11 +219,11 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     }
     target=null;requested=null;announce('choice');return true;
   }
-  function order(id){
-    if(!canAct()||state.phase!=='alter'||!state.pending.top.some(c=>c.id===id))return false;
-    if(ordering.includes(id))ordering=ordering.slice(0,ordering.indexOf(id));
-    else ordering.push(id);
-    announce('choice');return true;
+  function order(id,other){
+    if(!canAct()||state.phase!=='alter')return false;
+    const next=orderTopCards(state.pending.top,ordering,id,other);
+    if(!next)return false;
+    ordering=next;announce('choice');return true;
   }
   function act(action,payload={}){
     if(!canAct()||!METHODS[action])return false;

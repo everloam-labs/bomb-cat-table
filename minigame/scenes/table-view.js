@@ -183,4 +183,19 @@ function soloChoice(s, preview) {
   return { ...s, p, deck: s.deck.map(() => null), pending: blindChoice(s, p, preview) };
 }
 
-module.exports = { label, STAMPS, eventRows, projectRoom, soloChoice };
+// A draft belongs only to the viewer. Support both sequential choices and
+// swapping faces directly on the table without sending intermediate changes.
+function orderTopCards(top, draft, id, swapWith) {
+  const ids = top.map((c) => c.id);
+  if (!ids.includes(id)) return null;
+  if (swapWith === undefined)
+    return draft.includes(id) ? draft.slice(0, draft.indexOf(id)) : [...draft, id];
+  if (id === swapWith || !ids.includes(swapWith)) return null;
+  const order = draft.length === ids.length ? [...draft] : ids;
+  const a = order.indexOf(id);
+  const b = order.indexOf(swapWith);
+  [order[a], order[b]] = [order[b], order[a]];
+  return order;
+}
+
+module.exports = { orderTopCards, label, STAMPS, eventRows, projectRoom, soloChoice };

@@ -5,7 +5,7 @@ const {box,theme,text:drawText}=require('../ui/theme.js');
 const { createCardRows } = require('../ui/card-rows.js');
 const {drawCard} = require('../ui/components/card-view.js');
 const {drawButton} = require('../ui/components/button.js');
-const {drawModal} = require('../ui/components/modal.js');
+const {drawBoardFrame}=require('../ui/components/board-frame.js');
 
 const R = (x,y,width,height) => ({x,y,width,height});
 function modalRect(rect) {
@@ -54,11 +54,6 @@ function lines(ctx, value, x, y, width, interval = 16, max = 5, style = {}) {
 function rectButton(ctx,zones,id,rect,label,onTap,opts={}) {
   drawButton(ctx,rect,{label,pressed:zones.pressedId===id,...opts});
   if(!opts.disabled)zones.push({id,rect,onTap});
-}
-function modalZones(zones,frame,onClose) {
-  if(frame.backdrop)zones.push({id:'modal-background',rect:frame.backdrop,onTap:onClose});
-  if(frame.panel)zones.push({id:'modal-panel',rect:frame.panel,onTap:()=>{}});
-  if(frame.close)zones.push({id:'modal-close',rect:frame.close,onTap:onClose});
 }
 function distributed(rect,i,n,gap=4) {
   const w=(rect.width-gap*(n-1))/n;
@@ -111,9 +106,8 @@ function createCodexModal({adapter,returnLabel='返回主页',onClose=()=>{},inv
   }
   const inputScope=()=>state.group+':'+(state.detail||'grid');
   const frameKey=pressed=>inputScope()+':'+(pressed?.startsWith('codex-card-')||pressed==='codex-grid'?'':pressed||'');
-  function fixed(ctx,safe,assets,zones,dim=true) {
-    const frame=drawModal(ctx,safe,{dim,height:Math.min(840,safe.height-20),width:480,footerHeight:58,title:state.detail?engine.name(state.detail):'卡牌图鉴 · '+engine.keys.length+' 张手绘',onClose});
-    modalZones(zones,frame,onClose);
+  function fixed(ctx,safe,assets,zones) {
+    const frame=drawBoardFrame(ctx,safe,{zones,title:state.detail?engine.name(state.detail):'卡牌图鉴 · '+engine.keys.length+' 张手绘',onClose});
     const body=frame.body, footer=frame.footer;
     if(state.detail){
       drawCardDetail(ctx,body,assets,state.detail);
@@ -185,4 +179,4 @@ function createCodexModal({adapter,returnLabel='返回主页',onClose=()=>{},inv
   return {render,fixed,drawGrid,view,filter,open,turn,overview,release:strip.release,inputScope,frameKey};
 }
 
-module.exports={createCodexModal,drawCardDetail,R,text,lines,rectButton,modalRect,modalZones,distributed,cardImage};
+module.exports={createCodexModal,drawCardDetail,R,text,lines,rectButton,modalRect,distributed,cardImage};

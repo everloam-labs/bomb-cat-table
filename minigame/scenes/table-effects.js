@@ -30,7 +30,7 @@ function queueEffects(fx, at, event, { state, plane, media, transferring }) {
     plane.arena
   )
     fx.emit(event.mode, at, { rect: centered(plane.arena, 105, 81) });
-  if (event.mode === 'defuse' && plane.arena)
+  if (event.mode === 'defuse' && event.who !== 0 && plane.arena)
     fx.emit('bombSplash', at, {
       rect: R(
         plane.arena.x + 10,
@@ -39,10 +39,7 @@ function queueEffects(fx, at, event, { state, plane, media, transferring }) {
         62,
       ),
       title: '💥 摸到炸弹！',
-      sub:
-        event.who === 0
-          ? '被迫消耗 1 张泻火 · 快把它藏回去'
-          : label(state, event.who) + ' 消耗 1 张泻火化险为夷',
+      sub: label(state, event.who) + ' 消耗 1 张泻火化险为夷',
     });
   if (event.mode === 'out' && plane.arena)
     fx.emit('outStrip', at, {

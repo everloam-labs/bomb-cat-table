@@ -8,7 +8,7 @@ const { drawBubble, drawCount } = require('../ui/components/avatar.js');
 function drawFelt(ctx, bounds, media) {
   const { width, height } = bounds;
   const portrait = height > width;
-  const image = media.imageFor(portrait ? 'bgPortrait' : 'bgTable');
+  const image = media?.imageFor(portrait ? 'bgPortrait' : 'bgTable');
   ctx.fillStyle = '#190f0b';
   ctx.fillRect(0, 0, width, height);
   if (portrait && image?.width) {

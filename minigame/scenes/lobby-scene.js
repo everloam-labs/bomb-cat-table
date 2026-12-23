@@ -3,6 +3,7 @@ const engine=require('../core/engine.js');
 const {createLobbyFan}=require('./lobby-fan.js');
 const brain=require('../core/ai-personas.js');
 const session=require('../core/session.js');
+const {drawFelt}=require('./table-surface.js');
 const {createReaderLayer}=require('../ui/reader-layer.js');
 const {createFrameLayer}=require('../ui/frame-layer.js');
 const {configureCanvas}=require('../ui/canvas.js');
@@ -208,14 +209,15 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
     const now=time(),pressed=input?.state?.pressedId;
     const animated=input?.tick?.(now)===true;
     const {safe,modalSafe}=layout;
-    const live=fanBusy(now)||state.lanterns.some(x=>x>now);
+    const live=!state.modal&&(fanBusy(now)||state.lanterns.some(x=>x>now));
     const reader=state.modal==='codex'?codex:null;
     const highlight=!live&&!state.modal&&pressed&&!pressed.startsWith('hero-')&&!pressed.startsWith('lantern-');
-    const key=live?null:state.modal||highlight?'':pressed??'';
+    const key=state.modal?'reference':live?null:highlight?'':pressed??'';
     let zones=background.paint(ctx,layout,key,layer=>{
       const regions=[];
       regions.pressedId=state.modal||highlight?null:pressed;
-      paintLobby(layer,layout,regions,now);
+      if(state.modal)drawFelt(layer,layout,assets);
+      else paintLobby(layer,layout,regions,now);
       return regions;
     });
     if(highlight)highlightPress(ctx,zones.find(z=>z.id===pressed)?.rect);
@@ -223,7 +225,7 @@ function createLobbyScene({manager,adapter,services={},invalidate=()=>{}}) {
       const page=sheet.paint(ctx,layout,reader.frameKey(pressed),(layer,safe)=>{
         const fixed=[];
         fixed.pressedId=pressed;
-        const frame=reader.fixed(layer,safe,assets,fixed,false);
+        const frame=reader.fixed(layer,safe,assets,fixed);
         return {frame,fixed};
       });
       zones=page.fixed.slice();

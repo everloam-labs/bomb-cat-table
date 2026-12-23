@@ -37,7 +37,7 @@ function createTableLayers(adapter, assets) {
   function paint(
     ctx,
     bounds,
-    { view, shake, fan, mode, rail, seconds, input },
+    { view, shake, fan, mode, rail, seconds, input, space },
     drawDesk,
     drawPlayer,
   ) {
@@ -45,7 +45,9 @@ function createTableLayers(adapter, assets) {
     const { drag, pressedId } = input.state;
     rail.reuseFaces = cache && view.canAct && !mode && !drag && !rail.sliding;
     if (!view.dealShown && !rail.reuseFaces) fronts.release();
-    const backdrop = desk.paint(ctx, bounds, cache ? view.canAct : null, drawDesk);
+    const deskKey = space ? [space.surface, view.canAct, view.notice].join(':') : view.canAct;
+    const backdrop = desk.paint(ctx, bounds, cache ? deskKey : null, drawDesk);
+    if (space && space.surface !== 'seats-hand') return backdrop;
     if (!view.state || (!view.viewReady && view.state.p[0].alive)) return backdrop;
     const press = !mode && pressedId && backdrop.zones.find((z) => z.id === pressedId);
     if (press) highlightPress(ctx, press.rect);
@@ -57,11 +59,12 @@ function createTableLayers(adapter, assets) {
       cache && !oneFrame
         ? [
             drag?.id,
-            mode === 'target',
+            space?.surface ?? mode === 'target',
             mode || press ? '' : pressedId,
             rail.sliding ? 'slide' : rail.scroll,
             view.canAct,
             seconds,
+            view.notice,
           ].join(':')
         : null;
     const top = Math.max(0, Math.floor(bounds.table.actions.y - 12));

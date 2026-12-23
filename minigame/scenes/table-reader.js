@@ -1,7 +1,10 @@
 'use strict';
+const { box, imageContain, theme } = require('../ui/theme.js');
+const { orderedHand } = require('./table-hand.js');
+const { giftAction } = require('./table-actions.js');
 const { createCardRows } = require('../ui/card-rows.js');
 const { rect: R, bottom } = require('../ui/layout.js');
-const { modalZones } = require('./codex-modal.js');
+const { drawBoardFrame } = require('../ui/components/board-frame.js');
 const rules = require('../core/engine.js');
 const wantedTypes = rules.keys.filter((t) => t !== 'bomb');
 
@@ -39,7 +42,7 @@ function historyLines(table, recap) {
   );
 }
 
-// Prepare the stationary sheet once when a table or selection changes.
+// Prepare the stationary controls once when a table or selection changes.
 // The scrolling part keeps the newest hit zones even on a cached frame.
 function tableReader(name, { view, table, controls, components, ui, adapter, invalidate, five }) {
   const { state: s } = view;
@@ -50,7 +53,7 @@ function tableReader(name, { view, table, controls, components, ui, adapter, inv
   const title = {
     discard: '公开弃牌 · ' + s.discard.length + ' 张',
     reclaim: '从弃牌堆取回一张',
-    hand: '我的全部手牌',
+    hand: '我的手牌 · ' + s.p[0].h.length + ' 张',
     wanted: '点名要一张牌',
     history: '本局牌谱',
     recap: '偷看 AI 心路复盘',
@@ -62,32 +65,37 @@ function tableReader(name, { view, table, controls, components, ui, adapter, inv
       : forced
         ? table.reclaimOptions()
         : name === 'hand'
-          ? s.p[0].h
+          ? orderedHand(s)
           : null;
   function closeIt() {
     if (wanted) table.clearChoice();
     open(null);
   }
-  function fixed(ctx, safe, media, zones, dim = true) {
-    const width = Math.min(safe.width - 20, 480);
-    const cardWidth = Math.min(114, (width - 49) / 3);
-    const pitch = cards ? Math.round(cardWidth / 0.69) + 16 : wanted ? 51 : 29;
-    const height = Math.min(
-      safe.height - 15,
-      cards ? Math.min(680, 127 + pitch * Math.ceil(cards.length / 3)) : 490,
-    );
-    const frame = components.drawModal(ctx, safe, {
+  const picked =
+    forced && ui.pick?.serial === s.serial ? cards.find((c) => c.id === ui.pick.id) : undefined;
+  function fixed(ctx, safe, media, zones) {
+    const { body, footer } = drawBoardFrame(ctx, safe, {
       title,
-      dim,
-      closable: !forced,
-      width,
-      height,
-      footerHeight: 58,
+      zones,
+      onClose: forced ? undefined : closeIt,
     });
-    if (!forced) modalZones(zones, frame, closeIt);
-    const { body, footer } = frame;
-    const row = R(footer.x + 4, footer.y + 3, footer.width - 8, 44);
+    // If a small adjustment fits the last row, avoid making the player
+    // scroll for a sliver of card. Keep longer hands at their readable size.
+    const width = Math.min(128, (body.width - 27) / 3);
+    const natural = Math.round(width / 0.69) + 16;
+    const fit = cards?.length ? Math.floor(body.height / Math.ceil(cards.length / 3)) : natural;
+    const pitch = cards
+      ? fit >= Math.max(118, natural * 0.84)
+        ? Math.min(natural, fit)
+        : natural
+      : wanted
+        ? 51
+        : 29;
+    const cardWidth = pitch < natural ? Math.min(width, (pitch - 16) * 0.69) : width;
+    const row = R(footer.x + 4, footer.y + 3, footer.width - 8, 46);
     if (name === 'discard') buttonsIn(row, [['close', '返回牌桌', closeIt, { variant: 'mint' }]]);
+    else if (name === 'hand' && view.canAct && s.phase === 'favor')
+      buttonsIn(row, [['continue', '回牌桌', closeIt], giftAction(view, table, closeIt)]);
     else if (name === 'hand')
       buttonsIn(row, [
         ['continue', '回牌桌', closeIt],
@@ -113,7 +121,18 @@ function tableReader(name, { view, table, controls, components, ui, adapter, inv
           { variant: 'primary', disabled: view.requested === null },
         ],
       ]);
-    else if (!forced)
+    else if (forced) {
+      buttonsIn(row, [
+        [
+          'reclaim',
+          picked ? '确认取回 · ' + rules.name(picked.type) : '选一张弃牌取回',
+          () => {
+            if (picked && table.act('reclaim', { discardId: picked.id })) open(null);
+          },
+          { disabled: !picked, variant: 'mint', round: true },
+        ],
+      ]);
+    } else
       buttonsIn(row, [
         ['close', recap ? '返回结算' : '返回牌桌', () => open(recap ? 'result' : null)],
       ]);
@@ -124,17 +143,21 @@ function tableReader(name, { view, table, controls, components, ui, adapter, inv
   function pick(c) {
     if (name === 'discard') show(c.type);
     else if (forced) {
-      if (table.act('reclaim', { discardId: c.id })) open(null);
-    } else if (view.canAct && s.phase === 'favor') {
-      if (table.act('give', { cardId: c.id })) open(null);
+      ui.pick = picked?.id === c.id ? null : { id: c.id, serial: s.serial };
+      invalidate();
     } else table.toggle(c.id, { five });
   }
 
   function drawGrid(ctx, { body, cardWidth, pitch, lines }, media) {
-    const columns = cards ? 3 : wanted ? 2 : 1;
+    const columns = cards ? 3 : wanted ? (body.width > 316 ? 3 : 2) : 1;
     const count = (cards ?? lines ?? wantedTypes).length;
     const max = Math.max(0, Math.ceil(count / columns) * pitch - body.height);
     ui.scroll = Math.min(ui.scroll, max);
+    if (max > 0) {
+      const length = Math.max(24, body.height ** 2 / (body.height + max));
+      const y = body.y + ((body.height - length) * ui.scroll) / max;
+      box(ctx, R(body.x + body.width + 3, y, 3, length), 'rgba(255,222,150,0.65)', null, 1.5);
+    }
     const scroll = {
       kind: 'scroll',
       axis: 'y',
@@ -160,7 +183,7 @@ function tableReader(name, { view, table, controls, components, ui, adapter, inv
           const c = at(i);
           return {
             type: c.type,
-            selected: view.selected.includes(c.id),
+            selected: forced ? picked?.id === c.id : view.selected.includes(c.id),
             width: cardWidth,
             height: pitch - 16,
             x: body.width / 6 - cardWidth / 2 + (i % 3) * (body.width / 3),
@@ -193,16 +216,20 @@ function tableReader(name, { view, table, controls, components, ui, adapter, inv
         });
         continue;
       }
-      const width = (body.width - 13) / 2;
+      const width = (body.width - (columns - 1) * 6) / columns;
       const type = wantedTypes[i];
-      const r = R(body.x + 4 + (i % 2) * (width + 5), y, width, pitch - 5);
+      const r = R(body.x + (i % columns) * (width + 6), y, width, pitch - 5);
       const top = Math.max(y, body.y),
         endY = Math.min(bottom(r), bottom(body));
       if (endY <= top) continue;
-      components.drawButton(ctx, r, {
-        label: rules.name(type),
-        selected: view.requested === type,
-        variant: 'secondary',
+      const selected = view.requested === type;
+      components.drawButton(ctx, r, { label: '', selected, variant: 'jade' });
+      const art = R(r.x + 6, y + 9, 24, 24);
+      box(ctx, art, theme.cream, null, 6);
+      imageContain(ctx, media.imageFor('cards', rules.C[type].art), art);
+      write(ctx, rules.name(type), R(r.x + 32, y, r.width - 37, 41), {
+        size: 13,
+        color: selected ? theme.ink : theme.cream,
       });
       add(R(r.x, top, width, endY - top), 'modal-item-' + i, () => table.pickWanted(type), {
         ...scroll,
@@ -215,7 +242,17 @@ function tableReader(name, { view, table, controls, components, ui, adapter, inv
     drawGrid(ctx, fixed(ctx, safe, media, zones), media);
   }
   function frameKey(pressed) {
-    return ['back', 'close', 'play', 'continue', 'confirm'].includes(pressed) ? pressed : '';
+    const fixed = [
+      'give',
+      'modal-close',
+      'back',
+      'close',
+      'play',
+      'continue',
+      'confirm',
+      'reclaim',
+    ];
+    return (picked?.id ?? '') + ':' + (fixed.includes(pressed) ? pressed : '');
   }
   return { fixed, drawGrid, render, frameKey, cards };
 }

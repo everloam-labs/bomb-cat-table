@@ -47,4 +47,23 @@ function openingPose(from, to, hand, i, count, elapsed, angle) {
   };
 }
 
-module.exports = { overlapDeal, openingPose };
+// Private peeks lift off from the same pile as the opening deal. The face
+// becomes visible only after passing edge-on, and each slot lands independently.
+function peekPose(from, to, index, elapsed) {
+  const age = elapsed - index * GAP;
+  if (age >= FLIGHT) return null;
+  const t = clamp(age / FLIGHT);
+  const travel = ease(t);
+  const turn = clamp((age - FLIGHT + FLIP) / FLIP);
+  const arc = Math.sin(t * Math.PI);
+  return {
+    x: mix(from.x + from.width / 2, to.x + to.width / 2, travel),
+    y: mix(from.y + from.height / 2, to.y + to.height / 2, travel) - arc * 22,
+    width: mix(from.width, to.width, travel) * Math.max(0.035, Math.abs(Math.cos(turn * Math.PI))),
+    height: mix(from.height, to.height, travel) * (1 + arc * 0.045),
+    back: turn < 0.5,
+    angle: arc * 0.09 * Math.sign(to.x - from.x),
+  };
+}
+
+module.exports = { overlapDeal, openingPose, peekPose };

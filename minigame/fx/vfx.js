@@ -153,7 +153,7 @@ function createVfx({ reduced = false, limit = 24, vibrate = () => {} } = {}) {
 
   return {
     emit, draw, getShakeOffset,
-    clear() { effects = []; shake = null; },
+    clear() { effects.length = 0; shake = null; },
     setReduced(v) { reduced = !!v; if (reduced) { effects = []; shake = null; } },
     get size() { return effects.length; },
   };

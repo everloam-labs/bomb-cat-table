@@ -7,7 +7,8 @@ const {createReaderLayer}=require('../ui/reader-layer.js');
 const {createTableLayers}=require('./table-layers.js');
 const {drawFelt,drawNav,tablePlane,drawOpponents,drawLog,drawSticker,drawDealCounts}=require('./table-surface.js');
 const {chooseTarget}=require('./table-targeting.js');
-const {paintModal}=require('./table-panels.js');
+const {tableSpace,drawTurnContext}=require('../ui/components/board-frame.js');
+const {paintTablePage}=require('./table-panels.js');
 const {tableReader}=require('./table-reader.js');
 const rules=require('../core/engine.js');
 
@@ -39,9 +40,9 @@ function createTableScene(context,deps={}){
   const {computeLayout}=deps.layout??require('../ui/layout.js');
   const components=deps.components??{
     ...require('../ui/components/card-view.js'),...require('../ui/components/button.js'),
-    ...require('../ui/components/modal.js'),...require('../ui/components/avatar.js'),...require('../ui/components/toast.js')
+    ...require('../ui/components/avatar.js'),...require('../ui/components/toast.js')
   };
-  const {drawCard,drawButton,drawAvatar,drawToast}=components;
+  const {drawCard,drawButton,drawAvatar}=components;
   const {createAssetPool}=deps.assets??require('../ui/assets.js');
   const manifest=deps.manifest??require('../assets/manifest.js');
   const now=deps.now??Date.now;
@@ -50,7 +51,7 @@ function createTableScene(context,deps={}){
   const layers=createTableLayers(adapter,media),movingCard=createMovingCard(adapter,drawCard);
   const sheet=createReaderLayer(adapter,media);
   function releaseLayers(){layers.release();sheet.release();movingCard.release();ui.content?.release?.();ui.rows?.release();}
-  const ui={scroll:0,depth:0,content:null,origin:null,returnScroll:0};
+  const ui={scroll:0,content:null,origin:null,returnScroll:0};
   const rail={scroll:0,strip:layers.strip,fronts:layers.fronts},pair=createPairFan();
   let toast=null,five=false;
   const makeInput=()=> (deps.input??require('../ui/input.js')).createInput({invalidate,reducedMotion:()=>table.getView().prefs.reduced});
@@ -62,6 +63,7 @@ function createTableScene(context,deps={}){
     if(disposed)return;
     if(kind!=='emote'&&kind!=='deal'){layers.invalidate(kind);sheet.invalidate();}
     if(kind==='notice')toast={message:data,until:now()+2600};
+    if(kind==='round'){ui.pick=null;ui.depth=null;ui.reveal=null;}
     if(kind==='round'){toast=null;open(null);fx.clear();five=false;rail.scroll=0;rail.focus=undefined;pair.clear();}
     if(kind==='state'||kind==='prefs'||kind==='notice'){
       const view=table.getView();
@@ -95,14 +97,14 @@ function createTableScene(context,deps={}){
       else if(data.mode==='peek'&&data.who===0)open('peek');
       const at=now();
       queueEffects(fx,at,data,{state,plane,media,transferring:!!pair.current(at)});
-      if(data.mode==='defuse'&&state.actor===0)ui.depth=Math.floor(state.deck.length/2);
+      if(data.who===0&&(data.mode==='arrange'||data.mode==='peek'))ui.reveal={at,serial:state.serial};
       if(data.mode==='out'&&data.who===0)toast={message:'你已出局，可以继续观战。',until:now()+3000};
     }
     invalidate();
   }
   function open(name){
     if(overlay!==name){
-      sheet.release();layers.strip.release();
+      sheet.release();layers.strip.release();ui.pick=null;
       if(name==='detail'&&overlay==='discard')ui.returnScroll=ui.scroll;
       ui.scroll=name==='discard'&&overlay==='detail'?ui.returnScroll:0;
       if(name==='detail')ui.origin=overlay==='discard'?'discard':null;
@@ -173,15 +175,17 @@ function createTableScene(context,deps={}){
     if(view.mode==='online')services.online?.disconnect?.({explicit:true});
     manager.go('lobby',{mode:view.mode,configOpen});
   }
-  function drawBase(view,fan,at,shake){
+  function drawBase(view,fan,at,shake,space){
     const s=view.state,area=bounds.table.arena;
     drawFelt(ctx,bounds,media);
-    drawNav({ctx,view,head:bounds.header,controls});
+    if(space?.surface==='page')return;
+    if(space&&s)drawTurnContext(ctx,bounds.header,s,view.notice);
+    else drawNav({ctx,view,head:bounds.header,controls});
     if(!s){write(ctx,'正在同步房间牌局…',area,{size:16});return}
     plane=tablePlane(bounds,s);
     ctx.save();if(shake.x||shake.y)ctx.translate(shake.x,shake.y);
     drawOpponents({ctx,view,plane,media,drawAvatar});
-    if(!fan||(fan.take!==undefined&&at-fan.take>TAKE*.6)){
+    if(!space&&(!fan||(fan.take!==undefined&&at-fan.take>TAKE*.6))){
       if(fan)ctx.globalAlpha=Math.min(1,(at-fan.take-TAKE*.6)/(TAKE*.4));
       drawPiles({ctx,view,plane,controls,table,services,locked:!!fan});
       if(!fan)drawLog({ctx,view,plane,controls});
@@ -209,31 +213,31 @@ function createTableScene(context,deps={}){
     try{return {landing:draw(),zones}}
     finally{ctx=visible}
   }
-  function background(view,fan,at,mode){
+  function background(view,fan,at,mode,space){
     const shake=fx.getShakeOffset(at);
     const seconds=view.state?.phase==='reaction'?Math.ceil(table.reactionLeft(at)/1000):0;
     rail.dpr=bounds.dpr;
     rail.sliding=!mode&&!fan&&view.viewReady&&view.state?.p[0].alive&&input.state.scroll?.axis==='x';
-    const frame=layers.paint(ctx,bounds,{view,fan,shake,mode,rail,seconds,input},
-      layer=>drawLayer(layer,()=>drawBase(view,fan,at,shake)),
-      layer=>drawLayer(layer,()=>drawPlayer(view,fan)));
+    const frame=layers.paint(ctx,bounds,{view,fan,shake,mode,rail,seconds,input,space},
+      layer=>drawLayer(layer,()=>drawBase(view,fan,at,shake,space)),
+      layer=>drawLayer(layer,()=>space?handRow(view):drawPlayer(view,fan)));
     zones=frame.zones;
     if(rail.sliding)handRow(view);
-    if(view.dealShown&&view.state.p[0].alive){
+    if(!space&&view.dealShown&&view.state.p[0].alive){
       layers.counts(ctx,bounds,view.dealShown,target=>drawDealCounts(target,plane,view,media));
       handRow(view);
     }
     return frame.landing;
   }
-  function drawReader(reader,mode){
+  function drawReader(reader,mode,host){
     const pressed=input.state.pressedId,visible=ctx;
     const page=sheet.paint(ctx,bounds,mode+':'+reader.frameKey(pressed),(layer,safe)=>{
       ctx=layer;
       zones=[];
       zones.pressedId=pressed;
-      try{return {frame:reader.fixed(ctx,safe,media,zones,false),fixed:zones};}
+      try{return {frame:reader.fixed(ctx,safe,media,zones),fixed:zones};}
       finally{ctx=visible}
-    });
+    },host);
     zones=page.fixed.slice();
     reader.drawGrid(ctx,page.frame,media,zones);
   }
@@ -241,6 +245,7 @@ function createTableScene(context,deps={}){
     if(!ctx||!bounds||disposed)return false;
     const view=table.getView(),s=view.state;
     const at=now(),fan=pair.current(at);
+    if(toast?.until>at)view.notice=toast.message;
     if(!fan)rail.poses=null;
     const mandatory=s&&view.canAct&&['alter','defuse','reclaim'].includes(s.phase)?s.phase:null;
     const mode=mandatory??overlay;
@@ -249,25 +254,25 @@ function createTableScene(context,deps={}){
     }):null;
     if(ui.rows&&!grid?.cards){ui.rows.release();ui.rows=null;}
     if(!grid)sheet.release();
-    const landing=background(view,fan,at,mode);
+    const space=s?tableSpace(bounds,mode):null;
+    const landing=background(view,fan,at,mode,space);
     if(s&&view.viewReady&&!mode)drawSticker({ctx,view,plane,media,at});
     drawDraggedCard(ctx,plane,rail.drag,input.state.drag,controls);
-    const moving=fan&&drawPairFan(ctx,fan,plane,at,{card,add,landing,
+    const moving=!space&&fan&&drawPairFan(ctx,fan,plane,at,{card,add,landing,
       select:view.canAct&&s.phase==='steal'?selectPair:null});
-    const active=fx.draw(ctx,at,(rect,c,angle,back)=>card(rect,c,{angle,back,moving:!!back}));
+    const active=space?fx.clear():fx.draw(ctx,at,(rect,c,angle,back)=>card(rect,c,{angle,back,moving:!!back}));
     if(!active&&!input.state.drag&&!view.dealShown)movingCard.release();
     if(mode==='target'&&s){
       zones=[];
       chooseTarget({ctx,plane,controls,view,table,input});
-    }else if(grid?.fixed)drawReader(grid,mode);
+    }else if(grid?.fixed)drawReader(grid,mode,space.host);
     else if(mode&&s){
       zones=[];
       zones.pressedId=input.state.pressedId;
-      if(grid)grid.render(ctx,bounds.modalSafe??bounds.safe,media,zones);
-      else paintModal({ctx,view,name:mode,bounds,ui,components,controls,services,adapter,
+      if(grid)grid.render(ctx,space.host,media,zones);
+      else paintTablePage({ctx,view,at,pile:plane.pile,name:mode,bounds,host:space?.host,ui,components,controls,services,adapter,
         media,input,zones,invalidate,table,deps,lobby});
     }
-    if(toast&&toast.until>at)drawToast(ctx,R(bounds.safe.x+8,bounds.table.arena.y+bounds.table.arena.height/2,bounds.safe.width-16,60),{message:toast.message});
     input.setZones(zones,['table',view.roundId,s?.serial,s?.phase,s?.reactionId,mode,ui.content?.inputScope?.()].join(':'));
     const inputActive=input.tick?.(at);
     let deadline=Infinity;

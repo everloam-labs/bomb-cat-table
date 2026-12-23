@@ -6,6 +6,11 @@ const { handPose } = require('../fx/pair-fan.js');
 const rules = require('../core/engine.js');
 const { rect: R, contains: inside } = require('../ui/layout.js');
 
+function orderedHand(s) {
+  const rank = (c) => (c.type === 'defuse' ? rules.keys.length : rules.keys.indexOf(c.type));
+  return [...s.p[0].h].sort((a, b) => rank(a) - rank(b));
+}
+
 function unplayable(view, cards, table, five) {
   if (!view.canAct || view.state.phase !== 'turn') return '当前还不能出牌';
   if (!cards.length) return '请选择要出的牌';
@@ -70,8 +75,7 @@ function drawPlayerHand({
   if (fan?.source === 0 && fan.take === undefined && !rail.poses) rail.poses = new Map();
   const focus = fan?.arrival?.id;
   let landing;
-  const rankCard = (c) => (c.type === 'defuse' ? rules.keys.length : rules.keys.indexOf(c.type));
-  const hand = [...(s.p[0]?.h ?? [])].sort((a, b) => rankCard(a) - rankCard(b));
+  const hand = orderedHand(s);
   rail.drag = null;
   if (!hand.length) return;
   const n = view.dealShown ? view.dealShown[0] : hand.length;
@@ -169,10 +173,6 @@ function drawPlayerHand({
       () => {
         services.audio?.unlock?.();
         if (!view.prefs.muted) services.audio?.playSfx?.(chosen ? 'snap' : 'lift');
-        if (view.canAct && s.phase === 'favor') {
-          table.act('give', { cardId: c.id });
-          return;
-        }
         table.toggle(c.id, { five });
       },
       {
@@ -247,4 +247,4 @@ function drawDraggedCard(ctx, plane, drag, visual, { card, write }) {
     drawn.y + visual.dy - (h - drawn.height) / 2, w, h);
   card(to, drag.card, { selected: true, angle: visual.angle, moving: true });
 }
-module.exports = { drawPlayerHand, drawDraggedCard, unplayable };
+module.exports = { drawPlayerHand, drawDraggedCard, orderedHand, unplayable };

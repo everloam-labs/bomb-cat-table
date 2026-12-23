@@ -4,16 +4,21 @@ const { label, STAMPS } = require('./table-view.js');
 const { drawBombDepth } = require('./bomb-depth.js');
 const { drawMenu } = require('./table-menu.js');
 const { drawCardDetail } = require('./codex-modal.js');
-const { rect: R, contains: inside } = require('../ui/layout.js');
+const { rect: R, centered } = require('../ui/layout.js');
+const { drawBoardFrame } = require('../ui/components/board-frame.js');
+const { drawTopCards } = require('./table-top.js');
 function rank(s) {
   return s.winner === 0 ? 1 : s.dead.includes(0) ? s.n - s.dead.indexOf(0) : s.n;
 }
 
-function paintModal({
+function paintTablePage({
   ctx,
+  at,
+  pile,
   view,
   name,
   bounds,
+  host,
   ui,
   components,
   controls,
@@ -27,16 +32,15 @@ function paintModal({
   deps,
   lobby,
 }) {
-  const { drawModal } = components;
-  const { write, btn, buttonsIn, add, card, open } = controls;
-  const { state: s } = view,
-    safe = bounds.modalSafe ?? bounds.safe;
+  const { write, btn, buttonsIn, open } = controls;
+  const { state: s } = view;
   if (name === 'guide' || name === 'emote') {
     if (!ui.content) {
       const common = { onClose: () => open(ui.origin), invalidate };
       if (name === 'guide')
         ui.content = (deps.guide ?? require('./guide-modal.js')).createGuideModal({
           ...common,
+          returnLabel: ui.origin ? '返回菜单' : '返回牌桌',
           onCodex: () => open('codex'),
         });
       else
@@ -53,56 +57,38 @@ function paintModal({
         });
     }
     zones.pressedId = input.state.pressedId;
-    ui.content.render(
-      ctx,
-      name === 'emote' ? R(0, 0, bounds.width, bounds.height) : safe,
-      media,
-      zones,
-      bounds.table.actions.y - 4,
-    );
+    if (name === 'emote') {
+      const { body, footer } = drawBoardFrame(ctx, host, { title: '快捷表情', zones });
+      ui.content.render(ctx, body, media, zones, R(0, 0, bounds.width, bounds.height));
+      btn(
+        centered(footer, Math.min(198, footer.width), 46),
+        'close-faces',
+        '收起表情',
+        () => open(null),
+        { round: true },
+      );
+    } else ui.content.render(ctx, host, media, zones);
     return;
   }
   const title = {
     menu: '牌桌菜单',
-    peek: '你知道的牌顶',
+    peek: '已知牌顶',
     alter: '重排牌顶',
-    defuse: '把炸弹藏回去',
+    defuse: '泻火成功 · 藏回炸弹',
     detail: rules.name(ui.content) ?? '牌面说明',
     room: '好友房 ' + (view.room?.code ?? ''),
     result: '本局结算',
   }[name];
   if (!title) return;
-  const isForced = ['alter', 'defuse'].includes(name);
-  const width = Math.min(safe.width - 20, 480);
-  const sheetHeight =
-    name === 'menu'
-      ? 620
-      : name === 'room'
-        ? 266
-        : name === 'detail'
-          ? 600
-          : name === 'peek' || name === 'alter'
-            ? 363
-            : 490;
-  const { body, footer, close, backdrop, panel } = drawModal(ctx, safe, {
+  const forced = name === 'alter' || name === 'defuse';
+  const closeIt = () => open(name === 'detail' ? ui.origin : null);
+  const { body, footer } = drawBoardFrame(ctx, host, {
     title,
-    closable: !isForced,
-    width,
-    height: Math.min(safe.height - 15, sheetHeight),
-    footerHeight: name === 'menu' ? 62 : 58,
+    zones,
+    onClose: forced ? undefined : closeIt,
+    plain: name === 'menu',
   });
-  const closeIt = () => {
-    if (!isForced) {
-      open(name === 'detail' ? ui.origin : null);
-    }
-  };
-  if (backdrop)
-    add(backdrop, 'modal-background', (e) => {
-      if (panel && !inside(panel, e.x, e.y)) closeIt();
-    });
-  if (panel) add(panel, 'modal-interior', () => {});
-  if (close && !isForced) add(close, 'modal-close', closeIt);
-  const footerRow = R(footer.x + 4, footer.y + 3, footer.width - 8, 44);
+  const footerRow = centered(footer, footer.width - 8, 46);
   if (name === 'menu') {
     drawMenu({
       ctx,
@@ -120,54 +106,19 @@ function paintModal({
   } else if (name === 'defuse') {
     drawBombDepth({ ctx, view, body, footer: footerRow, ui, controls, table, invalidate });
   } else if (name === 'peek' || name === 'alter') {
-    const cards = name === 'peek' ? s.p[0].known : (s.pending?.top ?? []);
-    const w = Math.min(86, (body.width - 21) / Math.max(1, cards.length)),
-      h = w * 1.37;
-    cards.forEach((c, i) => {
-      const r = R(
-          body.x + (body.width - (w + 7) * cards.length + 7) / 2 + i * (w + 7),
-          body.y + 30,
-          w,
-          h,
-        ),
-        orderIndex = view.ordering.indexOf(c.id);
-      card(r, c, { selected: orderIndex >= 0 });
-      if (name === 'alter') add(r, 'order-' + c.id, () => table.order(c.id));
-      write(
-        ctx,
-        orderIndex >= 0
-          ? '新第 ' + (orderIndex + 1) + ' 张'
-          : name === 'peek'
-            ? '第 ' + (i + 1) + ' 张'
-            : '点选顺序',
-        R(r.x, r.y + h + 4, r.width, 18),
-        { size: 11 },
-      );
-    });
-    write(
+    drawTopCards({
       ctx,
-      name === 'alter' ? '从先摸到后摸依次选牌，再确认。' : '顺序保持不变，只有你可见。',
-      R(body.x, body.y + 4, body.width, 18),
-      { size: 12 },
-    );
-    buttonsIn(
-      footerRow,
-      name === 'alter'
-        ? [
-            [
-              'reorder',
-              '确认牌序',
-              () => {
-                if (table.act('reorder', { order: view.ordering })) open(null);
-              },
-              {
-                variant: 'primary',
-                disabled: !cards.length || view.ordering.length !== cards.length,
-              },
-            ],
-          ]
-        : [['continue', '继续牌局', () => open(null), { variant: 'primary' }]],
-    );
+      at,
+      pile,
+      view,
+      body,
+      footer: footerRow,
+      controls,
+      table,
+      ui,
+      invalidate,
+      reorder: name === 'alter',
+    });
   } else if (name === 'detail') {
     drawCardDetail(ctx, body, media, ui.content, components.drawCard);
     buttonsIn(footerRow, [['close', ui.origin === 'discard' ? '返回弃牌堆' : '返回牌桌', closeIt]]);
@@ -197,6 +148,7 @@ function paintModal({
       ],
     ]);
   } else if (name === 'result') {
+    body.y += Math.max(0, (body.height - 254) * 0.4);
     const winner = label(s, s.winner),
       awards = (s.stamps ?? []).map((x) => STAMPS[x]).filter(Boolean);
     write(ctx, winner + '获胜 · 你第 ' + rank(s) + ' 名', R(body.x, body.y + 9, body.width, 43), {
@@ -252,4 +204,4 @@ function paintModal({
     buttonsIn(footerRow, choices);
   }
 }
-module.exports = { paintModal };
+module.exports = { paintTablePage };

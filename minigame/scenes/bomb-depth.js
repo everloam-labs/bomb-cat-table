@@ -6,15 +6,16 @@ const { box, clamp, theme } = require('../ui/theme.js');
 // Engine depth counts from the next draw. The physical top of this stack is on the right.
 function drawBombDepth({ ctx, view, body, footer, ui, controls, table, invalidate }) {
   const { buttonsIn, add, btn, card, write, open } = controls;
-  const count = view.state.deck.length,
-    depth = clamp(ui.depth, 0, count);
+  const count = view.state.deck.length;
+  const middle = Math.floor(count / 2);
+  const serial = view.state.serial;
+  const depth = ui.depth?.serial === serial ? clamp(ui.depth.value, 0, count) : middle;
   const set = (n) => {
-    ui.depth = clamp(n, 0, count);
+    ui.depth = { serial, value: clamp(n, 0, count) };
     invalidate();
   };
   const mid = body.x + body.width / 2;
   const presets = rect(body.x + 4, body.y + 9, body.width - 8, 45);
-  const middle = Math.floor(count / 2);
   buttonsIn(presets, [
     ['last', '牌底', () => set(count), { selected: depth === count, disabled: !count }],
     [
@@ -86,7 +87,7 @@ function drawBombDepth({ ctx, view, body, footer, ui, controls, table, invalidat
   buttonsIn(footer, [
     [
       'hide',
-      '确认藏回',
+      '藏在第 ' + (depth + 1) + ' 张',
       () => {
         if (table.act('hide', { at: depth })) open(null);
       },

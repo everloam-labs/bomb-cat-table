@@ -7,6 +7,21 @@ const { label } = require('./table-view.js');
 const { unplayable } = require('./table-hand.js');
 const { drawPairActions } = require('./pair-actions.js');
 
+// A gift is private until the player confirms the selected card, in either hand layout.
+function giftAction(view, table, committed) {
+  const { state, selected } = view;
+  const card = state.p[0].h.find((c) => c.id === selected[0]);
+  const who = label(state, state.pending.source);
+  return [
+    'give',
+    card ? '交给' + who : '选择一张手牌',
+    () => {
+      if (card && table.act('give', { cardId: card.id })) committed?.();
+    },
+    { variant: 'mint', disabled: !card || !view.canAct, round: true },
+  ];
+}
+
 function playhead(view, s) {
   if (!view.viewReady) return '逐席发牌中';
   if (view.locked) return '正在同步你的操作…';
@@ -62,7 +77,7 @@ function drawActions({
         ' 的牌' +
         (fan.slot === null ? '' : ' · 第 ' + (fan.slot + 1) + ' 张')
       : playhead(view, s);
-    write(ctx, watching, R(action.x, action.y, action.width, 24), { size: 15 });
+    write(ctx, view.notice || watching, R(action.x, action.y, action.width, 24), { size: 15 });
     const solo = view.mode === 'solo';
     const exits = [['spectator-home', solo ? '返回大厅' : '离开房间', () => lobby(view)]];
     if (solo)
@@ -145,6 +160,16 @@ function drawActions({
       ['pass', '放过' + suffix, () => table.act('react', { stop: false })],
       ['nope', '否决', () => table.act('react', { stop: true }), { variant: 'primary' }],
     ]);
+  } else if (s.phase === 'favor' && can) {
+    buttonsIn(bar, [giftAction(view, table)]);
+    const card = s.p[0].h.find((c) => c.id === view.selected[0]);
+    write(
+      ctx,
+      view.notice || (card ? '将交出「' + rules.name(card.type) + '」' : '点选手牌后确认'),
+      R(action.x, bar.y + bar.height + 5, action.width, 17),
+      { size: 12 },
+    );
+    return handRow(view);
   } else if (s.phase === 'turn' && can) {
     if (five || (s.fiveEnabled !== false && new Set(s.p[0].h.map((c) => c.type)).size >= 5))
       btn(
@@ -177,11 +202,9 @@ function drawActions({
           (event.target == null ? '' : ' → ' + label(s, event.target)) +
           ' · ' +
           rules.name(event.key)
-        : s.phase === 'favor' && can
-          ? '点手牌交给对方'
-          : s.phase === 'turn'
-            ? '对手思考中…'
-            : '';
+        : s.phase === 'turn'
+          ? '对手思考中…'
+          : '';
     write(ctx, caption, bar, { size: 14 });
   }
   const subHint = view.selected.length
@@ -198,12 +221,14 @@ function drawActions({
     : view.viewReady && can && s.phase === 'turn'
       ? '点牌选中，再点出牌  ·  上滑直接出'
       : '';
-  if (action.height >= 62 && subHint)
-    write(ctx, subHint, R(action.x, bar.y + bar.height + 5, action.width, 17), {
+  const hintLine = R(action.x, bar.y + bar.height + 5, action.width, 17);
+  if (view.notice) components.drawToast(ctx, hintLine, { message: view.notice, inline: true });
+  else if (action.height >= 62 && subHint)
+    write(ctx, subHint, hintLine, {
       size: 12,
       color: '#f6e6cb',
     });
   handRow(view);
 }
 
-module.exports = { drawActions };
+module.exports = { drawActions, giftAction };
