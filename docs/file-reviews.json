@@ -15,6 +15,11 @@
     "verification": "node --test tests/first-paint.test.cjs tests/shared-card-meta.test.cjs 与 npm run test:web -- api.spec.ts",
     "revisit": "首屏和卡牌断言全部迁移至新入口后，连同历史页面清理。"
   },
+  "minigame/scenes/lobby-panel.js": {
+    "decision": "keep",
+    "hash": "699c21ed90ca863c4284fefbe537b2442bd56dbe16c50344cbf9536c78155976",
+    "reason": "大厅面板的单机、加入和候场状态共用木框、席位排布与触摸区域。保留同一绘制入口，按钮、头像和同名玩家的昵称缩略复用已有组件，扇形牌动画与房间状态分别由 lobby-fan 和 lobby-scene 管理。"
+  },
   "tests/ai-bot.test.cjs": {
     "decision": "keep",
     "hash": "04115e54875762fb4afb2f3d457e7f986047b2d919dbb00d79abe7e96085ef60",
@@ -22,11 +27,6 @@
     "boundary": "后续可按请求投影与额度、引擎决策、复盘数据集分文件，优先抽出回环服务器和模拟上游。新界面联测已单独放在 tests/e2e/api.spec.ts。",
     "verification": "node --test tests/ai-bot.test.cjs",
     "revisit": "下次扩展 AI 用例前先按这三个边界迁移，核对原断言和用例总数。"
-  },
-  "minigame/scenes/table-scene.js": {
-    "decision": "keep",
-    "hash": "215a042010238ed33514985746eeb3e14b7c28ab6e14d3f4f8f0e46f029eb6be",
-    "reason": "牌桌入口协调同一帧的弹层、触摸命中与绘制顺序，保留统一生命周期。明牌位置由 table-hand 测量，牌面和往返轨迹由 pair-fan 管理。入口已移除旧的单张高亮参数，常规场景由五屏对照覆盖。"
   },
   "tests/multiplayer.test.cjs": {
     "decision": "keep",
@@ -39,11 +39,6 @@
     "decision": "keep",
     "hash": "3de0bb903435af27d6f0301cee6f9dff2969bdf03c9afc37c78d6367139ec931",
     "reason": "保留原版 VM 中套接字与拖牌的交互契约。React 使用独立的 connection、rooms 和 gameplay 浏览器套件。"
-  },
-  "minigame/scenes/lobby-scene.js": {
-    "decision": "keep",
-    "hash": "84e37a60e65d388a4c6656be0a24cc273a7747d24f1386fc44a47699ee913c7d",
-    "reason": "微信大厅及首屏触摸处理未纳入本次修改，后续同平台任务中再审查场景和网络事件的分工。"
   },
   "dist/engine.js": {
     "decision": "keep",
@@ -67,8 +62,8 @@
   },
   "tests/minigame-table.test.cjs": {
     "decision": "keep",
-    "hash": "2083eb7c448e832743e56c2e85547070ba0bab98ede2aae03364c01875fb939b",
-    "reason": "保留同一座位依次使用对子、三张和五种的连续出牌验证，以及共用计时器、画布与输入夹具的场景用例。独立盲抽同步与动画用例已分离到 tests/minigame-pair.test.cjs。"
+    "hash": "3670aa0febe8e00d3ae49b8e2df38e6e480e1a2499f665cb74acf7d75cc13510",
+    "reason": "保留共享时钟、存档与选牌夹具的牌局集成用例。弃牌详情需要连续验证滚动、保留三张选择、查看公开牌及观战退出，拆开会重复构造同一局面。独立的绘制缓存、输入时序及盲抽验证分别在 minigame-layers、minigame-render 和 minigame-pair 测试中。"
   },
   "tests/minigame-lobby.test.cjs": {
     "decision": "keep",

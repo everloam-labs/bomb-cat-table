@@ -4,6 +4,7 @@
 function createAssetPool({ createImage, manifest = {}, onChange = () => {} } = {}) {
   if (typeof createImage !== 'function') throw new TypeError('createImage must be provided');
   const cache = new Map();
+  let revision = 0, pendingReads = 0;
   const group = { card: 'cards', avatar: 'avatars', emote: 'emotes' };
   function resolve(kind, id) {
     const key = group[kind] || kind;
@@ -25,6 +26,7 @@ function createAssetPool({ createImage, manifest = {}, onChange = () => {} } = {
         item.image = ok ? image : null;
         image.onload = image.onerror = null;
         resolveLoad(item.image);
+        revision++;
         onChange(path, item.status);
       }
       image.onload = () => settle(true);
@@ -33,7 +35,11 @@ function createAssetPool({ createImage, manifest = {}, onChange = () => {} } = {
     });
     return item;
   }
-  function imageFor(kind, id) { return load(resolve(kind, id))?.image || null; }
+  function imageFor(kind, id) {
+    const entry = load(resolve(kind, id));
+    if (entry?.status === 'pending') ++pendingReads;
+    return entry?.image || null;
+  }
   function status(kind, id) {
     const path = resolve(kind, id);
     return !path ? 'missing' : cache.get(path)?.status || 'idle';
@@ -49,7 +55,7 @@ function createAssetPool({ createImage, manifest = {}, onChange = () => {} } = {
       return image;
     })));
   }
-  return { resolve, imageFor, status, preload };
+  return { resolve, imageFor, status, preload, get revision() { return revision; }, get pendingReads() { return pendingReads; } };
 }
 
 module.exports = { createAssetPool };

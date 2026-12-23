@@ -6,6 +6,7 @@ const num = (value, fallback) => Number.isFinite(value) ? value : fallback;
 const rect = (x, y, width, height) => ({ x, y, width: Math.max(0, width), height: Math.max(0, height) });
 const right = r => r.x + r.width;
 const bottom = r => r.y + r.height;
+const centered = (r, w, h) => rect(r.x + (r.width - w) / 2, r.y + (r.height - h) / 2, w, h);
 const inset = (r, px, py = px) => rect(r.x + px, r.y + py, r.width - 2 * px, r.height - 2 * py);
 const intersects = (a, b) => !!a && !!b &&
   a.x < right(b) && right(a) > b.x && a.y < bottom(b) && bottom(a) > b.y;
@@ -50,18 +51,18 @@ function computeLayout(metrics = {}) {
   // Use the same logical-pixel bands in all portrait scenes. Only expand on taller screens.
   const gap = usable < 572 ? 6 : 8;
   const compact = usable < 610;
-  const frameBottom = contentBottom - clamp((usable - 585) * .4, 8, 76);
+  const frameBottom = contentBottom - clamp((usable - 580) * .38, 8, 102);
   const dock = rect(leftEdge, frameBottom - 50, innerWidth, 48);
-  const panelH = compact ? 208 : 226;
+  const panelH = usable < 510 ? 194 : compact ? 205 : 220;
   const panel = rect(leftEdge, dock.y - panelH - 6, innerWidth, panelH);
   const tabs = rect(leftEdge, panel.y - 50, innerWidth, 44);
-  const mastH = usable < 510 ? 72 : compact ? 82 : 108;
+  const mastH = usable < 510 ? 54 : compact ? 75 : 100;
   const masthead = rect(leftEdge, tabs.y - mastH, innerWidth, mastH);
   const hero = rect(leftEdge, contentY, innerWidth, masthead.y - contentY - 10);
 
-  const oppH = Math.min(104, Math.round(usable * 0.19));
-  const handH = Math.min(164, Math.round(usable * 0.25));
-  const actionH = Math.min(108, Math.max(102, Math.round(usable * 0.15)));
+  const oppH = clamp(Math.round(usable * .15), 76, 106);
+  const handH = Math.min(187, Math.round(usable * .23));
+  const actionH = clamp(Math.round(usable * .175), 110, 132);
   const opponents = rect(leftEdge, contentY, innerWidth, oppH);
   const hand = rect(leftEdge, contentBottom - handH, innerWidth, handH);
   const actions = rect(leftEdge, hand.y - actionH - gap, innerWidth, actionH);
@@ -80,4 +81,4 @@ function buttonRow(region, count, gap = 6) {
   return Array.from({ length: count }, (_, i) => rect(region.x + step * i, region.y, step - gap, region.height));
 }
 
-module.exports = { computeLayout, rect, right, bottom, inset, intersects, contains, buttonRow, MIN_TOUCH };
+module.exports = { computeLayout, rect, right, bottom, inset, centered, intersects, contains, buttonRow, MIN_TOUCH };

@@ -170,13 +170,23 @@ function createInput(options = {}) {
     }
     const lookup = (id, zoneScope) => zones.find(zone => zone && zone.id === id &&
       !zone.disabled && Object.is(zone.scope, zoneScope));
+    // Lists only keep visible rows. Once a gesture has turned into a scroll,
+    // follow the same container even if the row under the first touch leaves.
+    // A tap, swipe or long press must never transfer to a different card.
+    function currentZone(a) {
+      const { id, scope, scrollParent, axis } = a.zone;
+      const target = lookup(id, scope);
+      if (target || a.mode !== 'scroll' || !scrollParent) return target;
+      const parent = lookup(scrollParent, scope);
+      return parent?.kind === 'scroll' && parent.axis === axis ? parent : null;
+    }
     if (active) {
-      const zone = lookup(active.zone.id, active.zone.scope);
+      const zone = currentZone(active);
       if (zone) active.zone = zone;
       else cancel(null, false);
     }
     if (inertia) {
-      const zone = lookup(inertia.a.zone.id, inertia.a.zone.scope);
+      const zone = currentZone(inertia.a);
       if (zone) inertia.a.zone = zone;
       else { inertia = null; state.scroll = null; }
     }

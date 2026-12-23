@@ -256,6 +256,9 @@ test('five-card selection rejects duplicates and overflow without losing the cho
 
 test('six illustrated cards scroll, preserve three picks, inspect the public pile and exit spectating',()=>{
   const h=harness(),cards=[],messages=[],moves=[],ctx=context();
+  const labels=[];
+  ctx.measureText=value=>({width:Array.from(value).length*15});
+  ctx.fillText=value=>labels.push(String(value));
   const input={state:{},setZones(z){this.zones=z}};
   const zone=id=>input.zones.find(z=>z.id===id);
   const scene=createTableScene({
@@ -285,8 +288,10 @@ test('six illustrated cards scroll, preserve three picks, inspect the public pil
   for(const id of [1,2,3,4]){zone('hand-'+id).onTap();scene.render()}
   assert.deepEqual(scene.table.getView().selected,[1,2,3]);
   assert.equal(messages.at(-1),'常规最多选 3 张，先取消一张再选（凑五种请点右侧「凑五种」）');
+  cards.length=0;labels.length=0;
   zone('discard').onTap();scene.render();
-  assert.ok(cards.some(c=>c.o.type==='bomb'&&c.r.height===138));
+  assert.ok(cards.some(c=>c.o.type==='bomb'&&c.r.height>138), 'detail enlarges the public card');
+  assert.ok(labels.join('').includes(rules.C.bomb.note),'full codex rules are readable at the table');
   zone('close').onTap();
   s.p[0].alive=false;s.actor=1;scene.render();
   assert.ok(zone('spectator-home'));

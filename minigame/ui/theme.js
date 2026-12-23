@@ -9,10 +9,6 @@ const theme = Object.freeze({
   cream: '#fff2cf', highlight: 'rgba(255, 248, 222, 0.502)', danger: '#cc594a',
   primary: '#ffda77', primaryHigh: '#fff0af', primaryLow: '#a9742e',
   font: '"PingFang SC", -apple-system, sans-serif', fontLabel: 15, fontSmall: 12, fontTitle: 22,
-  paper: {
-    cat: ['#fffefb', '#f4efe4'], action: ['#fff9e6', '#f4e2b8'],
-    defuse: ['#dcf6e6', '#bce2cc'], bomb: ['#302c2f', '#1b191c']
-  },
   radius: 13, minTouch: 44, cardStocks: CARD_STOCKS,
   cardBack: Object.freeze({ faceStock: '#13352d', cutEdge: '#113526', cardShadow: 'rgba(9, 30, 24, 0.502)', cutDepth: 2 }),
 });
@@ -53,6 +49,24 @@ function text(ctx, value, x, y, options = {}) {
   else ctx.fillText(String(value), x, y);
 }
 
+function gradient(ctx, y, height, ...stops) {
+  const fill = ctx.createLinearGradient?.(0, y, 0, y + height);
+  if (!fill) return stops[0];
+  stops.forEach((color, i) => fill.addColorStop(i / (stops.length - 1), color));
+  return fill;
+}
+
+function imageCover(ctx, image, region, anchorX = .5, anchorY = .5) {
+  if (!image) return false;
+  const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
+  if (!(w > 0 && h > 0)) return false;
+  const scale = Math.max(region.width / w, region.height / h);
+  const sw = region.width / scale, sh = region.height / scale;
+  ctx.drawImage(image, (w - sw) * anchorX, (h - sh) * anchorY, sw, sh,
+    region.x, region.y, region.width, region.height);
+  return true;
+}
+
 function imageContain(ctx, image, rect) {
   if (!image) return false;
   const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
@@ -70,4 +84,4 @@ function clearShadow(ctx) {
   ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 0;
 }
-module.exports = { clearShadow, theme, clamp, roundedRect, box, text, imageContain, stockFor };
+module.exports = { gradient, imageCover, clearShadow, theme, clamp, roundedRect, box, text, imageContain, stockFor };

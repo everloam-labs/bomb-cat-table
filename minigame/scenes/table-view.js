@@ -105,6 +105,7 @@ function projectRoom(snapshot) {
         target: int(q.target),
         source: int(q.source),
         key: q.key,
+        negated: !!q.negated,
         title: rules.name(q.key) ?? String(q.title ?? ''),
       };
     if (src.phase === 'steal') pending = blindChoice(src, players, q);

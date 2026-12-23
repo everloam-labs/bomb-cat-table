@@ -71,7 +71,11 @@ function createVfx({ reduced = false, limit = 24, vibrate = () => {} } = {}) {
         const w = e.from.width + (e.to.width - e.from.width) * p;
         const h = e.from.height + (e.to.height - e.from.height) * p;
         ctx.globalAlpha = 1;
-        paintCard({ x: x - w / 2, y: y - h / 2, width: w, height: h }, e.card, Math.sin(Math.PI * t) * 0.15, e.back);
+        const arc = Math.sin(Math.PI * t);
+        const lift = Math.min(48, Math.hypot(to.x - from.x, to.y - from.y) * .14);
+        const side = to.x < from.x ? -1 : 1;
+        paintCard({ x: x - w / 2 + side * arc * lift * .27, y: y - h / 2 - arc * lift,
+          width: w, height: h }, e.card, side * arc * .15, e.back);
         if (e.kind === 'fly' && t > 0.66) ring(ctx, to.x, to.y, 8 + (t - 0.66) * 85, (1 - t) * 2);
       } else if (e.kind === 'slash') {
         ctx.lineWidth = 4;

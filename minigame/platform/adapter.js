@@ -15,6 +15,7 @@ function launchRoom(options) {
 function createAdapter(host = typeof wx === 'undefined' ? null : wx, { shareImage = SHARE_IMAGE } = {}) {
   host = host || {};
   const local = new Map();
+  let screen;
   const call = (name, ...args) => typeof host[name] === 'function' ? host[name](...args) : undefined;
   function subscribe(on, off, callback) {
     let active = true;
@@ -135,7 +136,17 @@ function createAdapter(host = typeof wx === 'undefined' ? null : wx, { shareImag
     onShareAppMessage: fn => subscribe('onShareAppMessage', 'offShareAppMessage', fn),
     showShareMenu: (options = { menus: ['shareAppMessage'] }) => call('showShareMenu', options),
     connectSocket: url => call('connectSocket', { url }),
-    createCanvas: () => call('createCanvas'),
+    // In a WeChat game the first createCanvas() owns the screen. Further
+    // calls create offscreen canvases. Never take that first call for a cache.
+    createCanvas() {
+      if (!screen) screen = call('createCanvas');
+      return screen;
+    },
+    createOffscreenCanvas() {
+      if (!screen) return;
+      const layer = call('createCanvas');
+      return layer !== screen ? layer : undefined;
+    },
     createImage: () => call('createImage'),
     createAudioContext: () => call('createInnerAudioContext'),
     createInnerAudioContext: () => call('createInnerAudioContext'),
