@@ -385,5 +385,11 @@
       "path": "assets/sfx/f-win.mp3",
       "bytes": 3248
     }
+  },
+  "bgPortrait": {
+    "path": "assets/table-portrait.jpg",
+    "bytes": 191813,
+    "width": 932,
+    "height": 1688
   }
 }

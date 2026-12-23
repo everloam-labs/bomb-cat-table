@@ -130,6 +130,16 @@ test('both optimized backgrounds are valid and keep the original proportions', (
   }
 });
 
+test('the portrait table matches the original Web illustration and both manifest formats agree', () => {
+  const file = 'table-portrait.jpg';
+  const bytes = bytesFor(manifest.bgPortrait, file);
+  const [width, height] = jpegDimensions(bytes);
+  assert.ok(width < height);
+  assert.deepEqual([width, height], [manifest.bgPortrait.width, manifest.bgPortrait.height]);
+  assert.deepEqual(bytes, fs.readFileSync(path.join(ROOT, 'web/src/features/table/art', file)));
+  assert.deepEqual(require('../minigame/assets/manifest.js'), manifest);
+});
+
 test('all existing MP3 tracks are copied byte-for-byte', () => {
   const tracks = fs.readdirSync(SFXDIR).filter(name => /\.mp3$/i.test(name)).sort();
   assert.ok(tracks.filter(name => /^v-/.test(name)).length >= 14);
@@ -155,7 +165,7 @@ test('the asset tree is fully represented in the manifest and fits its 2.8 MiB b
   const entries = [...Object.values(manifest.cards), ...Object.values(manifest.avatars),
     ...Object.values(manifest.emotes), ...Object.values(manifest.sfx),
     ...(manifest.bgm ? [manifest.bgm] : []), ...Object.values(manifest.foley || {}),
-    manifest.back, manifest.bgLobby, manifest.bgTable];
+    manifest.back, manifest.bgLobby, manifest.bgTable, manifest.bgPortrait];
   const expected = ['assets/manifest.js', 'assets/manifest.json', ...entries.map(info => info.path)].sort();
   const all = walk(ASSETS);
   assert.deepEqual(all.map(file => path.relative(MINIGAME, file).split(path.sep).join('/')).sort(), expected);
