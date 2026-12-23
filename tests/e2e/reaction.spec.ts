@@ -50,8 +50,8 @@ test('a favor aimed at me names the requester before I decide and after I pass',
   await expectDirection(page, 1, 0, 'request');
   await expect(page.locator('#hintline')).toHaveText('团子向你索要 1 张牌 · 生效后由你选牌');
   await page.getByRole('button', { name: '详情' }).tap();
-  await expect(page.getByRole('dialog')).toContainText('团子向你索要 1 张牌');
-  await page.getByRole('button', { name: '返回牌桌' }).tap();
+  await expect(page.locator('#stage #tableChoices')).toContainText('团子向你索要 1 张牌');
+  await page.getByRole('button', { name: '收起详情' }).tap();
   await page.getByRole('button', { name: '放行' }).tap();
   await expect(page.locator('#play')).toHaveText('交给团子');
   await expect(page.locator('#play')).toBeDisabled();
@@ -70,7 +70,7 @@ test('a veto keeps the original favor target visible to the third player', async
     '团子向乌龙索要 1 张牌 · 已被否决，反否决可恢复',
   );
   await page.getByRole('button', { name: '详情' }).tap();
-  await expect(page.getByRole('dialog')).toContainText('团子向乌龙索要 1 张牌');
+  await expect(page.locator('#stage #tableChoices')).toContainText('团子向乌龙索要 1 张牌');
 });
 
 test('a triple identifies the opponent and the requested card', async ({ page }) => {

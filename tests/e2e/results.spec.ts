@@ -1,4 +1,4 @@
-import { test, expect, restore, load, sessions, lastMoves } from './fixtures';
+import { test, expect, restore, load, sessions, lastMoves, revealTools } from './fixtures';
 
 test('review stays on the felt through card details, rotation and back navigation', async ({
   page,
@@ -42,6 +42,7 @@ test('review stays on the felt through card details, rotation and back navigatio
   expect(await tabs.boundingBox()).toEqual(position);
   await page.keyboard.press('Escape');
   await expect(ranking).toBeVisible();
+  await revealTools(page);
   await page.getByRole('button', { name: '声音设置' }).click();
   await expect(page.locator('#tableDropdown')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -75,9 +76,11 @@ test('an eight-seat finish keeps the full ranking, revealed hand and next action
   const hand = results.getByRole('region', { name: '赢家手牌' });
   const cards = hand.locator('[data-type]');
   await expect(cards).toHaveCount(s.p[0].h.length);
-  await hand.getByRole('button', { name: '下一组牌' }).click();
+  await expect(hand.getByRole('button', { name: /上一组牌|下一组牌/ })).toHaveCount(0);
+  const rail = hand.locator('.choice-rows');
+  await rail.evaluate((el) => (el.parentElement!.scrollLeft = el.scrollWidth));
   await expect(cards.first()).not.toBeInViewport();
-  await hand.getByRole('button', { name: '上一组牌' }).click();
+  await rail.evaluate((el) => (el.parentElement!.scrollLeft = 0));
   await expect(cards.first()).toBeInViewport();
   await cards.first().click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

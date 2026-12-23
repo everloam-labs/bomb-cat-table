@@ -130,13 +130,16 @@ test('the fan folds to the lower left, rules fade first and the filtered cards g
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('a narrow lobby uses the sheet and a desktop lobby uses its left column', async ({ page }) => {
+test('a narrow lobby uses its own page and a desktop lobby uses its left column', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.locator('#lobbyGuide').click();
   const title = page.getByRole('heading', { name: '玩法速览' });
   await expect(title).toHaveCount(1);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('[data-sheet]')).toContainText('活到最后就赢了');
+  await expect(page.locator('#lobby article[data-lobby-page]')).toContainText('活到最后就赢了');
+  await expect(page.locator('[role=dialog], [data-sheet]')).toHaveCount(0);
   await expect(title).toHaveCount(1);
   await page.setViewportSize({ width: 900, height: 600 });
   await expect(page.locator('[data-sheet]')).toHaveCount(0);

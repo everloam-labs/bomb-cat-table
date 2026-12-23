@@ -8,13 +8,14 @@ import {
 } from './Targeting';
 import clsx from 'clsx';
 import { memo } from 'react';
+import { useLayoutMode } from '../../app/desktop';
 import { SpeechBubble } from '../../ui/SpeechBubble';
-import { open, useGame, useTable } from '../../app/store';
+import { none, open, useGame, useTable } from '../../app/store';
 import type { Player, State } from '../../game/types';
 import { activeSeat, defusedCount } from '../../game/presentation';
 import { rules } from '../../game/core';
 import { selected, chooseTarget } from '../../game/selection';
-import { SeatHand } from './SeatHand';
+import { SeatHand, useOpeningRacks } from './SeatHand';
 import { Avatar } from '../../ui/Artwork';
 import { PlayerName } from '../../ui/PlayerName';
 import { BombMark } from './BombMark';
@@ -30,24 +31,7 @@ function badgeFor(player: Player, active: boolean, s: State) {
 
 // Pass only public primitives. Fresh snapshots also replace every untouched
 // player object, even when a single opponent drew a card.
-const Opponent = memo(function Opponent({
-  seat,
-  n,
-  name,
-  avatar,
-  count,
-  bombed,
-  alive,
-  shown,
-  active,
-  badge,
-  targetable,
-  cue,
-  source,
-  receiving,
-  lock,
-  dragging,
-}: {
+interface OpponentProps {
   seat: number;
   n: number;
   name: string;
@@ -64,7 +48,57 @@ const Opponent = memo(function Opponent({
   receiving?: TargetCue;
   lock?: number;
   dragging: boolean;
-}) {
+}
+
+// A phone can light up every eligible seat on a single tap. The badge,
+// rack, speech and sticker stay still until the aim is actually locked.
+const Opponent = memo(function Opponent({ source, dragging, ...content }: OpponentProps) {
+  const { seat, n, name, count, shown, targetable, cue, lock } = content;
+  const crowded = n >= 6;
+  const showing = useGame((x) => x.panels.at(-1)?.kind === 'shown');
+  const aimed = targetable && lock === seat;
+  return (
+    <button
+      type="button"
+      data-seat={seat}
+      data-effect-source={source || undefined}
+      id={'seat-' + seat}
+      disabled={dragging || (!targetable && (!!cue || !shown || showing))}
+      data-focus={
+        !cue ? undefined : aimed ? 'locked' : !targetable ? 'off' : lock ? 'other' : 'ready'
+      }
+      aria-label={
+        (targetable ? '选择目标 ' : shown ? '查看明牌 ' : '') + name + '，' + count + ' 张牌'
+      }
+      aria-pressed={targetable ? aimed : undefined}
+      onClick={() => (targetable ? chooseTarget(seat) : open('shown'))}
+      className={clsx(
+        'relative flex min-w-0 flex-col items-center gap-1 text-center text-[#fff5db] [text-shadow:0_1px_4px_black] flat:gap-0',
+        targetable && !cue && '[&_.seat-avatar]:ring-2 [&_.seat-avatar]:ring-mint/80',
+        !crowded && seat % 2 === 0 && '-translate-y-1.5',
+      )}
+    >
+      <SeatContent {...content} targetable={targetable && !!cue} />
+    </button>
+  );
+});
+
+const SeatContent = memo(function SeatContent({
+  seat,
+  n,
+  name,
+  avatar,
+  count,
+  bombed,
+  alive,
+  shown,
+  active,
+  badge,
+  targetable,
+  cue,
+  receiving,
+  lock,
+}: Omit<OpponentProps, 'source' | 'dragging'>) {
   const aimed = targetable && lock === seat;
   const icon = aimed ? cue : receiving;
   const speaking = useGame((x) => x.speaking.has((seat + (x.room?.mySeat ?? 0)) % n));
@@ -76,31 +110,17 @@ const Opponent = memo(function Opponent({
   const eliminated = !alive && 'opacity-60 grayscale';
   const align = seat <= n / 2 ? 'left' : 'right';
   return (
-    <button
-      type="button"
-      data-seat={seat}
-      data-effect-source={source || undefined}
-      id={'seat-' + seat}
-      disabled={dragging || (!targetable && (!!cue || !shown))}
-      data-focus={
-        !cue ? undefined : aimed ? 'locked' : !targetable ? 'off' : lock ? 'other' : 'ready'
-      }
-      aria-label={
-        (targetable ? '选择目标 ' : shown ? '查看明牌 ' : '') + name + '，' + count + ' 张牌'
-      }
-      aria-pressed={targetable ? aimed : undefined}
-      onClick={() => (targetable ? chooseTarget(seat) : open('shown'))}
-      className={clsx(
-        'relative flex min-w-0 flex-col items-center gap-1 text-center text-[#fff5db] [text-shadow:0_1px_4px_black] flat:gap-0',
-        !crowded && seat % 2 === 0 && '-translate-y-1.5',
-      )}
-    >
+    <>
       <span className="relative inline-flex shrink-0 rounded-[30%]">
         <Avatar
           index={avatar}
           active={active}
           speaking={speaking}
-          className={clsx('seat-avatar', eliminated)}
+          className={clsx(
+            'seat-avatar',
+            active && alive && 'phone:shadow-[0_0_12px_#ffbe427a]!',
+            eliminated,
+          )}
         />
         {bombed > 0 && <BombMark count={bombed} name={name} crowded={crowded} />}
         {icon && <TargetBadge cue={icon} highlight={!!receiving} />}
@@ -109,14 +129,7 @@ const Opponent = memo(function Opponent({
         <PlayerName name={name} />
       </strong>
       <span className="flex items-center justify-center gap-[.24em] text-[.9em]">
-        <SeatHand
-          seat={seat}
-          count={count}
-          n={n}
-          shown={shown}
-          alive={alive}
-          targetable={targetable}
-        />
+        <SeatHand seat={seat} count={count} shown={shown} alive={alive} targetable={targetable} />
         <Sticker seat={seat} />
         {!targetable && badge && (
           <span
@@ -143,23 +156,38 @@ const Opponent = memo(function Opponent({
           {speech.thinking ? '思考中…' : speech.text}
         </SpeechBubble>
       )}
-    </button>
+    </>
   );
 });
 
 export function Opponents({ drag, effect }: { drag?: DragTarget; effect?: PublicTarget }) {
   const table = useTable(),
     { s } = table;
-  const choice = useGame((x) => x.choice);
-  const kind = choice.targeting ? rules.classify(selected(table, choice.ids)) : drag?.kind;
+  const compact = useLayoutMode() !== 'desk';
+  const choice = useGame((x) => {
+    const draft = x.choice;
+    if (draft.targeting) return draft;
+    if (!compact || x.panels.length || draft.five || !draft.ids.length || s.phase !== 'turn')
+      return none;
+    const key = rules.classify(selected(table, draft.ids));
+    return key && rules.needsTarget(key) ? draft : none;
+  });
+  const selection =
+    choice.ids.length && s.phase === 'turn'
+      ? rules.classify(selected(table, choice.ids))
+      : undefined;
+  const kind = choice.targeting ? selection : drag?.kind;
+  const quick = !kind && selection && rules.needsTarget(selection) ? selection : undefined;
   const cue = kind ? targetCue(kind) : undefined;
   const lock = choice.targeting ? choice.aim : drag?.seat;
   const card = choice.targeting ? choice.ids.at(-1) : drag?.card;
-  const targets = kind ? table.targets(kind) : [];
+  const targets = kind ? table.targets(kind) : quick ? table.targets(quick) : [];
+  const racks = useOpeningRacks(s.n);
   const count = s.n - 1;
   const active = activeSeat(table);
   return (
     <div
+      ref={racks}
       id="opponents"
       data-aim={cue?.style}
       data-dragging={drag ? '' : undefined}

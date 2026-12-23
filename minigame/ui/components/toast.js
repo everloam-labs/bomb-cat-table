@@ -6,6 +6,14 @@ const { rect } = require('../layout.js');
 function drawToast(ctx, area, options = {}) {
   const { message, variant = 'normal', opacity = 1 } = options;
   if (!message) return null;
+  if (options.inline) {
+    // The table's existing hint line remains in place, including on a short device.
+    ctx.save();
+    text(ctx, message.split('（')[0], area.x + area.width / 2, area.y + area.height / 2,
+      { size: 12, weight: 750, color: theme.gold, maxWidth: area.width });
+    ctx.restore();
+    return { rect: area, interactive: false };
+  }
   const width = Math.min(area.width, Math.max(120, String(message).length * 14 + 26));
   const rows = message.length * 13 > width - 16 && message.includes('（')
     ? [message.slice(0, message.indexOf('（')), message.slice(message.indexOf('（'))] : [message];

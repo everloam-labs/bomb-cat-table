@@ -122,6 +122,7 @@ export function Results() {
         <VoiceMenu compact />
       </div>
       <motion.div
+        data-round-content=""
         initial={reduced ? false : { opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.24 }}

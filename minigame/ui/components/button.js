@@ -47,4 +47,13 @@ function drawButton(ctx, area, options = {}) {
   return { rect: area, face, contains: (x, y) => !disabled && contains(area, x, y) };
 }
 
-module.exports = { drawButton };
+// Let a static backdrop keep its cached artwork while giving immediate
+// feedback on controls that don't need to move when pressed.
+function highlightPress(ctx, area) {
+  if (!area) return;
+  ctx.save();
+  box(ctx, inset(area, 2), 'rgba(255,209,119,.18)', '#efc673', 12, 1.5);
+  ctx.restore();
+}
+
+module.exports = { drawButton, highlightPress };

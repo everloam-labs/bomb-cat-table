@@ -1,5 +1,5 @@
 import { privateRoom } from './private-room';
-import { test, expect } from './fixtures';
+import { test, expect, revealTools } from './fixtures';
 
 test.use({
   viewport: { width: 1141, height: 829 },
@@ -29,6 +29,7 @@ test('a hand inspection stays open when another player draws and the turn change
 
 test('a guest can only delegate their own seat and still sees room controls', async ({ page }) => {
   const guest = await privateRoom(page, 3);
+  await revealTools(page);
   await page.getByRole('button', { name: '电脑托管' }).click();
   const dropdown = page.locator('[data-table-dropdown]');
   await expect(dropdown.getByRole('button', { name: /布丁/ })).toBeDisabled();
@@ -54,6 +55,7 @@ test('a rotated observer sees the public bomb count and no replay on a repeated 
   observer.broadcast();
   await expect(bombs).toHaveCount(0);
   observer.broadcast();
+  await revealTools(page);
   await page.getByRole('button', { name: '声音设置' }).click();
   await page.keyboard.press('Escape');
   await expect(bombs).toHaveCount(0);
@@ -72,6 +74,7 @@ test('room placement and sound controls remain usable together while defusing', 
   page,
 }) => {
   const owner = await privateRoom(page, 0, 0);
+  await revealTools(page);
   await page.getByRole('button', { name: '声音设置' }).click();
   owner.draw();
   await expect(page.locator('#bombPlacement')).toBeAttached();

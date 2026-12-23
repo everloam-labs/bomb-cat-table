@@ -73,6 +73,32 @@ function jpegSize(buffer) {
   throw new Error('JPEG 缺少有效的尺寸信息');
 }
 
+// Ship the same portrait composition used by React. It is already optimized
+// and has different framing from the wide table in dist.
+function portraitPack() {
+  const source = path.join(ROOT, 'web/src/features/table/art/table-portrait.jpg');
+  const data = fs.readFileSync(source);
+  const [width, height] = jpegSize(data);
+  const file = path.basename(source);
+  return { data, file, info: { path: 'assets/' + file, bytes: data.length, width, height } };
+}
+
+function writePack(directory, manifest) {
+  const portrait = portraitPack();
+  manifest.bgPortrait = portrait.info;
+  const json = JSON.stringify(manifest, null, 2) + '\n';
+  const js = "'use strict';\nmodule.exports = " + json.trimEnd() + ';\n';
+  const entries = [...Object.values(manifest.cards), ...Object.values(manifest.avatars),
+    ...Object.values(manifest.emotes), ...Object.values(manifest.sfx), ...Object.values(manifest.foley || {}),
+    manifest.bgm, manifest.back, manifest.bgLobby, manifest.bgTable, manifest.bgPortrait].filter(Boolean);
+  const total = entries.reduce((sum, info) => sum + info.bytes, Buffer.byteLength(json) + Buffer.byteLength(js));
+  if (total > BUDGET) throw new Error('资源超出 2.8 MiB：' + total + ' > ' + BUDGET + ' 字节');
+  fs.writeFileSync(path.join(directory, portrait.file), portrait.data);
+  fs.writeFileSync(path.join(directory, 'manifest.json'), json);
+  fs.writeFileSync(path.join(directory, 'manifest.js'), js);
+  return total;
+}
+
 function build() {
   const raster = findTool([['inkscape', '--version'], ['rsvg-convert', '--version'],
     ['magick', '-version'], ['convert', '-version']], 'SVG 光栅化');
@@ -166,12 +192,7 @@ function build() {
       fs.copyFileSync(path.join(SFX, file), path.join(stage, 'sfx', file));
       manifest.sfx[file.slice(0, -4)] = item('sfx/' + file);
     }
-    const json = JSON.stringify(manifest, null, 2) + '\n';
-    fs.writeFileSync(path.join(stage, 'manifest.json'), json);
-    const entries = [...Object.values(manifest.cards), ...Object.values(manifest.avatars),
-      ...Object.values(manifest.emotes), ...Object.values(manifest.sfx), manifest.back, manifest.bgLobby, manifest.bgTable];
-    const total = entries.reduce((sum, info) => sum + info.bytes, Buffer.byteLength(json));
-    if (total > BUDGET) throw new Error('资源超出 2.8 MiB：' + total + ' > ' + BUDGET + ' 字节');
+    const total = writePack(stage, manifest);
 
     // Generate to a clean directory first, so converter errors or budget failures
     // leave the previous working pack alone; replacement removes stale assets.
@@ -190,7 +211,7 @@ function build() {
       throw error;
     }
     console.log('资源构建成功：' + Object.keys(manifest.cards).length + ' 牌面 PNG、' + avatars.length +
-      ' 头像、' + emotes.length + ' 表情、1 牌背、2 背景、' + tracks.length +
+      ' 头像、' + emotes.length + ' 表情、1 牌背、3 背景、' + tracks.length +
       ' 音频；共 ' + total + ' / ' + BUDGET + ' 字节（含清单）');
     console.log('转换工具：' + raster + ' (SVG) / ' + jpeg + ' (JPEG)');
   } finally {
@@ -200,7 +221,11 @@ function build() {
 }
 
 try {
-  build();
+  if (process.argv.includes('--portrait-only')) {
+    const directory = path.join(MINIGAME, 'assets');
+    const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'manifest.json'), 'utf8'));
+    console.log('同步竖屏牌桌后资源字节数', writePack(directory, manifest));
+  } else build();
 } catch (error) {
   console.error('小游戏资源构建失败：' + error.message);
   process.exitCode = 1;

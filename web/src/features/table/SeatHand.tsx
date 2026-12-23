@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, memo, useMemo } from 'react';
 import { animate } from 'motion/react';
+import { animate as animateBack } from 'motion/mini';
 import { useGame } from '../../app/store';
 import { motionEnabled } from '../../game/timing';
 import type { Transfer } from '../../game/transfers';
@@ -16,23 +17,27 @@ function pose(i: number, count: number) {
 
 // Fly the actual miniature out from the stock. Its final keyframe is the
 // exact transform it keeps when resting, including under a moving seat.
-function deal(row: HTMLElement, seat: number, n: number, count: number) {
-  const stock = document.getElementById('stock')!;
-  const box = stock.getBoundingClientRect();
-  const target = row.getBoundingClientRect();
+function deal(
+  row: HTMLElement,
+  seat: number,
+  n: number,
+  target: DOMRect,
+  box: DOMRect,
+  width: number,
+) {
+  const count = row.children.length;
   const dx = box.left + box.width / 2 - target.left - target.width / 2;
   const dy = box.top + box.height / 2 - target.top - target.height / 2;
   const unit = target.width / rackWidth;
   if (!unit || !box.width) return;
-  const scale = (stock.offsetWidth / unit) * (n > visibleCards ? 0.72 : 0.94);
+  const scale = (width / unit) * (n > visibleCards ? 0.72 : 0.94);
   const shift = (x: number, y: number, s: number, angle: number) =>
     'translate(' + x + 'px,' + y + 'px) rotate(' + angle + 'deg) scale(' + s + ')';
   const jobs = Array.from(row.children, (node, i) => {
     // Stagger departures, then land together. One wave updates all counters.
     const lag = (seat * (openingGap - 36)) / n;
     const delay = i * openingGap + lag;
-    const end = miniPose(i, count);
-    const flight = animate(
+    const flight = animateBack(
       node as HTMLElement,
       {
         transform: [
@@ -43,7 +48,7 @@ function deal(row: HTMLElement, seat: number, n: number, count: number) {
             1 + (scale - 1) * 0.37,
             Math.sign(dx) * -8,
           ),
-          shift(end.x * unit, end.y * unit, 1, end.angle),
+          pose(i, count),
         ],
         opacity: [0, 1, 1],
       },
@@ -58,6 +63,27 @@ function deal(row: HTMLElement, seat: number, n: number, count: number) {
     return () => flight.cancel();
   });
   return () => jobs.forEach((stop) => stop());
+}
+
+// Read the shared stock once, then measure every destination before any
+// animation writes transform or opacity. A resize cancels the whole deal.
+export function useOpeningRacks(players: number) {
+  const seats = useRef<HTMLDivElement>(null);
+  const dealing = useGame((x) => x.dealing);
+  useLayoutEffect(() => {
+    const stock = document.getElementById('stock');
+    if (!dealing || !seats.current || !stock) return;
+    const box = stock.getBoundingClientRect();
+    const width = stock.offsetWidth;
+    const rows = Array.from(seats.current.querySelectorAll<HTMLElement>('[data-rack]'), (row) => ({
+      row,
+      seat: Number(row.dataset.rack),
+      target: row.getBoundingClientRect(),
+    }));
+    const jobs = rows.map(({ row, seat, target }) => deal(row, seat, players, target, box, width));
+    return () => jobs.forEach((stop) => stop?.());
+  }, [dealing, players]);
+  return seats;
 }
 
 function receive(row: HTMLElement, prior: number, count: number, transfer: Transfer) {
@@ -103,20 +129,12 @@ function receive(row: HTMLElement, prior: number, count: number, transfer: Trans
 
 interface Props {
   seat: number;
-  n: number;
   count: number;
   shown: boolean;
   alive: boolean;
   targetable: boolean;
 }
-export const SeatHand = memo(function SeatHand({
-  seat,
-  n,
-  count,
-  shown,
-  alive,
-  targetable,
-}: Props) {
+export const SeatHand = memo(function SeatHand({ seat, count, shown, alive, targetable }: Props) {
   const row = useRef<HTMLSpanElement>(null);
   const previous = useRef(count);
   const dealing = useGame((x) => x.dealing);
@@ -139,18 +157,18 @@ export const SeatHand = memo(function SeatHand({
           key={i}
           data-mini={i}
           className="absolute top-1/2 left-1/2 block w-[1em] -translate-1/2"
-          style={{ transform: pose(i, count), opacity: dealing || i >= count ? 0 : 1 }}
+          style={{ transform: pose(i, count), opacity: i >= count ? 0 : 1 }}
         >
           <CardBack className="block w-full ring-[.035em] ring-gold" />
         </span>
       )),
-    [cards, count, dealing],
+    [cards, count],
   );
   useLayoutEffect(() => {
     const last = previous.current;
     previous.current = count;
     if (!row.current || !alive) return;
-    if (dealing) return deal(row.current, seat, n, count);
+    if (dealing) return;
     if (!handoff || prior === undefined) {
       if (count >= last || count >= visibleCards || !motionEnabled()) return;
       const close = Array.from(row.current.children, (el, i) =>
@@ -171,7 +189,7 @@ export const SeatHand = memo(function SeatHand({
       clearTimeout(timer);
       stop();
     };
-  }, [dealing, seat, n, count, alive, handoff, prior]);
+  }, [dealing, count, alive, handoff, prior]);
   return (
     <>
       {alive && (

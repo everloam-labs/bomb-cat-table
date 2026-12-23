@@ -24,11 +24,15 @@ const cancelDefault = id => (typeof cancelAnimationFrame === 'function'
   : clearTimeout(id));
 
 class SceneManager {
-  constructor({ adapter = createAdapter(), services = {}, requestFrame = requestDefault, cancelFrame = cancelDefault } = {}) {
+  constructor({ adapter = createAdapter(), services = {}, requestFrame = requestDefault, cancelFrame = cancelDefault,
+    setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id) } = {}) {
     this.adapter = adapter;
     this.services = services;
     this.requestFrame = requestFrame;
     this.cancelFrame = cancelFrame;
+    this.setTimer = setTimer;
+    this.clearTimer = clearTimer;
+    this.wake = null;
     this.scenes = new Map();
     this.current = null;
     this.currentName = '';
@@ -49,6 +53,7 @@ class SceneManager {
     const value = this.scenes.get(name);
     const next = typeof value === 'function' ? value(this.context) : value;
     if (!next || typeof next !== 'object') return false;
+    this.cancelWake();
     const previous = this.current;
     this.current = null;
     this.currentName = '';
@@ -67,6 +72,31 @@ class SceneManager {
 
   render(time) { return this.current?.render?.(time); }
 
+  // A static sticker or a whole-second timer needs a frame only at its next
+  // visible change. Animations still request frames through invalidate().
+  wakeAt(deadline, frameTime, readClock) {
+    if (this.hidden || this.destroyed || !this.current) return;
+    if (this.wake && this.wake.deadline === deadline && deadline > frameTime) return;
+    this.cancelWake();
+    if (!Number.isFinite(deadline) || deadline <= frameTime) return;
+    // The frame was drawn with the old state. If drawing crossed its
+    // expiry, clear it on the very next frame without waiting again.
+    const remaining = deadline - (readClock ? readClock() : frameTime);
+    if (remaining <= 0) return this.invalidate();
+    const wake = { deadline };
+    this.wake = wake;
+    wake.id = this.setTimer(() => {
+      if (this.wake !== wake) return;
+      this.wake = null;
+      this.invalidate();
+    }, Math.ceil(remaining));
+  }
+
+  cancelWake() {
+    if (this.wake) this.clearTimer(this.wake.id);
+    this.wake = null;
+  }
+
   invalidate() {
     if (this.destroyed || this.hidden || !this.current || this.frame !== null) return;
     this.frame = this.requestFrame(time => {
@@ -83,6 +113,7 @@ class SceneManager {
 
   onHide(options) {
     this.hidden = true;
+    this.cancelWake();
     if (this.frame !== null) this.cancelFrame(this.frame);
     this.frame = null;
     this.current?.onHide?.(options);
@@ -91,6 +122,7 @@ class SceneManager {
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.cancelWake();
     if (this.frame !== null) this.cancelFrame(this.frame);
     this.frame = null;
     this.current?.exit?.();
@@ -124,8 +156,8 @@ function createGame({ adapter = createAdapter(), scenes = {}, initialScene, serv
   return { manager, adapter, services, destroy };
 }
 
-function boot() {
-  const app = createGame();
+function boot(adapter = createAdapter()) {
+  const app = createGame({ adapter });
   require('./scenes/lobby-scene.js').installLobby(app);
   app.manager.register('table', require('./scenes/table-scene.js').createTableScene);
   require('./scenes/lobby-scene.js').openInitialLobby(app);
@@ -133,12 +165,14 @@ function boot() {
 }
 
 if (typeof wx !== 'undefined') {
+  let adapter;
   try {
-    boot();
+    adapter = createAdapter(wx);
+    boot(adapter);
   } catch (err) {
     console.error('[minigame boot error]', err);
     try {
-      const c = wx.createCanvas?.();
+      const c = adapter?.createCanvas() ?? wx.createCanvas?.();
       const g = c?.getContext?.('2d');
       if (g) {
         g.fillStyle = '#3b1111';

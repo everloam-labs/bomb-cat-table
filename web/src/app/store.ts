@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { desktop } from './desktop';
 import type { Transfer } from '../game/transfers';
 import type { Room, Session, View, Speech, Outbound, Peer } from '../game/types';
 import { inviteCode, preferences, wantsBrain } from '../game/storage';
@@ -12,11 +13,14 @@ export const tableActions = [
   'reclaim',
   'reaction',
   'out',
+  'reveal',
+  'shown',
 ] as const;
 export type TableAction = (typeof tableActions)[number];
 export type TableTool = 'codex' | 'rules' | 'audio' | 'speed' | 'takeover' | 'game';
 type OpenTool =
-  | { kind: TableTool | 'discard'; card?: never }
+  | { kind: TableTool | 'discard' | 'faces' | 'voice'; card?: never; guide?: never }
+  | { kind: 'game'; guide?: true; card?: never }
   | { kind: 'codex'; card: string; followsSelection: boolean };
 export type Sheet =
   | TableAction
@@ -26,8 +30,6 @@ export type Sheet =
   | 'history'
   | 'highlights'
   | 'finish'
-  | 'reveal'
-  | 'shown'
   | 'trace'
   | 'install';
 export type Panel = { kind: Sheet; card?: string; value?: number; order?: number[] };
@@ -109,7 +111,13 @@ export const patch = useGame.setState;
 // reader stays open, and a hand preview follows its selection.
 export function persistentTool(clearSelection = true) {
   const { tool } = read();
-  if (tool?.kind === 'discard' || (clearSelection && tool?.card && tool.followsSelection)) return;
+  if (
+    tool?.kind === 'discard' ||
+    tool?.kind === 'faces' ||
+    tool?.kind === 'voice' ||
+    (clearSelection && tool?.card && tool.followsSelection)
+  )
+    return;
   return tool;
 }
 
@@ -120,7 +128,8 @@ export function useTable() {
 }
 export function open(kind: Sheet, extras: Omit<Panel, 'kind'> = {}) {
   const panel = { kind, ...extras };
-  const tool = persistentTool(false);
+  // Bomb placement uses the same felt as a mobile tool, even after a delayed flight.
+  const tool = kind === 'placement' && !desktop.matches ? undefined : persistentTool(false);
   // Results replace the play area underneath the same table navigation.
   if (kind === 'finish') return patch({ panels: [panel], incoming: undefined, tool });
   // A room can resolve a card while the player is inspecting a card.

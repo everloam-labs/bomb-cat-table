@@ -166,16 +166,16 @@ test('inline sliders persist continuous touch values, clamp and stop on release'
   }
 });
 
-test('anchored sticker bubble consumes blank taps and dismisses outside', () => {
+test('the on-table sticker grid consumes gaps and dismisses outside', () => {
   const zones = [], input = createInput();
   let closed = 0;
-  createEmotePicker({onClose:()=>closed++}).render(mockCtx(),{x:0,y:0,width:390,height:844},null,zones,520);
+  createEmotePicker({onClose:()=>closed++}).render(mockCtx(),{x:18,y:185,width:354,height:320},null,zones,{x:0,y:0,width:390,height:844});
   input.setZones(zones,'emotes');
   const panel = zones.find(z=>z.id==='emote-panel').rect;
-  assert.ok(panel.width<=260 && panel.y+panel.height<520);
+  assert.ok(panel.y >= 185 && panel.y+panel.height<=505);
   const tap = (x,y) => {input.start({x,y,id:1,time:1});input.end({x,y,id:1,time:40});};
   tap(panel.x+1,panel.y+1);
   assert.equal(closed,0);
-  tap(350,300);
+  tap(350,610);
   assert.equal(closed,1);
 });

@@ -112,11 +112,11 @@ test('the discard recovery travels from the pile as a public card', async ({ pag
   const types = new Set(game.s.p[0].h.map((c) => c.type));
   for (const type of types) await tapCard(page, type);
   await page.locator('#play').tap();
-  const sheet = page.getByRole('dialog');
+  const sheet = page.locator('#stage #tableChoices');
   const option = sheet.locator('button:has([data-type])').first();
   const face = await option.locator('[data-type]').getAttribute('data-type');
   await option.tap();
-  await sheet.getByText('确认取回').tap();
+  await page.getByText('确认取回').tap();
   await expect
     .poll(() => page.evaluate(() => window.transfers.find((t) => t.kind === 'reclaim')))
     .toMatchObject({ face, back: false, incoming: true });

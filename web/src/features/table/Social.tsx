@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo } from 'react';
 import { Popup, PopupClose } from '../../ui/Popup';
 import { AnimatePresence, motion } from 'motion/react';
 import clsx from 'clsx';
@@ -28,7 +28,7 @@ function EmoteIcon({
       name={'emote-' + id}
       alt={format === 'picker' ? '' : brain.faces[id]}
       className={clsx(
-        format === 'picker' && 'size-12 desk:size-14',
+        format === 'picker' && 'size-12 phone:size-[clamp(44px,6.5dvh,60px)] desk:size-14',
         format === 'captioned' && 'size-[31cqw] max-h-[88%] object-contain',
         format === 'icon' && 'size-[89cqw] max-h-[89%] object-contain',
       )}
@@ -108,7 +108,7 @@ export function Sticker({ seat }: { seat: number }) {
 }
 
 function Emotes() {
-  const [visible, set] = useState(false);
+  const visible = useGame((x) => x.tool?.kind === 'faces');
   // Only a displayed sticker confirms a send, including the server echo in a room.
   const playing = !!useSticker(0);
   const enabled = useGame(canEmote);
@@ -117,13 +117,11 @@ function Emotes() {
     <Popup
       id="faces"
       label="快捷表情"
-      open={open}
-      onOpenChange={set}
-      className="w-[238px] grid-cols-3 gap-1.5 bg-[#33241b] p-2 text-xs desk:w-[300px] desk:p-3"
+      className="w-[238px] grid-cols-3 gap-1.5 bg-[#33241b] p-2 text-xs phone:w-[min(76vw,308px)] phone:rounded-[20px] phone:border-2 phone:border-ink phone:bg-linear-to-br phone:from-[#503424] phone:to-[#251815] phone:shadow-[0_0_0_2px_#d99950,0_4px_#231713,0_12px_26px_#170c0aa0] desk:w-[300px] desk:p-3"
       trigger={
         <motion.button
           type="button"
-          className="grid size-7 place-items-center rounded-full desk:size-10"
+          className="grid size-7 place-items-center rounded-full phone:size-[clamp(30px,9vw,40px)] desk:size-10"
           whileTap={{ scale: 0.88 }}
           id="faceBtn"
           aria-label="快捷表情"
@@ -137,7 +135,7 @@ function Emotes() {
         <PopupClose asChild key={id}>
           <button
             type="button"
-            className="grid justify-items-center gap-0.5 rounded-xl p-0.5 hover:bg-white/10"
+            className="grid justify-items-center gap-0.5 rounded-xl p-0.5 hover:bg-white/10 phone:bg-white/6 phone:py-1.5 phone:ring-1 phone:ring-gold/15 phone:active:scale-95 phone:active:bg-gold/20"
             onClick={() => emote(id)}
           >
             <EmoteIcon id={id} />
@@ -149,7 +147,15 @@ function Emotes() {
   );
 }
 
-export function Self({ target }: { target?: TargetCue }) {
+export const Self = memo(function Self({
+  target,
+  spread,
+  expanded,
+}: {
+  target?: TargetCue;
+  spread?: () => void;
+  expanded?: boolean;
+}) {
   const table = useTable(),
     { s } = table;
   const speaking = useGame((x) => x.speaking.has(x.room?.mySeat ?? 0));
@@ -161,15 +167,32 @@ export function Self({ target }: { target?: TargetCue }) {
           index={s.p[0].avatar ?? 0}
           speaking={speaking}
           active={activeSeat(table) === 0}
-          className="size-7 desk:size-10"
+          className="size-7 phone:size-[clamp(30px,9vw,40px)] desk:size-10"
         />
         {bombed > 0 && <BombMark count={bombed} name="你" self />}
         {target && <TargetBadge cue={target} highlight />}
         <Sticker seat={0} />
+        {spread && (
+          <button
+            type="button"
+            id="spread"
+            aria-label={expanded ? '我的手牌' : '展开手牌'}
+            aria-expanded={expanded}
+            onClick={spread}
+            className="absolute -inset-y-1.5 -left-1.5 right-0 rounded-xl"
+          >
+            <span
+              aria-hidden
+              className="absolute bottom-0 left-0 rounded-full border border-gold/60 bg-ink px-1 text-[10px] leading-3 font-bold text-gold"
+            >
+              {s.p[0].h.length}
+            </span>
+          </button>
+        )}
       </div>
       <Emotes />
       <MusicToggle />
       <VoiceMenu compact />
     </div>
   );
-}
+});

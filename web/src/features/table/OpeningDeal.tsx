@@ -11,7 +11,10 @@ const collect = 0.14;
 const turnIn = 0.08;
 const turnOut = 0.11;
 const spread = 0.19;
-const stacked = { x: 0, y: 0, rotate: 0 };
+function packet(x: number, y: number, angle: number) {
+  return { transform: `translate(${x}px,${y}px) rotate(${angle}deg)` };
+}
+const stacked = packet(0, 0, 0);
 
 function finish() {
   patch({ dealing: false });
@@ -47,8 +50,14 @@ export function OpeningDeal({ slots }: { slots: Spot[] }) {
       <motion.div
         key={revealed ? 'faces' : 'backs'}
         className="size-full"
-        initial={{ rotateY: revealed ? -90 : 0 }}
-        animate={revealed ? { rotateY: 0 } : collectNow ? { rotateY: 90 } : undefined}
+        initial={{ transform: revealed ? 'rotateY(-90deg)' : 'rotateY(0deg)' }}
+        animate={
+          revealed
+            ? { transform: 'rotateY(0deg)' }
+            : collectNow
+              ? { transform: 'rotateY(90deg)' }
+              : undefined
+        }
         transition={
           revealed
             ? { duration: turnOut, ease: 'easeOut' }
@@ -58,7 +67,7 @@ export function OpeningDeal({ slots }: { slots: Spot[] }) {
       >
         {cards.slice(0, landed).map((card, i) => {
           const to = slots[i];
-          const fan = { x: to.x - x, y: to.y - y, rotate: to.angle ?? 0 };
+          const fan = packet(to.x - x, to.y - y, to.angle ?? 0);
           return (
             <motion.div
               key={card.id}

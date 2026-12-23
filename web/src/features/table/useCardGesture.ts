@@ -1,7 +1,9 @@
+import { useGestureGuard } from '../../ui/useGestureGuard';
 import { PreviewTarget } from './Targeting';
 import { useContext, useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react';
 import { useDrag } from '@use-gesture/react';
 import { useMotionValue } from 'motion/react';
+import { desktop } from '../../app/desktop';
 import { patch, read } from '../../app/store';
 import { blocked, canPlay } from '../../game/round';
 import { inspect, pick, play, selected, setSelection } from '../../game/selection';
@@ -18,8 +20,28 @@ interface Drag {
   target?: number;
   aimKind?: string;
 }
+// The snapshot, selection and five-card mode determine the legal preview.
+// Hit testing still follows the pointer. Always revalidate the actual release.
+function dragOptions(table: View, ids: number[], five: boolean) {
+  const key = rules.classify(selected(table, ids));
+  const giving = table.s.phase === 'favor';
+  const valid = giving || ((!five || key === 'five') && canPlay(table, key));
+  const aim = valid && key && rules.needsTarget(key) && !giving ? key : undefined;
+  const recipient = giving && !desktop.matches ? table.s.pending?.source : undefined;
+  return {
+    table,
+    five,
+    ids,
+    giving,
+    recipient,
+    valid,
+    key,
+    aim,
+    targets: aim ? table.targets(aim) : [],
+  };
+}
 function hitAttribute(x: number, y: number, attribute: string) {
-  const el = document.elementsFromPoint(x, y).find((el) => el.hasAttribute(attribute));
+  const el = document.elementFromPoint(x, y)?.closest('[' + attribute + ']');
   return el ? Number(el.getAttribute(attribute)) : undefined;
 }
 function sweep(table: View, from: number, to: number) {
@@ -59,7 +81,8 @@ export function useCardHold() {
   return { beginHold, cancelHold, moved, suppress, held };
 }
 
-export function useCardGesture(card: Card) {
+export function useCardGesture(card: Card, scrollable: boolean) {
+  const guard = useGestureGuard();
   const ref = useRef<HTMLButtonElement>(null);
   const { beginHold, cancelHold, moved, suppress, held } = useCardHold();
   const start = useRef<
@@ -67,10 +90,12 @@ export function useCardGesture(card: Card) {
         ids: number[];
         serial: number;
         round: number;
-        home: Spot;
+        home?: Spot;
+        scrolling?: boolean;
         pointerX: number;
         pointerY: number;
         sweeping?: boolean;
+        options?: ReturnType<typeof dragOptions>;
       }
     | undefined
   >(undefined);
@@ -85,35 +110,21 @@ export function useCardGesture(card: Card) {
     preview({ kind, seat, card: card.id });
     return () => preview();
   }, [kind, seat, card.id, preview]);
-  useEffect(() => {
-    const abandon = () => {
-      cancelHold();
-      start.current = undefined;
-      setDrag(undefined);
-    };
-    window.addEventListener('blur', abandon);
-    return () => {
-      cancelHold();
-      window.removeEventListener('blur', abandon);
-    };
-  }, [cancelHold]);
+  useEffect(() => cancelHold, [cancelHold]);
   useDrag(
     ({ first, last, active, canceled, movement: [dx, dy], xy: [px, py], event }) => {
       const { choice, table, round, panels, incoming, tool } = read();
       if (first && table) {
-        const slot = ref.current;
-        if (!slot) return;
-        const box = slot.firstElementChild!.getBoundingClientRect();
-        const home = {
-          x: box.left + box.width / 2,
-          y: box.top + box.height / 2,
-          width: slot.offsetWidth,
-        };
+        guard.begin(() => {
+          cancelHold();
+          suppress.current = true;
+          start.current = undefined;
+          setDrag(undefined);
+        });
         start.current = {
           ids: choice.ids,
           serial: table.s.serial,
           round,
-          home,
           pointerX: px - dx,
           pointerY: py - dy,
         };
@@ -132,12 +143,21 @@ export function useCardGesture(card: Card) {
       const origin = start.current;
       moved(dx, dy);
       if (last || canceled || !active) {
+        guard.end();
         cancelHold();
+        if (
+          canceled ||
+          event.type.includes('cancel') ||
+          origin?.serial !== table?.s.serial ||
+          round !== origin?.round
+        )
+          suppress.current = true;
         setDrag(undefined);
         start.current = undefined;
       }
       if (
         !origin ||
+        origin.scrolling ||
         !table ||
         origin.serial !== table.s.serial ||
         round !== origin.round ||
@@ -154,11 +174,15 @@ export function useCardGesture(card: Card) {
         return;
 
       if (active && dy >= -5) setDrag(undefined);
-      if (
-        !choice.five &&
-        table.s.phase === 'turn' &&
-        (origin.sweeping || (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 12 && dy > -30))
-      ) {
+      const horizontal = Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 12 && dy > -30;
+      // The browser sends a few moves before taking over a long rail.
+      // This applies equally while giving a card or building a set of five.
+      if (horizontal && scrollable && 'pointerType' in event && event.pointerType === 'touch') {
+        origin.scrolling = true;
+        if (active) setDrag(undefined);
+        return;
+      }
+      if (!choice.five && table.s.phase === 'turn' && (origin.sweeping || horizontal)) {
         const end = hitAttribute(px, py, 'data-hand-id');
         if (end !== undefined) {
           origin.sweeping = true;
@@ -167,26 +191,44 @@ export function useCardGesture(card: Card) {
         return;
       }
       if (dy >= -5) return;
-      const ids = origin.ids.includes(card.id) ? origin.ids : [card.id];
+      if (!origin.home) {
+        const slot = ref.current;
+        if (!slot) return;
+        const box = slot.firstElementChild!.getBoundingClientRect();
+        origin.home = {
+          x: box.left + box.width / 2,
+          y: box.top + box.height / 2,
+          width: slot.offsetWidth,
+        };
+      }
+      const home = origin.home;
+      if (last || origin.options?.table !== table || origin.options.five !== choice.five) {
+        const ids = origin.ids.includes(card.id) ? origin.ids : [card.id];
+        origin.options = dragOptions(table, ids, choice.five);
+      }
+      const { ids, key, giving, recipient, valid, aim, targets } = origin.options;
       if (incoming !== undefined && ids.includes(incoming)) return;
-      const key = rules.classify(selected(table, ids));
-      const giving = table.s.phase === 'favor';
-      const valid = giving || ((!choice.five || key === 'five') && canPlay(table, key));
-      const aim = valid && key && rules.needsTarget(key) && !giving;
-      if (active && aim && tool?.card) patch({ tool: undefined });
-      const hit = aim ? hitAttribute(px, py, 'data-seat') : undefined;
-      const target = aim && hit != null && table.targets(key).includes(hit) ? hit : undefined;
-      const ready = target !== undefined || (dy <= -52 && Math.abs(dx) <= -dy * 1.35);
+      const delivering = recipient !== undefined;
+      if (active && (aim || delivering) && tool?.card) patch({ tool: undefined });
+      const hit = aim || delivering ? hitAttribute(px, py, 'data-seat') : undefined;
+      const target = aim && hit != null && targets.includes(hit) ? hit : undefined;
+      const ready = delivering
+        ? hit === recipient
+        : target !== undefined || (dy <= -52 && Math.abs(dx) <= -dy * 1.35);
       // Keep the face near the hand when aiming, clear of every selectable seat.
-      const cx = origin.home.x + (aim ? dx * 0.06 : px - origin.pointerX);
-      const cy = origin.home.y + (aim ? Math.max(-24, dy * 0.14) : py - origin.pointerY);
+      const cx = home.x + (aim ? dx * 0.06 : px - origin.pointerX);
+      const cy = delivering
+        ? home.y + (py - origin.pointerY) * 0.76
+        : home.y + (aim ? Math.max(-24, dy * 0.14) : py - origin.pointerY);
       if (active) {
         x.set(cx);
         y.set(cy);
         const hint = !valid
           ? '当前组合不能出牌'
           : !ready
-            ? '上滑出牌'
+            ? delivering
+              ? '拖到索牌人头像'
+              : '上滑出牌'
             : giving
               ? '松手交牌'
               : target !== undefined
@@ -194,18 +236,18 @@ export function useCardGesture(card: Card) {
                 : aim
                   ? '松手选目标'
                   : '松手出牌';
-        const width = origin.home.width;
-        const aimKind = aim ? key : undefined;
+        const width = home.width;
+        const aimKind = aim;
         setDrag((prev) =>
           prev?.hint === hint && prev.target === target && prev.aimKind === aimKind
             ? prev
-            : { origin: origin.home, width, count: ids.length, hint, target, aimKind },
+            : { origin: home, width, count: ids.length, hint, target, aimKind },
         );
         return;
       }
       if (!last) return;
       if (!ready) {
-        if (dy < -24 && !origin.ids.includes(card.id)) pick(card);
+        if (!delivering && dy < -24 && !origin.ids.includes(card.id)) pick(card);
         return;
       }
       if (!valid) {
@@ -213,7 +255,7 @@ export function useCardGesture(card: Card) {
         cue('snap');
       } else if (!aim || target !== undefined) {
         if (giving || key !== 'triple')
-          rememberDrop(table.s, ids, { x: cx, y: cy, width: origin.home.width * 1.055 });
+          rememberDrop(table.s, ids, { x: cx, y: cy, width: home.width * 1.055 });
       }
       play(ids, target);
     },

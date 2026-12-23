@@ -48,7 +48,9 @@ export function initialize() {
     host: window,
     opened,
     onBack: () => {
-      if (read().tool) patch({ tool: undefined });
+      const { tool } = read();
+      if (tool?.kind === 'game' && tool.guide) patch({ tool: { kind: 'game' } });
+      else if (tool) patch({ tool: undefined });
       else back();
       if (opened()) nav.push();
     },

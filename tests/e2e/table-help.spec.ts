@@ -65,6 +65,8 @@ for (const [index, seed] of [11, 2, 3, 13, 18, 13, 10].entries()) {
       await restore(page, seed, '', n);
       const type = 'shuffle';
       await handCard(page, type).tap();
+      await expect(page.locator('#tableDropdown')).toHaveCount(0);
+      await page.getByRole('button', { name: '说明', exact: true }).tap();
       const preview = page.locator('#tableDropdown');
       const summary = preview.locator('summary');
       await expect(summary).toContainText('本局初始 ' + rules.count(type, n) + ' 张');
@@ -84,6 +86,7 @@ test('a restored eight-card deal reports the original deck composition', async (
   const game = sessions.resume(JSON.stringify({ n: 4, v: 2, seed: 9, moves: [] }))!;
   await load(page, game);
   await handCard(page, 'shuffle').tap({ position: { x: 12, y: 30 } });
+  await page.getByRole('button', { name: '说明', exact: true }).tap();
   await expect(page.locator('#tableDropdown')).toContainText(
     '本局初始 ' + rules.count('shuffle', 4, true) + ' 张',
   );
@@ -95,6 +98,7 @@ test('a compact preview leaves the piles, seats, log and actions accessible thro
   await restore(page, 42, '', 8);
   await handCard(page, 'defuse').tap();
   await expect(page.locator('#hintline')).toContainText('自动使用');
+  await page.getByRole('button', { name: '说明', exact: true }).tap();
   await expect(page.locator('#play')).toBeDisabled();
   const preview = page.locator('#tableDropdown');
   for (const [width, height] of [

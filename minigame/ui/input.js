@@ -17,6 +17,24 @@ function hitZone(zones, x, y) {
   return null;
 }
 
+// The lobby and direct table boots share the same pointer identity,
+// coordinate space and clock. A cancellation may come with no coordinates.
+function forwardTouch(input, kind, event, now = Date.now) {
+  const touches = event?.changedTouches ?? event?.touches ?? [event];
+  if (kind === 'cancel' && (!touches.length || !event)) return input.cancel();
+  for (const item of touches) {
+    if (kind === 'cancel') {
+      input.cancel({ id: item?.identifier ?? item?.id, time: now() });
+      continue;
+    }
+    if (!item) continue;
+    const id = item.identifier ?? item.id ?? 0;
+    const x = Number(item.clientX ?? item.pageX ?? item.x);
+    const y = Number(item.clientY ?? item.pageY ?? item.y);
+    if (Number.isFinite(x) && Number.isFinite(y)) input[kind]?.({ x, y, id, time: now() });
+  }
+}
+
 function createInput(options = {}) {
   const invalidate = options.invalidate || (() => {});
   const now = options.now || Date.now;
@@ -31,7 +49,7 @@ function createInput(options = {}) {
 
   function emit(a, time) {
     return { id: a.id, x: a.x, y: a.y, time, dx: a.x - a.startX, dy: a.y - a.startY,
-      moved: a.moved, zone: a.zone };
+      source: a.source, startValue: a.baseScroll, moved: a.moved, zone: a.zone };
   }
   function stopTimer() {
     if (timer !== null) clearTimer(timer);
@@ -50,7 +68,7 @@ function createInput(options = {}) {
     const dx = a.x - a.startX, dy = a.y - a.startY;
     const vx = finite(a.vx, 0);
     const angle = limit(dx * 0.0045 + vx * 0.14, -0.26, 0.26);
-    state.drag = { id: a.zone.id, x: a.x, y: a.y, dx, dy, vx, angle, released, overThreshold: dy <= -SWIPE_PX };
+    state.drag = { id: a.zone.id, source: a.source, x: a.x, y: a.y, dx, dy, vx, angle, released, overThreshold: dy <= -SWIPE_PX };
   }
   function resetPress() {
     stopTimer();
@@ -76,7 +94,7 @@ function createInput(options = {}) {
     resetMotion();
     state.scroll = null;
     active = { ...pt, zone, startX: pt.x, startY: pt.y, prevX: pt.x, vx: 0, moved: false, mode: 'pending',
-      baseScroll: read(zone.scrollOffset), moveTime: pt.time, lastScroll: read(zone.scrollOffset), speed: 0 };
+      source: zone.capture?.(pt), baseScroll: read(zone.scrollOffset), moveTime: pt.time, lastScroll: read(zone.scrollOffset), speed: 0 };
     state.pressedId = zone.id;
     if (zone.onLongPress && options.autoLongPress !== false) {
       const current = active;
@@ -98,13 +116,17 @@ function createInput(options = {}) {
       a.moved = true;
       resetPress();
       const cardVertical = a.zone.kind === 'card' && Math.abs(dy) > Math.abs(dx) * 0.87;
-      if (cardVertical) a.mode = 'drag';
-      else if (a.zone.onScroll) a.mode = 'scroll';
+      const fold = a.zone.pullDown && !a.baseScroll && dy > Math.abs(dx) * 1.35;
+      if (fold || cardVertical || a.zone.kind === 'drag') a.mode = 'drag';
+      else if (a.zone.onScroll) {
+        a.mode = 'scroll';
+        a.vertical = a.zone.reverseVertical && Math.abs(dy) > Math.abs(dx);
+      }
       else a.mode = a.zone.kind === 'card' ? 'drag' : 'moved';
     }
     if (a.mode === 'drag') updateDrag(a);
     if (a.mode === 'scroll') {
-      const offset = a.zone.axis === 'x' ? dx : dy;
+      const offset = a.vertical ? -dy : a.zone.axis === 'x' ? dx : dy;
       const max = Math.max(0, read(a.zone.scrollMax));
       const next = limit(a.baseScroll - offset, 0, max);
       if (pt.time > a.moveTime) {
@@ -132,7 +154,10 @@ function createInput(options = {}) {
     active = null;
     resetPress();
     const e = emit(a, pt.time);
-    if (a.mode === 'drag') {
+    if ((a.mode === 'drag' || a.mode === 'moved') && a.zone.onRelease) {
+      state.drag = null;
+      if (a.zone.onRelease(e) === false && a.mode === 'drag') returning(a, pt.time);
+    } else if (a.mode === 'drag') {
       if (e.dy <= -SWIPE_PX && -e.dy >= Math.abs(e.dx) * 0.87 &&
           a.zone.onSwipe && a.zone.onSwipe(e) !== false) state.drag = null;
       else returning(a, pt.time);
@@ -170,13 +195,23 @@ function createInput(options = {}) {
     }
     const lookup = (id, zoneScope) => zones.find(zone => zone && zone.id === id &&
       !zone.disabled && Object.is(zone.scope, zoneScope));
+    // Lists only keep visible rows. Once a gesture has turned into a scroll,
+    // follow the same container even if the row under the first touch leaves.
+    // A tap, swipe or long press must never transfer to a different card.
+    function currentZone(a) {
+      const { id, scope, scrollParent, axis } = a.zone;
+      const target = lookup(id, scope);
+      if (target || a.mode !== 'scroll' || !scrollParent) return target;
+      const parent = lookup(scrollParent, scope);
+      return parent?.kind === 'scroll' && parent.axis === axis ? parent : null;
+    }
     if (active) {
-      const zone = lookup(active.zone.id, active.zone.scope);
+      const zone = currentZone(active);
       if (zone) active.zone = zone;
       else cancel(null, false);
     }
     if (inertia) {
-      const zone = lookup(inertia.a.zone.id, inertia.a.zone.scope);
+      const zone = currentZone(inertia.a);
       if (zone) inertia.a.zone = zone;
       else { inertia = null; state.scroll = null; }
     }
@@ -190,7 +225,7 @@ function createInput(options = {}) {
       if (p === 1 || reduced()) { spring = null; state.drag = null; }
       else {
         const pos = (1 - p) * (1 - p) * Math.cos(p * 5.2);
-        state.drag = { id: spring.id, dx: spring.dx * pos, dy: spring.dy * pos,
+        state.drag = { id: spring.id, source: spring.source, dx: spring.dx * pos, dy: spring.dy * pos,
           angle: spring.angle * pos, released: true };
       }
     }
@@ -214,4 +249,4 @@ function createInput(options = {}) {
   return { state, setZones, start, move, end, cancel, tick, reset };
 }
 
-module.exports = { createInput, hitZone, LONG_PRESS_MS, SWIPE_PX };
+module.exports = { createInput, forwardTouch, hitZone, LONG_PRESS_MS, SWIPE_PX };

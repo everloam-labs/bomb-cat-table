@@ -1,4 +1,4 @@
-import { test, expect, tapCard } from './fixtures';
+import { test, expect, tapCard, revealTools } from './fixtures';
 import { privateRoom } from './private-room';
 
 test('long duplicate names keep their identifiers when selecting and managing eight seats', async ({
@@ -27,6 +27,7 @@ test('long duplicate names keep their identifiers when selecting and managing ei
   room.draw();
   await expect(page.locator('#current [data-name-suffix]')).toHaveText('·2');
   await expect(page.locator('[data-turn-order] [data-name-suffix]')).toHaveText('·3');
+  await revealTools(page);
   await page.getByRole('button', { name: '电脑托管' }).tap();
   const last = page.locator('#tableDropdown button').filter({ hasText: name + '·8' });
   await last.tap();

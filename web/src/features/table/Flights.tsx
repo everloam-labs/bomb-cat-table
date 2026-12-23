@@ -3,7 +3,7 @@ import { useReducedMotion } from 'motion/react';
 import { useGame, playbackRate, useTable, patch, read } from '../../app/store';
 import { SwapFlight, exchange } from './SwapFlight';
 import { openingGap, openingMs, rackSpot } from './seatMotion';
-import { handSpots } from './handSpots';
+import { handSpots, measureHand } from './handSpots';
 import { desktop } from '../../app/desktop';
 import { remainingBombs, discardChoices } from '../../game/presentation';
 import { DiscardSearch, type Search } from './DiscardSearch';
@@ -45,13 +45,16 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
   const speed = useGame(playbackRate);
   const reduced = useReducedMotion();
   const previous = useRef(s);
-  const lastHand = useRef(new Map<number, Spot>());
+  const layout = useRef<ReturnType<typeof measureHand>>(undefined);
   const selection = useGame((x) => x.choice.ids);
   const lastSelection = useRef(selection);
   useLayoutEffect(() => {
     const rail = document.getElementById('scrollHand');
     const update = () => {
-      lastHand.current = handSpots(previous.current);
+      layout.current = measureHand(previous.current);
+    };
+    const scroll = () => {
+      if (layout.current && rail) layout.current.scrollLeft = rail.scrollLeft;
     };
     const resized = () => {
       update();
@@ -63,26 +66,28 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
     };
     const size = new ResizeObserver(update);
     if (rail) size.observe(rail);
-    rail?.addEventListener('scroll', update);
+    rail?.addEventListener('scroll', scroll);
     window.addEventListener('resize', resized);
     return () => {
       size.disconnect();
-      rail?.removeEventListener('scroll', update);
+      rail?.removeEventListener('scroll', scroll);
       window.removeEventListener('resize', resized);
     };
   }, []);
 
   useLayoutEffect(() => {
-    const before = lastHand.current,
-      prev = previous.current;
-    // An opponent's move or a presence update can't move an unchanged hand.
-    const same =
-      lastSelection.current === selection &&
-      before.size === s.p[0].h.length &&
-      s.p[0].h.every((card) => before.has(card.id));
-    const now = same ? before : handSpots(s);
+    const prior = layout.current;
+    const chosen = lastSelection.current;
+    const prev = previous.current;
+    // Remember the old scroll position even if the new layout has just
+    // brought a newly dealt card into view. Resolve poses only for a flight.
+    const sameHand =
+      prior &&
+      prior.slots.size === s.p[0].h.length &&
+      s.p[0].h.every((card) => prior.slots.has(card.id));
+    const measured = sameHand ? prior : measureHand(s);
+    layout.current = measured;
     lastSelection.current = selection;
-    lastHand.current = now;
     previous.current = s;
     if (!dealing && !reduced && !paused && prev.serial === s.serial) {
       // A repeated state broadcast must not restart a flight already in progress.
@@ -99,6 +104,7 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
       setPlan(undefined);
       return;
     }
+    const now = handSpots(s, measured, selection);
     const stock = { ...center, width: document.getElementById('stock')!.offsetWidth, angle: -2 };
     if (dealing) {
       setPreview(undefined);
@@ -168,6 +174,7 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
       } else
         setSearch((current) => (current?.taken && s.event.mode === 'play' ? current : undefined));
     } else setSearch(undefined);
+    const before = prior ? handSpots(prev, prior, chosen) : new Map<number, Spot>();
     const transfer = read().transfer;
     if (transfer?.swap) {
       setPlan({ serial: s.serial, paths: [], swap: exchange(transfer, prev, before, now, stock) });

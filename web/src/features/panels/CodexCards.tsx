@@ -18,12 +18,12 @@ export function CardDescription({ type, compact = false, collapsible }: Descript
   const { note, hint } = rules.C[type];
   if (collapsible)
     return (
-      <details className="group w-full text-xs leading-snug open:pb-1">
-        <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-          <span className="block">{hint}</span>
+      <details className="group w-full text-xs leading-snug phone:text-[clamp(12px,3.35vw,15px)] compact:text-[11px] open:pb-1">
+        <summary className="cursor-pointer list-none compact:flex compact:min-h-7 compact:leading-tight compact:items-center compact:justify-between compact:gap-1 [&::-webkit-details-marker]:hidden">
+          <span className="block text-balance">{hint}</span>
           <span className="flex items-center justify-between gap-1 pt-0.5">
-            <span className="text-mint">{count}</span>
-            <span className="text-gold underline underline-offset-2">
+            <span className="text-mint compact:sr-only">{count}</span>
+            <span className="shrink-0 whitespace-nowrap text-gold underline underline-offset-2">
               <span className="group-open:hidden">详解</span>
               <span className="hidden group-open:inline">简版</span>
             </span>
@@ -76,9 +76,11 @@ function CardTooltip({ preview, id }: { preview: Preview; id: string }) {
 export function CodexCards({
   inline = false,
   onInspect,
+  reader,
 }: {
   inline?: boolean;
-  onInspect?: (type: string) => void;
+  onInspect?: (type: string, pages: string[]) => void;
+  reader?: { type?: string; choose: (type: string, pages: string[]) => void; close: () => void };
 }) {
   const [preview, setPreview] = useState<Preview>();
   const id = useId();
@@ -92,6 +94,8 @@ export function CodexCards({
             ? 'overflow-x-auto overscroll-contain px-0.5 pt-1 pb-2 [scrollbar-width:thin] desk:flex-wrap'
             : 'mb-2 flex-wrap',
           inline && 'shrink-0 px-4 pt-3 pb-1',
+          reader &&
+            'sticky top-0 z-10 -mx-3 bg-[#244438] px-3 py-2 shadow-[0_5px_8px_#12251b44] flat:py-1',
         )}
       >
         {meta.CODEX_GROUPS.map((g) => (
@@ -100,8 +104,12 @@ export function CodexCards({
             tone={group.id === g.id ? 'gold' : 'wood'}
             size="compact"
             className={onInspect && 'shrink-0 px-2! text-xs!'}
-            onClick={() => {
+            onClick={(event) => {
               setPreview(undefined);
+              if (reader) {
+                event.currentTarget.closest('[data-paper]')?.scrollTo({ top: 0 });
+                reader.close();
+              }
               setGroup(g);
             }}
             aria-pressed={group.id === g.id}
@@ -111,7 +119,7 @@ export function CodexCards({
         ))}
       </div>
       <div
-        key={group.id}
+        key={reader ? undefined : group.id}
         data-catalog=""
         className={
           inline
@@ -120,26 +128,39 @@ export function CodexCards({
         }
       >
         <CardGrid fitColumns={inline} className={onInspect && 'grid-cols-3!'}>
-          {group.types.map((type) => (
-            <CardOption
-              type={type}
-              key={type}
-              caption={rules.C[type].hint}
-              tabIndex={inline ? 0 : undefined}
-              aria-describedby={preview?.type === type ? id : undefined}
-              onPointerEnter={(event) => {
-                if (inline && event.pointerType === 'mouse')
-                  setPreview({ type, anchor: event.currentTarget });
-              }}
-              onPointerLeave={() => setPreview(undefined)}
-              onFocus={(event) => {
-                if (inline && event.currentTarget.matches(':focus-visible'))
-                  setPreview({ type, anchor: event.currentTarget });
-              }}
-              onBlur={() => setPreview(undefined)}
-              onClick={onInspect && (() => onInspect(type))}
-            />
-          ))}
+          {group.types.map((type) =>
+            reader ? (
+              <figure key={type} aria-label={rules.name(type)} className="grid">
+                <CardOption
+                  type={type}
+                  caption={rules.C[type].hint}
+                  selected={reader.type === type}
+                  onClick={() =>
+                    reader.type === type ? reader.close() : reader.choose(type, group.types)
+                  }
+                />
+              </figure>
+            ) : (
+              <CardOption
+                type={type}
+                key={type}
+                caption={rules.C[type].hint}
+                tabIndex={inline ? 0 : undefined}
+                aria-describedby={preview?.type === type ? id : undefined}
+                onPointerEnter={(event) => {
+                  if (inline && event.pointerType === 'mouse')
+                    setPreview({ type, anchor: event.currentTarget });
+                }}
+                onPointerLeave={() => setPreview(undefined)}
+                onFocus={(event) => {
+                  if (inline && event.currentTarget.matches(':focus-visible'))
+                    setPreview({ type, anchor: event.currentTarget });
+                }}
+                onBlur={() => setPreview(undefined)}
+                onClick={onInspect && (() => onInspect(type, group.types))}
+              />
+            ),
+          )}
         </CardGrid>
         {preview && <CardTooltip key={preview.type} preview={preview} id={id} />}
       </div>

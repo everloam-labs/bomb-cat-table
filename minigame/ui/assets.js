@@ -4,16 +4,21 @@
 function createAssetPool({ createImage, manifest = {}, onChange = () => {} } = {}) {
   if (typeof createImage !== 'function') throw new TypeError('createImage must be provided');
   const cache = new Map();
+  let revision = 0, pendingReads = 0;
   const group = { card: 'cards', avatar: 'avatars', emote: 'emotes' };
   function resolve(kind, id) {
     const key = group[kind] || kind;
     const entry = id == null ? manifest[key] : manifest[key]?.[id];
     return typeof entry === 'string' ? entry : entry?.path;
   }
-  function load(path) {
+  function load(path, visible = true) {
     if (!path) return null;
-    if (cache.has(path)) return cache.get(path);
-    const item = { status: 'pending', image: null, promise: null };
+    if (cache.has(path)) {
+      const item = cache.get(path);
+      if (visible) item.visible = true;
+      return item;
+    }
+    const item = { visible, status: 'pending', image: null, promise: null };
     cache.set(path, item);
     item.promise = new Promise(resolveLoad => {
       let image;
@@ -25,7 +30,12 @@ function createAssetPool({ createImage, manifest = {}, onChange = () => {} } = {
         item.image = ok ? image : null;
         image.onload = image.onerror = null;
         resolveLoad(item.image);
-        onChange(path, item.status);
+        // A silent warm-up never wakes the table. Joining a pending request
+        // from a visible layer promotes it to a normal image read.
+        if (item.visible) {
+          revision++;
+          onChange(path, item.status);
+        }
       }
       image.onload = () => settle(true);
       image.onerror = () => settle(false);
@@ -33,7 +43,11 @@ function createAssetPool({ createImage, manifest = {}, onChange = () => {} } = {
     });
     return item;
   }
-  function imageFor(kind, id) { return load(resolve(kind, id))?.image || null; }
+  function imageFor(kind, id) {
+    const entry = load(resolve(kind, id));
+    if (entry?.status === 'pending') ++pendingReads;
+    return entry?.image || null;
+  }
   function status(kind, id) {
     const path = resolve(kind, id);
     return !path ? 'missing' : cache.get(path)?.status || 'idle';
@@ -49,7 +63,10 @@ function createAssetPool({ createImage, manifest = {}, onChange = () => {} } = {
       return image;
     })));
   }
-  return { resolve, imageFor, status, preload };
+  function warm(kind, id) {
+    load(resolve(kind, id), false);
+  }
+  return { resolve, imageFor, status, preload, warm, get revision() { return revision; }, get pendingReads() { return pendingReads; } };
 }
 
 module.exports = { createAssetPool };

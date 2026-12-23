@@ -1,5 +1,14 @@
 import type { Page } from '@playwright/test';
-import { expect, handCard, lastMoves, load, restore, sessions, test } from './fixtures';
+import {
+  expect,
+  handCard,
+  lastMoves,
+  load,
+  restore,
+  sessions,
+  test,
+  revealTools,
+} from './fixtures';
 
 const rules = require('../../dist/engine.js');
 
@@ -58,6 +67,7 @@ test('reading a discard survives the next bot replacing it on the table', async 
 test('the last draw keeps the open catalogue at the same reading position', async ({ page }) => {
   await pauseBeforeBots(page);
   await restore(page, 8, 'dbbbdbbdi');
+  await revealTools(page);
   await page.locator('[data-tool=codex]').tap();
   const reader = page.locator('#tableDropdown [tabindex="0"]');
   const offset = await reader.evaluate((el) => {
@@ -81,6 +91,7 @@ test('drawing clears the selection without closing the card being read', async (
   const type = (await card.getByRole('img').getAttribute('data-type'))!;
   await card.tap();
   await expect(card).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '说明', exact: true }).tap();
   await page.locator('#draw').tap();
   await page.clock.runFor(1000);
   await expect(page.locator('#draw')).toBeEnabled();
@@ -88,7 +99,7 @@ test('drawing clears the selection without closing the card being read', async (
   await expect(page.locator('#tableDropdown').getByRole('img')).toHaveAttribute('data-type', type);
 });
 
-test('a resolved action waits for a mobile reader before showing its modal', async ({ page }) => {
+test('a resolved action waits for a mobile reader before laying out the deck', async ({ page }) => {
   await pauseBeforeBots(page);
   const game = sessions.create(2, 3);
   expect(game.play([game.s.p[0].h.find((card) => card.type === 'alter')!.id])).toBe(true);
@@ -100,7 +111,8 @@ test('a resolved action waits for a mobile reader before showing its modal', asy
   const drop = page.locator('#tableDropdown');
   await expect(drop.getByRole('heading')).toHaveText(rules.name('alter'));
   await drop.getByRole('button', { name: '收起下拉栏' }).tap();
-  await expect(page.getByRole('dialog')).toContainText('重排牌顶');
+  await expect(page.locator('#stage #topCards')).toHaveAccessibleName('重排牌顶');
+  await expect(page.locator('[role=dialog], [data-sheet]')).toHaveCount(0);
   await page.getByRole('button', { name: '确认顺序' }).tap();
   expect((await lastMoves(page)).at(-1)?.[0]).toBe('alter');
 });
@@ -111,6 +123,7 @@ test('moving on while reading discards a pending view of the old deck', async ({
   await handCard(page, 'future').tap();
   await page.locator('#play').tap();
   await expect(page.locator('#tableDropdown')).toHaveCount(0);
+  await revealTools(page);
   await page.locator('[data-tool=rules]').tap();
   await page.clock.runFor(1000);
   await expect(page.locator('#hintline')).toContainText('牌顶已知');
@@ -155,6 +168,10 @@ for (const [width, height] of [
         await expect(swap).toHaveAttribute('aria-pressed', 'true');
       }
       await reverse.click();
+      if (width < 900) {
+        await expect(drop).toHaveCount(0);
+        await toggle.click();
+      }
       await checkCard('reverse');
       await swap.click();
       await checkCard('swap_tb');

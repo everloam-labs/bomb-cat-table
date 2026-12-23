@@ -83,3 +83,27 @@ export async function tapCard(page: Page, type: string) {
   await card.tap({ position: { x: 14, y: 38 } });
   await expect(card).toHaveAttribute('aria-pressed', 'true');
 }
+
+// The round indicator opens the compact tool strip without covering the cards
+// with a dialog. Desktop and an existing reader already expose every tab.
+export async function revealTools(page: Page) {
+  const nav = page.locator('.table-nav');
+  await expect(nav).toBeVisible();
+  if (!(await nav.locator('[data-tool=audio]').isVisible())) {
+    await nav.locator('[data-tool=game]').click();
+    await expect(nav.locator('[data-tool=audio]')).toBeVisible();
+  }
+}
+
+export async function loadLongHand(page: Page) {
+  const game = sessions.create(8, 13);
+  for (let step = 0; step < 183; step++) {
+    const ok = !game.humanAction()
+      ? game.advanceBots()
+      : game.s.phase === 'reaction'
+        ? game.react(0, false)
+        : game.draw();
+    expect(ok).toBe(true);
+  }
+  await load(page, game);
+}

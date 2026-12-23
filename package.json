@@ -10,18 +10,21 @@
     "build": "npm run typecheck && vite build",
     "start": "node server/local-server.mjs",
     "typecheck": "tsc -p web/tsconfig.json && tsc -p tsconfig.tools.json",
-    "lint": "eslint web/src server shared/ice.mjs tools/review-files.mjs tests/review-files.test.cjs tests/wechat-helper.cjs tests/wechat-transport.test.cjs tests/room-simulation.test.cjs tests/e2e playwright.config.ts vite.config.mts",
+    "lint": "eslint web/src server shared/ice.mjs tools/review-files.mjs \"tools/bench-*.mjs\" tests/review-files.test.cjs tests/wechat-helper.cjs tests/wechat-transport.test.cjs tests/room-simulation.test.cjs tests/e2e playwright.config.ts vite.config.mts",
     "test": "node --test engine.test.js tests/*.test.cjs",
     "test:games": "node tests/full-games.cjs",
     "test:web": "playwright test",
+    "bench:frames": "node tools/bench-frames.mjs",
+    "bench:mobile": "node tools/bench-mobile.mjs",
     "check:core": "node tools/sync-minigame-core.cjs --check",
     "review:files": "node tools/review-files.mjs",
     "check:files": "node tools/review-files.mjs --check",
     "check": "npm run check:files -- --all && npm run format:check && npm run check:core && npm run lint && npm run build && npm test && npm run test:games && npm run test:web",
-    "format:check": "prettier --check web server shared/ice.mjs dist/rtc.js tools/review-files.mjs tests/review-files.test.cjs tests/wechat-helper.cjs tests/wechat-transport.test.cjs tests/room-simulation.test.cjs tests/e2e playwright.config.ts vite.config.mts tsconfig.tools.json eslint.config.mjs docs/file-reviews.json package.json"
+    "format:check": "prettier --check web server shared/ice.mjs dist/rtc.js tools/review-files.mjs \"tools/bench-*.mjs\" tests/review-files.test.cjs tests/wechat-helper.cjs tests/wechat-transport.test.cjs tests/room-simulation.test.cjs tests/e2e playwright.config.ts vite.config.mts tsconfig.tools.json eslint.config.mjs docs/file-reviews.json package.json"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "1.3.6",
+    "@radix-ui/react-dismissable-layer": "1.2.5",
     "@radix-ui/react-popover": "1.4.1",
     "@radix-ui/react-tabs": "1.2.6",
     "@use-gesture/react": "10.3.1",

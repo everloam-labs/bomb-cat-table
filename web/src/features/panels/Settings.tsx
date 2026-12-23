@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { House, Link, LogOut, Users } from 'lucide-react';
-import { useGame, useTable, patch } from '../../app/store';
+import { useGame, useTable, patch, read } from '../../app/store';
 import { ConfirmActions } from './PanelActions';
 import { startSolo, home } from '../../game/round';
 import { remember, speeds } from '../../game/storage';
@@ -13,7 +13,8 @@ import { PlayerName } from '../../ui/PlayerName';
 import { OrientationControl } from '../../ui/OrientationControl';
 import { Seats } from '../../ui/Seats';
 import { Roster, DealSummary } from '../../ui/Roster';
-import { PwaSettingsRow } from './InstallGuide';
+import { useLayoutMode } from '../../app/desktop';
+import { InstallGuide, PwaSettingsRow } from './InstallGuide';
 
 export function ComputerSettings() {
   const speed = useGame((x) => x.speed);
@@ -102,8 +103,15 @@ function NewRound({ cancel }: { cancel: () => void }) {
 export function GameSettings() {
   const { s } = useTable();
   const room = useGame((x) => x.room);
+  const desk = useLayoutMode() === 'desk';
+  const tool = useGame((x) => x.tool);
+  const installing = tool?.kind === 'game' && tool.guide;
   const [step, setStep] = useState<'seats' | 'leave'>();
+  function guide(open?: true) {
+    if (read().tool === tool) patch({ tool: { kind: 'game', guide: open } });
+  }
   const cancel = () => setStep(undefined);
+  if (installing && !desk) return <InstallGuide inline onClose={() => guide()} />;
   if (step === 'seats') return <NewRound cancel={cancel} />;
   if (step === 'leave')
     return (
@@ -119,14 +127,14 @@ export function GameSettings() {
       </div>
     );
   return (
-    <div className="grid gap-3 flat:grid-cols-[auto_minmax(0,1fr)] flat:gap-1 flat:[&>#tableAI]:col-span-full">
+    <div className="grid gap-3 compact:gap-1 flat:grid-cols-[auto_minmax(0,1fr)] flat:gap-1 flat:[&>#tableAI]:col-span-full">
       <OrientationControl className="flat:contents flat:[&>p]:col-span-full flat:[&>p]:row-start-2">
         <p className="text-gold max-sm:pointer-coarse:text-xs flat:pointer-coarse:text-xs">
           {room ? '房号 ' + room.code : '单机牌桌 · 你和 ' + (s.n - 1) + ' 位电脑玩家'}
         </p>
       </OrientationControl>
       {room?.isHost && <BrainSwitch id="tableAI" table />}
-      <div className="grid grid-cols-2 gap-2 flat:col-start-2 flat:row-start-1 flat:gap-1 [&_svg]:size-4 flat:max-[700px]:[&_svg]:hidden [&>button]:px-1 flat:[&>button]:min-h-9 flat:[&>button]:px-0 flat:[&>button]:text-xs">
+      <div className="grid grid-cols-2 gap-2 compact:[&>button]:min-h-9 flat:col-start-2 flat:row-start-1 flat:gap-1 [&_svg]:size-4 flat:max-[700px]:[&_svg]:hidden [&>button]:px-1 flat:[&>button]:min-h-9 flat:[&>button]:px-0 flat:[&>button]:text-xs">
         {room ? (
           <Button onClick={invite}>
             <Link />
@@ -152,7 +160,8 @@ export function GameSettings() {
           )}
         </Button>
       </div>
-      <PwaSettingsRow />
+      <PwaSettingsRow guide={() => guide(true)} />
+      {installing && <InstallGuide onClose={() => guide()} />}
     </div>
   );
 }

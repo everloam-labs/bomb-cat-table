@@ -1,3 +1,4 @@
+import { useLayoutMode } from '../../app/desktop';
 import { useState } from 'react';
 import { trading } from '../../game/transfers';
 import { selected } from '../../game/selection';
@@ -6,7 +7,7 @@ import { PlayerName } from '../../ui/PlayerName';
 import { PreviewTarget, publicTarget, type DragTarget } from './Targeting';
 import clsx from 'clsx';
 import { Eye, Layers } from 'lucide-react';
-import { useGame, useTable, back, open } from '../../app/store';
+import { useGame, useTable, back, open, none } from '../../app/store';
 import { Results } from './Results';
 import { Board } from './Board';
 import { usePlacementExit } from './BombPlacement';
@@ -26,7 +27,7 @@ function Status() {
   const table = useTable(),
     { s } = table;
   const deal = useGame((x) => x.dealing);
-  const choice = useGame((x) => x.choice);
+  const choice = useGame((x) => (x.choice.targeting ? x.choice : none));
   if (deal) return null;
   if (choice.targeting) {
     const kind = rules.classify(selected(table, choice.ids));
@@ -58,7 +59,7 @@ function NextTurn() {
   return (
     <span
       data-turn-order=""
-      className="flex max-w-[min(100%,36vw)] truncate text-[11px] leading-tight text-cream/90 desk:text-sm flat:text-[10px]"
+      className="flex max-w-[min(100%,36vw)] truncate text-[11px] leading-tight text-cream/90 phone:text-[clamp(11px,3.1vw,14px)] desk:text-sm flat:text-[10px]"
     >
       <PlayerName
         name={s.p[next].name}
@@ -85,16 +86,33 @@ export function Table({ action }: { action?: TableAction | 'finish' }) {
 
 function Play({ action }: { action?: TableAction }) {
   const { s } = useTable();
+  const desk = useLayoutMode() === 'desk';
   const placement = usePlacementExit(action);
   const [drag, setDrag] = useState<DragTarget>();
   const effect = publicTarget(s);
   const aim = useGame((x) => x.choice.aim);
   const busy = useGame((x) => trading(x.transfer) || x.dealing || x.choice.targeting || x.waiting);
+  const canSpread =
+    !busy &&
+    s.phase !== 'steal' &&
+    s.p[0].h.length > (desk ? 4 : 0) &&
+    (!action || action === 'memory');
+  function spreadHand() {
+    if (action === 'memory') back();
+    open('hand');
+  }
   const title =
     action &&
     {
+      reveal: s.p[0].publicHand ? '我的明牌' : '要公开手牌吗？',
+      shown: '查看明牌',
       memory: '已知牌顶',
-      order: '改写未来',
+      order: (
+        <>
+          <span className="hidden desk:inline">改写未来</span>
+          <span className="desk:hidden">重排牌顶</span>
+        </>
+      ),
       placement: (
         <>
           <span className="hidden desk:min-[1080px]:inline">泻火成功 · </span>藏回炸弹
@@ -110,12 +128,12 @@ function Play({ action }: { action?: TableAction }) {
     }[action];
   return (
     <EmoteLayoutProvider>
-      <RevealControls />
+      <RevealControls busy={!!action} />
       <Opponents drag={drag} effect={effect} />
       <Board action={action} placement={placement} />
       <PlayLog />
       <section
-        className="player-controls relative z-10 mx-auto flex w-full max-w-[800px] flex-col px-2 desk:w-[calc(100%_-_2_*_var(--log-space))]"
+        className="player-controls relative z-10 mx-auto flex w-full max-w-[800px] flex-col px-2 phone:px-[max(12px,4.2vw)] desk:w-[calc(100%_-_2_*_var(--log-space))]"
         aria-label="我的操作区"
       >
         <div
@@ -124,20 +142,29 @@ function Play({ action }: { action?: TableAction }) {
             action === 'placement' && 'flat:grid-cols-[auto_1fr] flat:[&_#spread]:hidden',
           )}
         >
-          <Self target={effect?.seat === 0 ? effect.cue : undefined} />
+          <Self
+            target={effect?.seat === 0 ? effect.cue : undefined}
+            expanded={action === 'hand'}
+            spread={
+              desk ? undefined : action === 'hand' ? back : canSpread ? spreadHand : undefined
+            }
+          />
           <div className="grid min-w-0 grid-cols-1 justify-items-center text-center leading-tight">
             <span
               role="status"
-              className="max-w-full truncate text-center text-gold flat:text-xs"
+              className="max-w-full truncate text-center text-gold phone:font-black phone:[text-shadow:0_2px_2px_#150a04] flat:text-xs"
               id="current"
             >
               {title ? (
-                <span className="flex items-center justify-center gap-2">
+                <span className="decision-label flex items-center justify-center gap-2">
                   <span className="max-w-[38vw] truncate">{title}</span>
-                  {action !== 'reclaim' && action !== 'wanted' && action !== 'out' && (
-                    <span className="flex items-center gap-1 text-sm text-cream">
+                  {action && ['hand', 'memory', 'order', 'placement'].includes(action) && (
+                    <span className="flex items-center gap-1 text-sm text-cream max-md:text-xs flat:hidden">
                       <Eye size={17} aria-hidden />
                       {action === 'hand' && s.p[0].publicHand ? '全桌可见' : '仅你可见'}
+                      {action === 'placement' && s.deck.length > 0 && (
+                        <span className="desk:hidden">· 横滑数字微调</span>
+                      )}
                     </span>
                   )}
                 </span>
@@ -147,24 +174,20 @@ function Play({ action }: { action?: TableAction }) {
             </span>
             {!action && <NextTurn />}
           </div>
-          <button
-            id="spread"
-            aria-label="展开手牌"
-            className="flex w-max items-center justify-self-end gap-1 rounded-full bg-black/30 px-2 py-1 text-xs text-cream disabled:invisible desk:gap-2 desk:px-4 desk:py-1.5 desk:text-base"
-            disabled={
-              busy ||
-              s.phase === 'steal' ||
-              s.p[0].h.length <= 4 ||
-              (!!action && action !== 'memory')
-            }
-            onClick={() => {
-              if (action === 'memory') back();
-              open('hand');
-            }}
-          >
-            <Layers size={14} />
-            展开
-          </button>
+          {desk ? (
+            <button
+              id="spread"
+              aria-label="展开手牌"
+              className="flex w-max items-center justify-self-end gap-1 rounded-full bg-black/30 px-2 py-1 text-xs text-cream phone:min-h-8 phone:border phone:border-gold/30 phone:text-gold disabled:invisible desk:gap-2 desk:px-4 desk:py-1.5 desk:text-base"
+              disabled={!canSpread}
+              onClick={spreadHand}
+            >
+              <Layers size={14} />
+              展开
+            </button>
+          ) : (
+            <span />
+          )}
         </div>
         <Commands action={action} />
       </section>

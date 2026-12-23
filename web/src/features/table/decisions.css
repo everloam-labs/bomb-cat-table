@@ -1,0 +1,111 @@
+/* On narrow felt, the active cards use the space between the seats and controls.
+   Keep the stock and discard geometry mounted for flights back to the piles. */
+@media (width < 900px), (height < 600px) {
+  [data-hand-sharing][data-busy],
+  #stage[data-decision] + .play-log,
+  #stage[data-decision]:not([data-decision='placement']) [data-piles] > :not(#tableChoices) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  #stage[data-decision]:not([data-decision='placement']) #tableChoices {
+    container: choices / size;
+    margin: 4px max(8px, 5.6%);
+  }
+  #topCards {
+    --stock: min(31cqw, calc((100cqh - 40px) * 0.69), 152px);
+    margin-top: 28px;
+  }
+  #topCards > [aria-hidden] span {
+    font-size: clamp(11px, 3.5cqw, 15px);
+    padding-inline: 6px;
+  }
+  .card-rows {
+    --choice-gap: clamp(6px, 2cqw, 12px);
+    --choice-card: min(32cqw, 54cqh, 154px);
+    max-width: 100%;
+  }
+  /* Reserve a pixel for subpixel rounding so the last face never wraps on its own. */
+  .hand-spread {
+    --per-row: var(--columns);
+    --fit: calc((100cqw - 1rem - 1px + var(--choice-gap)) / var(--per-row) - var(--choice-gap));
+    --floor: 62px;
+    --choice-card: min(clamp(var(--floor), var(--fit), 142px), (100cqh - 42px) * 0.345);
+  }
+  .paged-hand {
+    --floor: clamp(62px, 24cqw, 100px);
+  }
+  /* Keep the cards in reading order when taller felt has room for a third row. */
+  @container choices (height >= 360px) and (width < 540px) {
+    .long-hand {
+      --per-row: var(--thirds);
+      --choice-card: min(clamp(var(--floor), var(--fit), 122px), (100cqh - 64px) * 0.21);
+    }
+    .long-hand .choice-rows {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: var(--choice-gap);
+      width: calc(
+        (var(--choice-card) + var(--choice-gap)) * var(--per-row) - var(--choice-gap) + 1rem + 1px
+      );
+    }
+    .long-hand .choice-rows > div {
+      display: contents;
+    }
+  }
+  #stage[data-decision='hand'] ~ #scrollHand {
+    visibility: hidden;
+  }
+  .name-choices button {
+    gap: 0.25rem;
+    font-size: clamp(12px, 3.5cqw, 16px);
+  }
+  @container choices (width < 300px) {
+    .name-choices {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @container choices (width >= 496px) {
+    .name-choices {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  @media (orientation: portrait), (min-height: 540px) {
+    .table-scene:has(#stage:is([data-decision='hand'], [data-decision='wanted'])) {
+      --rail: 0px;
+      padding-bottom: max(2rem, env(safe-area-inset-bottom));
+    }
+    #stage[data-decision='wanted'] ~ #scrollHand {
+      visibility: hidden;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 539px) {
+    #stage[data-decision='hand'] {
+      grid-column: 1;
+    }
+    #stage[data-decision='hand'] ~ .player-controls {
+      grid-column: 2;
+      grid-row: 2 / 4;
+    }
+    #stage[data-decision='hand'] ~ #scrollHand {
+      grid-row: 3;
+    }
+  }
+  .table-scene:has([data-decision='wanted'], [data-decision='hand']) [data-target-line] {
+    visibility: hidden;
+  }
+  .decision-label {
+    flex-direction: column;
+    gap: 1px;
+  }
+  .decision-label > span:first-child {
+    max-width: 100%;
+  }
+  .decision-label > span + span {
+    font-size: 11px;
+    line-height: 1;
+  }
+  .decision-label svg {
+    width: 13px;
+    height: 13px;
+  }
+}

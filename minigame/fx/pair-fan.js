@@ -55,6 +55,7 @@ function createPairFan() {
       }
       if (prefs.reduced) fan.start = time - OPEN;
       const slot = view.picking ?? q.slot;
+      if (!view.locked || slot !== fan.slot) fan.carried = 0;
       if (slot !== fan.slot || prefs.reduced) {
         fan.slot = slot;
         fan.cards.forEach((card, i) => {
@@ -144,6 +145,7 @@ function paint(ctx, draw, pose, face, flip, mark, visibleWidth) {
   const reveal = face && flip >= 0.5;
   draw(r, reveal ? { type: face } : null, {
     back: !reveal,
+    moving: !reveal && !mark,
     visibleWidth,
     indexOnly: reveal && visibleWidth < w * 0.45,
   });
@@ -185,7 +187,7 @@ function hit(pose, point) {
   return Math.abs(x * c + y * s) <= pose.width / 2 && Math.abs(y * c - x * s) <= height(pose.width) / 2;
 }
 
-function drawPairFan(ctx, fan, plane, time, { card, add, select, landing }) {
+function drawPairFan(ctx, fan, plane, time, { card, add, select, landing, drag, claim }) {
   const row = layout(fan, plane);
   const { width, travel } = row.size;
   const taking = fan.take !== undefined;
@@ -202,6 +204,10 @@ function drawPairFan(ctx, fan, plane, time, { card, add, select, landing }) {
     const lift = raised(track, picked ? at : time);
     if (track.at + LIFT > time) moving = true;
     const pose = position(row, i, taking && picked ? open : sweep, lift, track.home);
+    if (picked) {
+      const pulling = drag?.id === 'pair-strip' && drag.source === i;
+      pose.y += pulling ? Math.max(0, drag.dy) : fan.carried || 0;
+    }
     poses[i] = pose;
     if (taking && picked) {
       const p = smooth((time - at) / TAKE);
@@ -220,20 +226,27 @@ function drawPairFan(ctx, fan, plane, time, { card, add, select, landing }) {
     }
   }
   if (select && !taking && open === 1) {
-    // A tap follows the visible tilted edges. A drag uses the whole rail,
-    // including tightly overlapped slots, and never confirms on release.
+    // Take only on a new downward gesture from the acknowledged card.
+    // Keep the slot from finger-down even as new room snapshots arrive.
     const rail = rect(row.left - width * 0.63, row.mid - width * 1.23, travel + width * 1.26, width * 2.12);
     add(
       rail,
       'pair-strip',
       (point) => {
-        const i = order
-          .slice()
-          .reverse()
-          .find((i) => hit(poses[i], point));
-        if (i !== undefined) select(i);
+        for (let j = order.length - 1; j >= 0; j--) {
+          if (hit(poses[order[j]], point)) return select(order[j]);
+        }
       },
       {
+        kind: 'card',
+        capture: (point) =>
+          claim && fan.slot !== null && hit(poses[fan.slot], point) ? fan.slot : undefined,
+        onRelease: ({ source, dx, dy }) => {
+          if (!claim || source !== fan.slot || dy < 56 || dy <= Math.abs(dx) * 1.4) return false;
+          if (!claim(source)) return false;
+          fan.carried = dy;
+          return true;
+        },
         axis: 'x',
         inertia: false,
         onScroll: (_, point) => {

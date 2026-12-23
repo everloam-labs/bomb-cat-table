@@ -88,7 +88,7 @@ test('the mobile preview follows the selected depth along the table arc', async 
     Number(await slider.getAttribute('max')),
   );
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  const actions = page.locator('#commands button');
+  const actions = page.locator('#hintline button');
   await expect(actions.first()).toHaveText('牌底');
   await expect(actions.last()).toHaveText('牌顶');
   await actions.first().tap();

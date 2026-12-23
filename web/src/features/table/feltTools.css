@@ -1,0 +1,166 @@
+/* The table keeps its grid while the player uses its middle row. Anchors are
+   left in place for any card still travelling when the tool opens. */
+@media (width < 900px), (height < 600px) {
+  .table-scene:has(> [data-felt-tool], > .felt-summary details[open])
+    :is(#stage > *, .play-log, [data-target-line], #results [data-round-content]) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .felt-summary,
+  .felt-tool {
+    position: absolute;
+    grid-row: 2 / 3;
+    grid-column: 1 / 2;
+    z-index: 15;
+    inset: 5px 5.5%;
+    margin-inline: auto;
+    max-width: 520px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    container: tools / size;
+    outline: none;
+  }
+  /* A short manual hint shares a row with the piles. Its expanded view
+     takes the same central space as the catalog without covering any cards. */
+  .felt-summary {
+    color: var(--color-cream);
+  }
+  .felt-summary header {
+    background: none;
+    box-shadow: none;
+    border-color: #ffda8352;
+  }
+  .felt-summary:not(:has(details[open])) {
+    bottom: auto;
+    overflow: hidden;
+    container-type: normal;
+    max-width: 410px;
+    border-bottom: 1px solid #ffda8340;
+  }
+  @media (orientation: landscape) and (height >= 540px) {
+    .felt-summary:not(:has(details[open])) {
+      header {
+        display: flex;
+      }
+      h2 {
+        display: none;
+      }
+      summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        min-height: 28px;
+      }
+      [data-reference-face] {
+        width: 20px;
+      }
+    }
+  }
+  .felt-summary:has(details[open]) {
+    & > div {
+      flex-direction: column;
+      gap: 8px;
+    }
+    header {
+      display: flex;
+      gap: 6px;
+      border: 0;
+      border-bottom: 1px solid #ffda8340;
+    }
+    h2 {
+      position: static;
+      clip: auto;
+      clip-path: none;
+      overflow: visible;
+      width: auto;
+      height: auto;
+      max-width: none;
+      font-size: 16px;
+      margin: 0 auto 0 0;
+    }
+    [data-reference-face] {
+      width: min(30cqw, 46cqh, 124px);
+    }
+    summary {
+      font-size: 13px;
+    }
+  }
+  .table-scene:has(#results) .felt-tool {
+    grid-area: 1 / 1 / -1 / -1;
+    inset-block: max(48px, 4dvh) calc(13dvh + 64px);
+  }
+  .felt-tool header {
+    background: none;
+    box-shadow: none;
+    border-color: #ffdc874d;
+    padding-inline: 0;
+  }
+  .felt-tool[data-showing-card] header {
+    display: flex;
+  }
+  .felt-tool [tabindex='0'] {
+    padding-inline: 2px;
+  }
+  #voice.felt-tool {
+    gap: 6px;
+    align-content: safe center;
+  }
+  #voice.felt-tool button {
+    min-height: 42px;
+  }
+  #faces.felt-tool {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: safe center;
+    max-width: 368px;
+    gap: clamp(3px, 1.4dvh, 10px);
+    font-size: clamp(11px, 3.1vw, 15px);
+  }
+  #faces.felt-tool button {
+    min-height: 44px;
+    padding: 2px;
+    align-content: center;
+    background: linear-gradient(175deg, #194c3d8a, #07231c6b);
+    box-shadow: inset 0 0 0 1px #ffd47049;
+    color: var(--color-cream);
+    font-weight: bold;
+  }
+  #faces.felt-tool button:active {
+    background: #a571339c;
+  }
+  #faces.felt-tool img {
+    width: clamp(28px, calc(31cqh - 28px), 72px);
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: contain;
+  }
+  @container tools (height < 192px) {
+    #faces.felt-tool button {
+      display: flex;
+      flex-direction: row;
+      justify-content: center;
+      align-items: center;
+      gap: 1px;
+      font-size: 11px;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 539px) {
+    .felt-summary,
+    .felt-tool {
+      grid-row: 2 / 4;
+      inset-inline: 6%;
+    }
+    .felt-summary:not(:has(details[open])) {
+      top: auto;
+      bottom: 3px;
+      inset-inline: 0;
+      border-top: 1px solid #ffda8340;
+      border-bottom: 0;
+    }
+    #faces.felt-tool {
+      font-size: 11px;
+    }
+  }
+}

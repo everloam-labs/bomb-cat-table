@@ -1,4 +1,4 @@
-import { defineConfig, normalizePath, type Plugin } from 'vite';
+import { defineConfig, minify, normalizePath, type Plugin } from 'vite';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -137,6 +137,8 @@ self.addEventListener('fetch', (event) => {
 export default defineConfig({
   root: source('web'),
   publicDir: false,
+  // All layers share one focus/escape stack even with linked dependencies.
+  resolve: { dedupe: ['@radix-ui/react-dismissable-layer'] },
   plugins: [
     react(),
     tailwindcss(),
@@ -212,6 +214,13 @@ export default defineConfig({
           ],
           dest: 'core',
           rename: { stripBase: true },
+          // These standalone UMD scripts bypass the normal Vite bundle.
+          transform: async (raw, file) => {
+            if (process.env.NODE_ENV === 'development') return raw;
+            const { code, errors } = await minify(file, raw.toString(), { module: false });
+            if (errors.length) throw new Error(file + ': ' + errors[0].message);
+            return code;
+          },
         },
       ],
     }),
@@ -241,6 +250,14 @@ export default defineConfig({
     },
   },
   server: {
-    fs: { allow: [source('web'), source('shared'), source('dist/art'), source('node_modules')] },
+    fs: {
+      allow: [
+        source('web'),
+        source('shared'),
+        source('dist/art'),
+        source('minigame/assets/bg-lobby.jpg'),
+        source('node_modules'),
+      ],
+    },
   },
 });

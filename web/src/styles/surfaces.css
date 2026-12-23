@@ -15,6 +15,11 @@
       --crop: 26%;
     }
   }
+  @media (orientation: portrait) and (width < 900px) and (height <= 960px) {
+    .night-market {
+      background-image: var(--shade), url('../../../minigame/assets/bg-lobby.jpg');
+    }
+  }
   @media (min-width: 900px) and (min-height: 600px) {
     .night-market {
       --shade: linear-gradient(100deg, transparent 18%, #170f0d26 42%, #170f0dbb 90%);

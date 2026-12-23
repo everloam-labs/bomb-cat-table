@@ -3,8 +3,9 @@
 const rules=require('../core/engine.js');
 const brain=require('../core/ai-personas.js');
 const session=require('../core/session.js');
+const {overlapDeal}=require('../fx/deal.js');
 const opening=require('../core/opening.js');
-const {eventRows,projectRoom,soloChoice}=require('./table-view.js');
+const {eventRows,orderTopCards,projectRoom,soloChoice}=require('./table-view.js');
 
 const SAVE='miao.table.v1', SETTINGS='miao.table.prefs.v1';
 const SPEEDS=[.5,1,2,4];
@@ -30,6 +31,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     if(!SPEEDS.includes(prefs.speed))prefs.speed=1;
     store(SETTINGS,{...prefs});
     if(patch.muted!==undefined&&patch.muted)audio?.stop?.();
+    if(prefs.reduced)openingDeal?.finish('reduced');
     announce('prefs');schedule();
   }
   function botSeat(){return state.phase==='reaction'?brain.responder(solo):state.phase==='favor'?state.pending.target:state.actor}
@@ -74,7 +76,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     timer=arm(step,ms);
   }
   function clearChoice(){selected=[];target=null;requested=null;ordering=[]}
-  function refresh({silent=false}={}){
+  function refresh({silent=false,choosing=false}={}){
     state=mode==='solo'?solo.s:room?.state??null;
     if(!state)return;
     preview=mode==='solo'&&state.phase==='steal'?soloChoice(state,solo.stealPreview()):null;
@@ -103,7 +105,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
         if(curRound===roundId&&Array.isArray(rows)&&rows.length){soloTrace=rows;announce('trace');}
       }).catch(()=>{});
     }
-    save();announce();schedule();
+    save();announce(choosing?'pick':'state');schedule();
   }
   function receive(snapshot){
     if(mode!=='online'||!snapshot?.code||room?.code&&room.code!==snapshot.code)return false;
@@ -121,7 +123,16 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     refresh({silent:serial===null});
     return true;
   }
-  function suspend(){visible=false;picking=null;missedRound=mode==='online';cancelBot();save()}
+  function suspend(){
+    visible=false;
+    picking=null;
+    missedRound=mode==='online';
+    // All hands are dealt in the snapshot already. Stop delayed sounds and
+    // motion now. Showing the scene resumes at the same playable turn.
+    openingDeal?.finish('hidden');
+    cancelBot();
+    save();
+  }
   function setVisible(v){
     if(!v)return suspend();
     visible=true;if(mode==='online'&&missedRound)online?.refresh?.();schedule();announce();
@@ -141,7 +152,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
         onRoom:receive,
         onStatus:next=>{status=String(next?.state??next??'');if(!['connected','open','joined'].includes(status)){missedRound=true;picking=null;locked=false;}announce()},
         onError:e=>{locked=false;picking=null;announce('notice',typeof e==='string'?e:e?.message??'暂未同步成功')},
-        onEmote:e=>{const text=brain.faces[e?.emoteId];if(text){emote={seat:e.seat,id:e.emoteId,text,until:now()+2400};announce()}}
+        onEmote:e=>{const text=brain.faces[e?.emoteId];if(text){emote={seat:e.seat,id:e.emoteId,text,until:now()+2400};announce('emote')}}
       });
       const snapshot=params.room?.state?params.room:online?.getSnapshot?.()??params.room;
       if(snapshot)receive(snapshot);
@@ -156,7 +167,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     remaining=brain.roundBudget;
     if(!saved&&params.aiEnabled!==undefined)prefs.ai=!!params.aiEnabled;
     if(!saved&&typeof params.ai==='boolean')prefs.ai=params.ai;
-    const plan=opening.plan(solo.s.n,{cardsPerSeat:solo.s.openingHand,reduced:prefs.reduced,restored:!!saved||params.noOpening});
+    const plan=overlapDeal(opening.plan(solo.s.n,{cardsPerSeat:solo.s.openingHand,reduced:prefs.reduced,restored:!!saved||params.noOpening}),solo.s.n);
     viewReady=!plan.end;
     dealShown=plan.end?Array(solo.s.n).fill(0):null;
     refresh({silent:true});
@@ -175,7 +186,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     if(state.phase==='reaction')return state.canReact===true&&reactionLeft()>0;
     return state.phase==='favor'?state.pending?.target===0:state.actor===0;
   }
-  function reactionLeft(){return mode==='online'?Math.max(0,(state?.reactionEndsAt??0)-(now()+offset)):0}
+  function reactionLeft(at=now()){return mode==='online'?Math.max(0,(state?.reactionEndsAt??0)-(at+offset)):0}
   function allowedTargets(key){
     if(!state||!rules.needsTarget(key))return [];
     if(mode==='solo')return solo.targets(key);
@@ -187,15 +198,16 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     return rules.game(state.n,Math.random,state).reclaimOptions();
   }
   function chosen(){return (state?.p[0]?.h??[]).filter(c=>selected.includes(c.id))}
-  function selectionKey(){
+  function selectionKey(five=false){
     const key=rules.classify(chosen());
-    if(key==='five'&&!reclaimOptions().length)return null;
+    if(five&&key!=='five'||key==='five'&&!reclaimOptions().length)return null;
     if(rules.needsTarget(key)&&!allowedTargets(key).length)return null;
     return key;
   }
   function toggle(id,{five=false}={}){
-    if(!canAct()||state.phase!=='turn'||!state.p[0].h.some(c=>c.id===id))return false;
+    if(!canAct()||!['turn','favor'].includes(state.phase)||!state.p[0].h.some(c=>c.id===id))return false;
     if(selected.includes(id))selected=selected.filter(x=>x!==id);
+    else if(state.phase==='favor')selected=[id];
     else {
       const type=state.p[0].h.find(c=>c.id===id).type;
       let reason;
@@ -205,13 +217,13 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
       if(reason){announce('notice',reason);return false}
       selected=[...selected,id];
     }
-    target=null;requested=null;announce();return true;
+    target=null;requested=null;announce('choice');return true;
   }
-  function order(id){
-    if(!canAct()||state.phase!=='alter'||!state.pending.top.some(c=>c.id===id))return false;
-    if(ordering.includes(id))ordering=ordering.slice(0,ordering.indexOf(id));
-    else ordering.push(id);
-    announce();return true;
+  function order(id,other){
+    if(!canAct()||state.phase!=='alter')return false;
+    const next=orderTopCards(state.pending.top,ordering,id,other);
+    if(!next)return false;
+    ordering=next;announce('choice');return true;
   }
   function act(action,payload={}){
     if(!canAct()||!METHODS[action])return false;
@@ -228,7 +240,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
         if(choosing){
           picking=slot;
           if(!online?.act?.(action,payload)){picking=null;announce();return false}
-          announce();return true;
+          announce('pick');return true;
         }
       }
     }
@@ -242,7 +254,7 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     const args={draw:[],play:[payload.ids,payload.target??null,payload.wanted??null],react:[0,!!payload.stop],
       give:[payload.cardId],reorder:[payload.order],hide:[payload.at],reclaim:[payload.discardId],selectSteal:[payload.slot],steal:[payload.slot]}[action];
     if(!solo[METHODS[action]](...args))return false;
-    refresh();return true;
+    refresh({choosing});return true;
   }
   function playSelection(){
     if(!canAct()||state.phase!=='turn')return false;
@@ -252,15 +264,15 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     if(key==='triple'&&!rules.keys.some(k=>k!=='bomb'&&k===requested))return false;
     return act('play',{ids:chosen().map(c=>c.id),target,wanted:requested});
   }
-  function pickTarget(i){if(!allowedTargets(selectionKey()).includes(i))return false;target=i;announce();return true}
-  function pickWanted(k){if(selectionKey()!=='triple'||!rules.keys.some(t=>t===k&&t!=='bomb'))return false;requested=k;announce();return true}
+  function pickTarget(i){if(!allowedTargets(selectionKey()).includes(i))return false;target=i;announce('choice');return true}
+  function pickWanted(k){if(selectionKey()!=='triple'||!rules.keys.some(t=>t===k&&t!=='bomb'))return false;requested=k;announce('choice');return true}
   function useEmote(id){
     if(!Object.hasOwn(brain.faces,id)||!state?.p[0]?.alive||state.phase==='end')return false;
     if(now()-lastEmoteAt<1500)return false;
     lastEmoteAt=now();
     if(mode==='online')return online?.send?.({type:'emote',emoteId:id})!==false;
     chat.emote('你',id);
-    emote={seat:0,id,text:brain.faces[id],until:now()+2400};announce();return true;
+    emote={seat:0,id,text:brain.faces[id],until:now()+2400};announce('emote');return true;
   }
   function finalAction(action){
     if(!state||(state.phase!=='end'&&(mode!=='solo'||state.p[0].alive)))return false;
@@ -269,11 +281,16 @@ function createTableController({adapter,services={},onChange=()=>{},onLobby=()=>
     return online?.send?.(action==='again'?{type:'start'}:{type:'backToLobby'})!==false;
   }
   function getView(){return {state:preview??state,picking,mode,room,prefs,status,canAct:canAct(),locked,selected:[...selected],target,ordering:[...ordering],requested,emote,dealShown,viewReady,roundId}}
-  return {enter,leave,receive,act,canAct,applyPrefs,clearChoice(){clearChoice();announce()},setVisible,pause(v){paused=!!v;schedule()},
+  return {enter,leave,receive,act,canAct,applyPrefs,clearChoice(){clearChoice();announce('choice')},setVisible,pause(v){paused=!!v;schedule()},
     canResume:()=>!!session.resume(read(SAVE)),skipDeal(){openingDeal?.finish('skip')},
     toggle,order,selectionKey,allowedTargets,reclaimOptions,playSelection,pickTarget,pickWanted,useEmote,reactionLeft,getView,finalAction,
     recap(){return eventRows(state,{bots:true})},
     aiTrace(){return state?.phase==='end'?(mode==='online'?(state.aiTrace??[]):soloTrace):[]},
+    nextSeat(){
+      if(!state || state.n<2 || !Number.isInteger(state.actor))return;
+      if(state.due>1)return state.actor;
+      return (solo??rules.game(state.n,Math.random,state)).next(state.actor);
+    },
     history(){return eventRows(state)}};
 }
 function publicQuip(mode){

@@ -99,9 +99,12 @@ test('swaps stay local through menus and resizing, then the left card is drawn f
   expect(await faces(page)).toEqual([c.type, b.type, a.type]);
   await page.setViewportSize({ width: 390, height: 844 });
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('重排牌顶');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#stage #topCards')).toHaveAccessibleName('重排牌顶');
   expect(await faces(page)).toEqual([c.type, b.type, a.type]);
-  await dialog.getByRole('button', { name: /右移/ }).first().click();
+  await expect(page.getByRole('button', { name: /左移|右移/ })).toHaveCount(0);
+  await cards.first().click();
+  await cards.nth(1).click();
   await page.setViewportSize({ width: 1366, height: 768 });
   await expect(dialog).toHaveCount(0);
   expect(await faces(page)).toEqual([b.type, c.type, a.type]);

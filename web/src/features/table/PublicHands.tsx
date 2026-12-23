@@ -5,7 +5,7 @@ import { open, useGame, useTable } from '../../app/store';
 import { Button } from '../../ui/Button';
 import { CardView } from '../../ui/CardView';
 
-export function RevealControls() {
+export function RevealControls({ busy }: { busy: boolean }) {
   const table = useTable();
   const { s } = table;
   const dealing = useGame((x) => x.dealing || trading(x.transfer));
@@ -16,6 +16,7 @@ export function RevealControls() {
   return (
     <div
       data-hand-sharing
+      data-busy={busy || undefined}
       className="absolute top-[max(9px,env(safe-area-inset-top))] left-[max(10px,env(safe-area-inset-left))] z-20 flex gap-1.5 whitespace-nowrap max-sm:[&>button]:px-1.5! flat:top-auto flat:bottom-[max(4px,env(safe-area-inset-bottom))]"
     >
       {mine && (

@@ -31,6 +31,9 @@ export function Roster(props: Props) {
         'flex flex-wrap justify-center',
         preview ? 'gap-1' : 'gap-1.5',
         props.variant === 'lobby' && 'desk:justify-start',
+        props.variant === 'lobby' &&
+          players.length > 4 &&
+          'phone:[&>span]:pr-0.5 phone:[&>span>span]:hidden',
       )}
       id={props.variant === 'lobby' ? 'lobbyRoster' : undefined}
       aria-hidden={!online}
@@ -45,14 +48,18 @@ export function Roster(props: Props) {
               'flex items-center gap-1 rounded-full bg-ink pr-2',
               online
                 ? 'max-w-36 py-1 pl-1 text-xs'
-                : 'border-2 py-0.5 pl-0.5 text-[11px] shadow-md desk:text-xs flat:pr-0.5',
+                : 'border-2 py-0.5 pl-0.5 text-[11px] shadow-md desk:text-xs tablet:text-sm flat:pr-0.5',
               !online && (isMe ? 'border-gold/55 text-gold' : 'border-black/20'),
             )}
           >
             <Avatar
               index={avatar}
               active={isMe}
-              className={online ? 'size-6' : 'size-5 desk:size-6 rounded-full! border-0! ring-0!'}
+              className={
+                online
+                  ? 'size-6'
+                  : 'size-5 desk:size-6 tablet:size-7 rounded-full! border-0! ring-0!'
+              }
             />
             {online ? (
               <PlayerName name={name} after={isHost && name !== '房主' ? ' · 房主' : ''} />

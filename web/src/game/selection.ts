@@ -1,4 +1,5 @@
 import { back, none, notify, open, patch, persistentTool, read, updatePanel } from '../app/store';
+import { desktop } from '../app/desktop';
 import { meta, rules } from './core';
 import { blocked, canPlay, commitSolo, submit } from './round';
 import type { Card, State, View } from './types';
@@ -24,6 +25,26 @@ export function stageSteal(slot: number) {
   if (roundId === undefined || !send({ type: 'act', action: 'selectSteal', slot, serial, roundId }))
     return notify('连接中，请稍后再试');
   patch({ choice: { ...choice, stealSlot: slot } });
+}
+
+export function confirmedPick() {
+  const { table, choice } = read();
+  const s = table?.s;
+  if (
+    s?.phase !== 'steal' ||
+    s.actor ||
+    s.p[0].takeover ||
+    choice.stealSlot !== undefined ||
+    blocked()
+  )
+    return;
+  return s.pending?.slot ?? undefined;
+}
+
+export function confirmSteal(slot: number) {
+  const s = read().table?.s;
+  if (!s || confirmedPick() !== slot) return false;
+  return submit({ action: 'steal', slot, serial: s.serial, roundId: s.roundId });
 }
 
 export function stageReclaim(value?: number) {
@@ -102,9 +123,12 @@ export function setSelection(ids: number[]) {
   if (ids.length === choice.ids.length && ids.every((id) => choice.ids.includes(id)))
     return 'no_change';
   const last = cards.at(-1);
+  const { tool, panels } = read();
+  const preview = desktop.matches || tool?.kind === 'codex';
   patch({
     choice: { ...none, ids, five },
-    tool: last && !read().panels.length ? cardTool(last.type) : persistentTool(),
+    // Compact tables already describe the selection beside the play button.
+    tool: preview && last && !panels.length ? cardTool(last.type) : persistentTool(),
   });
 }
 export function pick(card: Card) {
@@ -126,10 +150,12 @@ export function pick(card: Card) {
 }
 export function chooseTarget(aim: number) {
   const { table, choice, panels } = read();
-  if (!table || !choice.targeting || blocked()) return;
+  if (!table || blocked() || !table.humanAction() || table.s.phase !== 'turn') return;
+  const quick = !choice.targeting;
+  if (quick && (desktop.matches || choice.five || panels.length)) return;
   const key = rules.classify(selected(table, choice.ids));
-  if (!key || !table.targets(key).includes(aim)) return;
-  patch({ choice: { ...choice, aim } });
+  if (!key || !rules.needsTarget(key) || !table.targets(key).includes(aim)) return;
+  patch({ choice: { ...choice, targeting: true, aim }, ...(quick && { tool: persistentTool() }) });
   if (key === 'triple' && !choice.wanted && panels.at(-1)?.kind !== 'wanted') open('wanted');
 }
 export function chooseWanted(type: string) {

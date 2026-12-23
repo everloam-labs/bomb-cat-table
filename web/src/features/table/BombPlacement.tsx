@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useState } from 'react';
 import { animate, useMotionValue, useReducedMotion } from 'motion/react';
-import { updatePanel, useGame, useTable, type TableAction } from '../../app/store';
+import { read, updatePanel, useGame, useTable, type TableAction } from '../../app/store';
 import { BombSpread } from './BombSpread';
 import { motionEnabled } from '../../game/timing';
 import { easeFlight } from './cardMotion';
@@ -12,7 +12,7 @@ export type PlacementExit = Position & { confirmed: boolean; finish: () => void 
 // before acknowledging the move. Keep the row still until that reply.
 export function usePlacementExit(action: TableAction | undefined): PlacementExit | undefined {
   const { s } = useTable();
-  const { at, max } = usePlacement();
+  const max = s.deck.length;
   const waiting = useGame((x) => x.waiting);
   const paused = useGame((x) => x.paused);
   const reduced = useReducedMotion();
@@ -23,14 +23,23 @@ export function usePlacementExit(action: TableAction | undefined): PlacementExit
   const pending = waiting && last?.serial === s.serial;
   const retain = !action && !paused && !reduced && (pending || confirmed) && motionEnabled();
 
+  // Changing depth only affects the spread and caption. Snapshot the final
+  // choice on close instead of rerendering the entire table for each slot.
   useLayoutEffect(() => {
-    if (action === 'placement') save({ serial: s.serial, at, max });
-    else if (!retain) finish();
-    else {
-      window.addEventListener('resize', finish);
-      return () => window.removeEventListener('resize', finish);
-    }
-  }, [action, at, max, s.serial, retain, finish]);
+    if (action !== 'placement' || reduced) return;
+    const serial = s.serial;
+    return useGame.subscribe((next, prev) => {
+      const panel = prev.panels[0];
+      if (panel?.kind !== 'placement' || next.panels[0]?.kind === 'placement') return;
+      if (next.paused || next.round !== prev.round || next.panels.length) return;
+      save({ serial, max, at: panel.value ?? Math.floor(max / 2) });
+    });
+  }, [action, reduced, s.serial, max]);
+  useLayoutEffect(() => {
+    if (!retain) return finish();
+    window.addEventListener('resize', finish);
+    return () => window.removeEventListener('resize', finish);
+  }, [retain, finish]);
 
   if (retain && last) return { ...last, confirmed, finish };
 }
@@ -43,6 +52,7 @@ export function usePlacement() {
   return {
     max,
     at,
+    set,
     deeper: () => set(Math.min(max, at + 1)),
     shallower: () => set(Math.max(0, at - 1)),
     top: () => set(0),
@@ -52,7 +62,8 @@ export function usePlacement() {
 }
 
 function set(value: number) {
-  updatePanel({ value });
+  const panel = read().panels.at(-1);
+  if (panel?.kind === 'placement' && panel.value !== value) updatePanel({ value });
 }
 
 export function BombPlacement({ exit }: { exit?: PlacementExit }) {
@@ -92,7 +103,7 @@ export function BombPlacement({ exit }: { exit?: PlacementExit }) {
     >
       <BombSpread
         max={max}
-        slot={slot}
+        slot={exit ? slot : 0}
         position={position}
         finish={exit?.confirmed ? exit.finish : undefined}
       />

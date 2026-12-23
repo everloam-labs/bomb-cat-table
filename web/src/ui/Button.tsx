@@ -50,7 +50,9 @@ export function RoundButton({
       size="custom"
       className={clsx(
         'rounded-full border-cream/40',
-        compact ? 'size-7 desk:size-9 [&>svg]:size-[70%]' : 'size-[38px] desk:size-11 flat:size-8',
+        compact
+          ? 'size-7 phone:size-[clamp(30px,9vw,40px)] desk:size-9 [&>svg]:size-[70%]'
+          : 'size-[38px] desk:size-11 flat:size-8',
         className,
       )}
       {...props}

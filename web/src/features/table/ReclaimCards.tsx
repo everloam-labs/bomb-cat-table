@@ -64,7 +64,7 @@ export function ReclaimCards({ inline = false }: { inline?: boolean }) {
         'relative isolate flex h-[calc(var(--slot)*2.35)] items-center select-none',
         inline
           ? 'reclaim-fan pt-[calc(var(--slot)*.4)]'
-          : 'touch-pan-y scroll-px-2 justify-center-safe gap-2.5 overflow-x-auto overscroll-x-contain px-2 pt-[max(40px,var(--slot)*.4)] [--slot:min(28vw,18dvh,126px)] flat:[--slot:min(18dvh,98px)] [scrollbar-width:none]',
+          : 'touch-pan-y scroll-px-2 justify-center-safe gap-2.5 overflow-x-auto overscroll-x-contain px-2 pt-[max(40px,var(--slot)*.4)] [--slot:min(28vw,18dvh,42cqh,126px)] flat:[--slot:min(24dvh,42cqh,98px)] [scrollbar-width:none]',
       )}
       style={{ '--count': count } as CSSProperties}
     >
