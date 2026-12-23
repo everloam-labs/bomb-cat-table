@@ -48,6 +48,7 @@ AI 环境变量只在服务器进程中设置。可选项包括 `OPENAI_PLATFORM
 | `node --test engine.test.js tests/*.test.cjs` | 规则、服务、微信客户端兼容和回归。 |
 | `node tests/full-games.cjs` | 1,400 局完整模拟。 |
 | `npm run build && npm run test:web` | Chromium 和 WebKit 在本机生产构建上验证实际操作。默认测试端口 18765，可设 `PLAYWRIGHT_PORT`。 |
+| `npm run build && npm run bench:mobile` | 用 Chromium 离线测量手机 Web、PC 和微信小游戏模拟场景。参见[新旧版本对照方法与实测数据](docs/mobile-performance.md)。 |
 
 模块边界、CSS 规范、AI 拆分审查、测试与提交流程见 [AGENTS.md](AGENTS.md)。历史文件逐项说明见 [文件审查记录](docs/file-reviews.json)。
 
