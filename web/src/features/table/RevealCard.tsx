@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import clsx from 'clsx';
 import { TurningCard } from './TurningCard';
 import { easeFlight } from './cardMotion';
 
@@ -9,7 +8,6 @@ interface Props {
   index: number;
   revealed: number;
   selected?: boolean;
-  inPlace?: boolean;
 }
 
 // Allow the stock to slide aside before lifting the first back.
@@ -41,7 +39,7 @@ export function useRevealedCount(size: number) {
 
 // Measure the settled slot and stock before paint. Only the inner card flies,
 // leaving Motion's drag target and the other slots in their final positions.
-export function RevealCard({ type, index, revealed, selected = false, inPlace = false }: Props) {
+export function RevealCard({ type, index, revealed, selected = false }: Props) {
   const slot = useRef<HTMLSpanElement>(null);
   const reduced = useReducedMotion();
   const [slotIndex] = useState(index);
@@ -49,9 +47,8 @@ export function RevealCard({ type, index, revealed, selected = false, inPlace = 
   const [origin, setOrigin] = useState<{ x: number; y: number; scale: number }>();
 
   useLayoutEffect(() => {
-    // Phone sheets turn cards in place. A viewport change may cancel a lift
-    // without changing which faces have been revealed.
-    if (inPlace || reduced || document.hidden) return;
+    // Rotation can cancel a lift without changing which faces are already visible.
+    if (reduced || document.hidden) return;
     const stock = document.getElementById('stock');
     const deck = stock?.getBoundingClientRect();
     const target = slot.current?.getBoundingClientRect();
@@ -68,14 +65,14 @@ export function RevealCard({ type, index, revealed, selected = false, inPlace = 
       window.removeEventListener('resize', settle);
       document.removeEventListener('visibilitychange', settle);
     };
-  }, [reduced, inPlace]);
+  }, [reduced]);
 
   return (
     <span ref={slot} className="block aspect-[.69] w-full perspective-[900px]">
       <motion.span
         key={origin ? 'lift' : 'still'}
         data-reveal=""
-        className={clsx('block', !inPlace && 'pointer-events-none')}
+        className="pointer-events-none block"
         initial={origin ? { ...origin, rotate: -2, opacity: 0 } : false}
         animate={
           origin

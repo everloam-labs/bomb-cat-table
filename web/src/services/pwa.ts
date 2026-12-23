@@ -125,10 +125,14 @@ export function initPwa() {
   });
 }
 
-export async function triggerInstall() {
+function lobbyGuide() {
+  // A native prompt can fail after the player has already left the lobby.
+  if (!read().table) open('install');
+}
+export async function triggerInstall(guide = lobbyGuide) {
   if (usePwa.getState().installed) return;
   if (!deferredPrompt) {
-    open('install');
+    guide();
     return;
   }
   const prompt = deferredPrompt;
@@ -144,7 +148,7 @@ export async function triggerInstall() {
     }
   } catch {
     usePwa.setState({ installing: false, platform: detectPlatform() });
-    open('install');
+    guide();
   }
 }
 

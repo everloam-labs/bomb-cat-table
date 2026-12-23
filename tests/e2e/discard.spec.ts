@@ -68,7 +68,8 @@ test('a required action takes over the felt without waiting for a tap', async ({
   await expect(fan(page)).toBeVisible();
   await page.clock.runFor(1000);
   await expect(fan(page)).toHaveCount(0);
-  await expect(page.getByRole('dialog')).toContainText('重排牌顶');
+  await expect(page.locator('#stage #topCards')).toHaveAccessibleName('重排牌顶');
+  await expect(page.locator('[role=dialog], [data-sheet]')).toHaveCount(0);
 });
 
 test('the fan follows a bot taking only one copy while open', async ({ page }) => {

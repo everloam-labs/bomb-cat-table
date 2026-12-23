@@ -93,8 +93,15 @@ function Play({ action }: { action?: TableAction }) {
   const title =
     action &&
     {
+      reveal: s.p[0].publicHand ? '我的明牌' : '要公开手牌吗？',
+      shown: '查看明牌',
       memory: '已知牌顶',
-      order: '改写未来',
+      order: (
+        <>
+          <span className="hidden desk:inline">改写未来</span>
+          <span className="desk:hidden">重排牌顶</span>
+        </>
+      ),
       placement: (
         <>
           <span className="hidden desk:min-[1080px]:inline">泻火成功 · </span>藏回炸弹
@@ -110,7 +117,7 @@ function Play({ action }: { action?: TableAction }) {
     }[action];
   return (
     <EmoteLayoutProvider>
-      <RevealControls />
+      <RevealControls busy={!!action} />
       <Opponents drag={drag} effect={effect} />
       <Board action={action} placement={placement} />
       <PlayLog />
@@ -132,10 +139,10 @@ function Play({ action }: { action?: TableAction }) {
               id="current"
             >
               {title ? (
-                <span className="flex items-center justify-center gap-2">
+                <span className="decision-label flex items-center justify-center gap-2">
                   <span className="max-w-[38vw] truncate">{title}</span>
-                  {action !== 'reclaim' && action !== 'wanted' && action !== 'out' && (
-                    <span className="flex items-center gap-1 text-sm text-cream">
+                  {action && ['hand', 'memory', 'order', 'placement'].includes(action) && (
+                    <span className="flex items-center gap-1 text-sm text-cream max-md:text-xs flat:hidden">
                       <Eye size={17} aria-hidden />
                       {action === 'hand' && s.p[0].publicHand ? '全桌可见' : '仅你可见'}
                     </span>

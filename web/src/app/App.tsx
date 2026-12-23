@@ -1,5 +1,7 @@
 import { Table } from '../features/table/Table';
-import Panels from '../features/panels/Panels';
+import { useLayoutMode } from './desktop';
+import { RevealPanel, ShownPanel } from '../features/panels/SharedHands';
+import { InstallGuide } from '../features/panels/InstallGuide';
 import { AnimatePresence, motion } from 'motion/react';
 import { tableActions, useGame } from './store';
 import { useShortcuts } from './lifecycle';
@@ -10,8 +12,8 @@ import { useBots } from '../services/bots';
 import { reconnect, leaveRoom } from '../services/rooms';
 import { Button } from '../ui/Button';
 
-function Notifications() {
-  const toast = useGame((x) => x.toast);
+function Notifications({ onTable }: { onTable: boolean }) {
+  const toast = useGame((x) => (onTable ? '' : x.toast));
   const link = useGame((x) => x.link);
   const room = useGame((x) => x.room);
   return (
@@ -55,11 +57,16 @@ function Notifications() {
 export function App() {
   const reference = useLobbyReference();
   const first = useGame((x) => x.table && x.panels[0]?.kind);
+  const top = useGame((x) => x.panels.at(-1)?.kind);
+  const sharing = top === 'reveal' || top === 'shown' ? top : undefined;
+  const desk = useLayoutMode() === 'desk';
+  // A voluntary peek can sit above a pending turn. Returning restores its draft.
+  const base = first === 'reveal' || first === 'shown' ? undefined : first;
+  const active = (!desk && sharing) || base;
   const action = useInlinePanel(
-    first === 'finish' ? first : tableActions.find((kind) => first === kind),
+    active === 'finish' ? active : tableActions.find((kind) => kind === active),
   );
   const playing = useGame((x) => !!x.table);
-  const panel = useGame((x) => x.panels.length > 0);
   const round = useGame((x) => x.round);
   useBots();
   useShortcuts();
@@ -68,8 +75,10 @@ export function App() {
       <main id="venue" className="h-dvh text-cream" data-presentation={playing ? 'play' : 'setup'}>
         {playing ? <Table key={round} action={action} /> : <Lobby reference={reference} />}
       </main>
-      {panel && action !== 'finish' && <Panels inlineFirst={!!(reference || action)} />}
-      <Notifications />
+      {desk && sharing === 'reveal' && <RevealPanel />}
+      {desk && sharing === 'shown' && <ShownPanel />}
+      {top === 'install' && desk && !playing && <InstallGuide />}
+      <Notifications onTable={!desk && playing && action !== 'finish'} />
     </>
   );
 }

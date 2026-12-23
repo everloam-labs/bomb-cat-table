@@ -157,12 +157,12 @@ export const SeatHand = memo(function SeatHand({ seat, count, shown, alive, targ
           key={i}
           data-mini={i}
           className="absolute top-1/2 left-1/2 block w-[1em] -translate-1/2"
-          style={{ transform: pose(i, count), opacity: dealing || i >= count ? 0 : 1 }}
+          style={{ transform: pose(i, count), opacity: i >= count ? 0 : 1 }}
         >
           <CardBack className="block w-full ring-[.035em] ring-gold" />
         </span>
       )),
-    [cards, count, dealing],
+    [cards, count],
   );
   useLayoutEffect(() => {
     const last = previous.current;

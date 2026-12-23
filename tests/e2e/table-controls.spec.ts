@@ -11,7 +11,8 @@ for (const [seed, face] of [
     await expect(badge).toHaveText(/炸弹占比.*1\/21.*5%/);
     await tapCard(page, 'future');
     await page.locator('#play').tap();
-    await page.getByRole('dialog').waitFor();
+    await page.locator('#stage [data-peek]').waitFor();
+    await expect(page.locator('[role=dialog], [data-sheet]')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(badge).toHaveText('下一张' + face);
     await expect(page.locator('#hintline')).toContainText('牌顶已知 3 张');

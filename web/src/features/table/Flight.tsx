@@ -6,8 +6,14 @@ import { CardView } from '../../ui/CardView';
 import { CardBack } from '../../ui/Artwork';
 import { PileTransfer } from './PileTransfer';
 import { FlipFace } from './DeckEffects';
-import { easeFlight } from './cardMotion';
+import { easeFlight, type Spot } from './cardMotion';
 import type { Path } from './flightPaths';
+
+// A fixed start and end transform lets the browser composite the opening
+// without writing the four components from JavaScript on every frame.
+function dealPose(point: Spot, width: number) {
+  return `translate(${point.x}px,${point.y}px) scale(${point.width / width}) rotate(${point.angle ?? 0}deg)`;
+}
 
 export function Flight({ path, onComplete }: { path: Path; onComplete?: () => void }) {
   const { from, to, type, delay, duration } = path;
@@ -31,27 +37,41 @@ export function Flight({ path, onComplete }: { path: Path; onComplete?: () => vo
   const turnStart = returning ? 0 : path.turn === 'reveal' ? 0.06 : 0.35;
   const giving = type && (path.kind === 'gift' || path.kind === 'steal');
   const delayed = delay && !gather && !path.turn;
-  const arc = Math.min(36, Math.hypot(to.x - from.x, to.y - from.y) * 0.09);
+  const distance = Math.hypot(to.x - from.x, to.y - from.y);
+  // On a phone the nearest face can already cover the stock. Lift it clear before setting it down.
+  const lift = returning && distance < 74;
+  const arc = lift ? 0 : Math.min(36, distance * 0.09);
+  const deal = path.kind === 'deal';
   const timing = { delay: delay / 1000, duration: duration / 1000 };
   return (
     <motion.div
       data-flight={path.kind}
       className="absolute top-0 left-0 origin-center -translate-1/2"
       style={{ width, zIndex: returning ? layer : undefined }}
-      initial={{
-        x: from.x,
-        y: from.y,
-        scale: from.width / width,
-        rotate: from.angle ?? 0,
-        opacity: delayed ? 0 : 1,
-      }}
-      animate={{
-        x: to.x,
-        y: to.y,
-        scale: to.width / width,
-        rotate: gather ? [from.angle ?? 0, (to.angle ?? 0) * 3, to.angle ?? 0] : (to.angle ?? 0),
-        opacity: gather && !returning ? [1, 1, 0] : delayed ? [0, 1, 1] : 1,
-      }}
+      initial={
+        deal
+          ? { transform: dealPose(from, width), opacity: delayed ? 0 : 1 }
+          : {
+              x: from.x,
+              y: from.y,
+              scale: from.width / width,
+              rotate: from.angle ?? 0,
+              opacity: delayed ? 0 : 1,
+            }
+      }
+      animate={
+        deal
+          ? { transform: dealPose(to, width), opacity: delayed ? [0, 1, 1] : 1 }
+          : {
+              x: to.x,
+              y: lift ? [from.y, Math.min(from.y, to.y) - Math.min(38, width * 0.38), to.y] : to.y,
+              scale: to.width / width,
+              rotate: gather
+                ? [from.angle ?? 0, (to.angle ?? 0) * 3, to.angle ?? 0]
+                : (to.angle ?? 0),
+              opacity: gather && !returning ? [1, 1, 0] : delayed ? [0, 1, 1] : 1,
+            }
+      }
       transition={{
         ...timing,
         ease: gather ? 'easeInOut' : easeFlight,
@@ -60,8 +80,10 @@ export function Flight({ path, onComplete }: { path: Path; onComplete?: () => vo
       onAnimationComplete={complete}
     >
       <motion.div
-        initial={{ y: 0 }}
-        animate={{ y: [0, -arc, 0] }}
+        initial={{ transform: 'translateY(0px)' }}
+        animate={{
+          transform: ['translateY(0px)', `translateY(${-arc}px)`, 'translateY(0px)'],
+        }}
         transition={{ ...timing, ease: 'easeInOut' }}
       >
         {type && path.turn ? (

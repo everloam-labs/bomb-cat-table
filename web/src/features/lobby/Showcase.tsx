@@ -8,7 +8,7 @@ import { Button } from '../../ui/Button';
 import { CodexCards } from '../panels/CodexCards';
 import { RuleBook } from '../panels/Reference';
 import { Fan } from './Fan';
-import { Gather } from './Gather';
+import { Gather, gatherLayout } from './Gather';
 import type { ReferencePage } from './useLobbyReference';
 
 function Reference({ page }: { page: ReferencePage }) {
@@ -60,12 +60,26 @@ function Reference({ page }: { page: ReferencePage }) {
   );
 }
 
-export function Showcase({ page }: { page?: ReferencePage }) {
+export function Showcase({ page, mobile }: { page?: ReferencePage; mobile: boolean }) {
+  return (
+    <div className="pointer-events-none! relative w-full phone:mt-auto phone:flex phone:min-h-[106px] phone:flex-col desk:h-[calc(100dvh-46px)] desk:[--edge:min(0px,623px-50vw)] desk:[--pile:clamp(48px,8dvh,74px)]">
+      {mobile ? (
+        <div data-lobby-page="fan" className={gatherLayout}>
+          <Fan />
+        </div>
+      ) : (
+        <DesktopShowcase page={page} />
+      )}
+    </div>
+  );
+}
+
+function DesktopShowcase({ page }: { page?: ReferencePage }) {
   const reduced = useReducedMotion();
   const animate = !reduced;
   const pile = useRef<HTMLButtonElement>(null);
   return (
-    <div className="pointer-events-none! relative w-full phone:mt-auto phone:flex phone:min-h-[106px] phone:flex-col desk:h-[calc(100dvh-46px)] desk:[--edge:min(0px,623px-50vw)] desk:[--pile:clamp(48px,8dvh,74px)]">
+    <>
       <motion.button
         ref={pile}
         type="button"
@@ -87,6 +101,6 @@ export function Showcase({ page }: { page?: ReferencePage }) {
           {page ? <Reference page={page} /> : <Fan />}
         </Gather>
       </AnimatePresence>
-    </div>
+    </>
   );
 }

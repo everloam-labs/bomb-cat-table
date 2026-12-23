@@ -1,6 +1,7 @@
 import { back, useGame, useTable, type TableAction } from '../../app/store';
 import { rules } from '../../game/core';
-import { submit } from '../../game/round';
+import { useLayoutMode } from '../../app/desktop';
+import { submit, revealHand } from '../../game/round';
 import { confirmOrder } from '../../game/selection';
 import { ActionBar } from './ActionBar';
 import { usePlacement } from './BombPlacement';
@@ -42,6 +43,7 @@ function PlaceBomb() {
 
 function TakeCard() {
   const { card, confirm } = useReclaim();
+  const desk = useLayoutMode() === 'desk';
   return (
     <ActionBar
       tone="mint"
@@ -49,7 +51,9 @@ function TakeCard() {
       hint={
         card
           ? '取回「' + rules.name(card.type) + '」 · ' + rules.C[card.type].hint
-          : '选择一张此前的弃牌，取回后继续你的回合'
+          : desk
+            ? '选择一张此前的弃牌，取回后继续你的回合'
+            : '左右滑动选牌，确认取回后继续你的回合'
       }
     />
   );
@@ -62,7 +66,9 @@ function SpreadHand() {
   const canPick = table.humanAction() && ['turn', 'favor'].includes(table.s.phase);
   const hint = canPick
     ? selected
-      ? '已选 ' + selected + ' 张 · 收起后可出牌'
+      ? table.s.phase === 'favor'
+        ? '已选 1 张 · 收起后再确认交牌'
+        : '已选 ' + selected + ' 张 · 收起后可出牌'
       : '点选手牌，收起后保留选择'
     : type
       ? rules.C[type].hint
@@ -72,7 +78,26 @@ function SpreadHand() {
 
 export function ChoiceBar({ action }: { action: Exclude<TableAction, 'reaction'> }) {
   const { s } = useTable();
+  const desk = useLayoutMode() === 'desk';
   switch (action) {
+    case 'reveal':
+      if (!s.p[0].publicHand)
+        return (
+          <ActionBar
+            left={{ label: '取消', run: back }}
+            primary={{
+              label: '确认明牌',
+              run: () => {
+                revealHand();
+                back();
+              },
+            }}
+            hint="明牌后本局无法撤回"
+          />
+        );
+    // fall through
+    case 'shown':
+      return <ActionBar primary={{ label: '返回牌桌', run: back }} hint="选中的牌仍然保密" />;
     case 'out':
       return (
         <ActionBar
@@ -98,8 +123,12 @@ export function ChoiceBar({ action }: { action: Exclude<TableAction, 'reaction'>
       return (
         <ActionBar
           tone="mint"
-          primary={{ label: '收起', run: back }}
-          hint="从左到右依次摸牌 · 可直接选手牌或点击牌堆摸牌"
+          primary={{ label: desk ? '收起' : '知道了', run: back }}
+          hint={
+            desk
+              ? '从左到右依次摸牌 · 可直接选手牌或点击牌堆摸牌'
+              : '从左到右依次摸牌 · 可直接选手牌'
+          }
         />
       );
     case 'order':
@@ -107,10 +136,13 @@ export function ChoiceBar({ action }: { action: Exclude<TableAction, 'reaction'>
         <ActionBar
           tone="mint"
           primary={{ label: '确认顺序', run: confirmOrder }}
+          left={desk ? undefined : { label: '先收起', run: back }}
           hint={
             s.pending?.top?.length === 1
               ? '牌堆只剩一张牌'
-              : '左右拖动排序，或依次点击两张牌交换位置'
+              : desk
+                ? '左右拖动排序，或依次点击两张牌交换位置'
+                : '左右拖动排序 · 也可点两张牌交换位置'
           }
         />
       );

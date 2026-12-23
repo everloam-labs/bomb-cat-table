@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 declare global {
   interface Window {
     rtcPeers: RTCPeerConnection[];
@@ -35,4 +35,23 @@ export async function virtualMic(page: Page, relay?: RTCIceServer) {
       },
     });
   }, relay);
+}
+
+export async function leaveCall(page: Page, location: 'lobby' | 'table', muteFirst = false) {
+  const lobby = location === 'lobby';
+  const trigger = page.locator(lobby ? '#roomMic' : '#micBtn');
+  await trigger.tap();
+  const menu = page.locator(
+    lobby ? '#onlineLounge #roomAudio > #voice' : '#arena > #voice[data-felt-tool]',
+  );
+  await expect(menu).toBeInViewport();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  if (muteFirst) {
+    await menu.getByRole('button', { name: '关闭麦克风' }).tap();
+    await expect(trigger).toHaveAttribute('aria-label', '已静音');
+  }
+  await menu.getByRole('button', { name: '退出语音' }).tap();
+  await expect(trigger).toHaveAttribute('aria-label', '加入语音');
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).not.toHaveAttribute('aria-expanded', 'true');
 }

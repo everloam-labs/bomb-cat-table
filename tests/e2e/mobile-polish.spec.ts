@@ -9,7 +9,8 @@ test('tapping a catalog card keeps the filters, scroll position and close contro
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');
   await page.locator('#lobbyCodex').tap();
-  const sheet = page.getByRole('dialog');
+  const sheet = page.locator('#lobby article[data-lobby-page]');
+  await expect(page.locator('[role=dialog], [data-sheet]')).toHaveCount(0);
   const paper = sheet.locator('[data-paper]');
   const first = sheet.getByRole('figure').first().getByRole('button');
   const type = rules.keys[0];
@@ -59,6 +60,9 @@ test('short and tall phones preserve the seat, deck, log and hand through a card
         .locator('[data-hand-id]')
         .first()
         .tap({ position: { x: 14, y: 40 } });
+      await expect(page.locator('[data-summary], [role=dialog]')).toHaveCount(0);
+      await expect(page.locator('[data-hand-id][aria-pressed=true]')).toHaveCount(selected ? 1 : 0);
+      if (selected) await page.getByRole('button', { name: '说明', exact: true }).tap();
       await expect(page.locator('[data-summary]')).toHaveCount(selected ? 1 : 0);
       await expect
         .poll(
@@ -130,6 +134,7 @@ test('phone controls fit through rotation with and without system insets', async
     .locator('[data-hand-id]')
     .first()
     .tap({ position: { x: 14, y: 40 } });
+  await page.getByRole('button', { name: '说明', exact: true }).tap();
   const info = page.locator('[data-summary]');
   await expect(info).toBeVisible();
   await size(844, 390, 0, 21, 47);
@@ -175,6 +180,7 @@ test('a dealt hand keeps both pile labels readable with a long hint and a discar
     .locator('[data-hand-id]')
     .first()
     .tap({ position: { x: 14, y: 40 } });
+  await page.getByRole('button', { name: '说明', exact: true }).tap();
   await expect(page.locator('[data-summary]')).toBeVisible();
   for (const [width, height, top, bottom] of [
     [320, 568, 20, 0],

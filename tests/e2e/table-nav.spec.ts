@@ -115,6 +115,8 @@ test('browse card details while choosing a target and play once without losing f
   const drop = page.locator('[data-table-dropdown]');
   const pair = page.locator('[data-hand-id]').filter({ has: page.locator('[data-type="soda"]') });
   await pair.first().tap();
+  await expect(drop).toHaveCount(0);
+  await page.getByRole('button', { name: '说明', exact: true }).tap();
   await expect(nav.getByRole('button', { name: '卡牌图鉴' })).toHaveAttribute(
     'aria-expanded',
     'true',
@@ -165,9 +167,7 @@ test('browse card details while choosing a target and play once without losing f
   await expect(page.getByRole('log')).toBeVisible();
 });
 
-test('settings float over the unchanged table through rotations and tool switches', async ({
-  page,
-}) => {
+test('settings keep the table geometry through rotations and tool switches', async ({ page }) => {
   await restore(page, 42, '', 8);
   const nav = page.getByRole('navigation', { name: '牌桌设置' });
   const buttons = nav.getByRole('button');
@@ -219,7 +219,15 @@ test('settings float over the unchanged table through rotations and tool switche
               dropdown.left < 0
             )
               issues.push('nav');
+            const inline = !!document.querySelector('[data-felt-tool]');
+            if (inline !== (innerWidth < 900 || innerHeight < 600)) issues.push('wrong layout');
+            if (
+              inline &&
+              getComputedStyle(document.querySelector('#stock')!).visibility !== 'hidden'
+            )
+              issues.push('tools cover the deck');
             for (const el of document.querySelectorAll('#stock,#play,#hand,#faceBtn,#bgmBtn')) {
+              if (inline && el.id === 'stock') continue;
               const r = el.getBoundingClientRect();
               const point = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
               if (point?.closest('[data-table-dropdown], .table-nav')) issues.push(el.id);

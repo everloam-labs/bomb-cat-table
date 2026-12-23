@@ -7,6 +7,8 @@ test('select, inspect, cancel and play a targeted pair without accidental draws'
   const cards = page.locator('[data-hand-id]').filter({ has: page.locator('[data-type="soda"]') });
   await cards.first().tap();
   const drop = page.locator('[data-table-dropdown=codex]');
+  await expect(drop).toHaveCount(0);
+  await page.getByText('说明', { exact: true }).tap();
   await expect(drop.getByRole('img')).toBeVisible();
   await page.getByText('收起', { exact: true }).tap();
   await expect(drop).toHaveCount(0);
@@ -65,10 +67,11 @@ test('reorder and keep known cards private after restoring the round', async ({ 
   expect(game.advanceBots()).toBeTruthy();
   const ids = game.s.pending!.top!.map((c) => c.id);
   await load(page, game);
-  const sheet = page.getByRole('dialog');
-  await expect(sheet).toContainText('重排牌顶');
+  const sheet = page.locator('#stage #tableChoices');
+  await expect(sheet.locator('#topCards')).toHaveAccessibleName('重排牌顶');
+  await expect(page.locator('[role=dialog], [data-sheet]')).toHaveCount(0);
   await sheet.getByRole('button', { name: /右移/ }).first().tap();
-  await sheet.getByText('确认顺序').tap();
+  await page.getByText('确认顺序').tap();
   await expect(page.locator('#hintline')).toContainText('牌顶已知');
   expect((await lastMoves(page)).at(-1)).toEqual(['alter', [ids[1], ids[0], ids[2]]]);
   await page.reload();
@@ -92,8 +95,9 @@ test('respond to a favor with the selected card only', async ({ page }) => {
 test('veto and prevent a duplicate response', async ({ page }) => {
   await restore(page, 10, 'dbdb');
   await page.getByText('详情', { exact: true }).tap();
-  await expect(page.getByRole('dialog')).toContainText('对子');
-  await page.getByText('返回牌桌', { exact: true }).tap();
+  await expect(page.locator('#stage #tableChoices')).toContainText('对子');
+  await expect(page.locator('[role=dialog], [data-sheet]')).toHaveCount(0);
+  await page.getByText('收起详情', { exact: true }).tap();
   await page.getByRole('button', { name: '否决', exact: true }).tap();
   expect((await lastMoves(page)).filter((m) => m[0] === 'react')).toEqual([['react', 0, true]]);
 });
@@ -105,10 +109,11 @@ test('five distinct cards and public discard recovery', async ({ page }) => {
   expect(types.size).toBe(5);
   for (const type of types) await tapCard(page, type);
   await page.locator('#play').tap();
-  const sheet = page.getByRole('dialog');
-  await expect(sheet).toContainText('弃牌堆选一张');
+  const sheet = page.locator('#stage #tableChoices');
+  await expect(sheet.locator('[data-reclaim]')).toHaveAccessibleName('弃牌堆选一张');
+  await expect(page.locator('[role=dialog], [data-sheet]')).toHaveCount(0);
   await sheet.locator('button:has([data-type])').first().tap();
-  await sheet.getByText('确认取回').tap();
+  await page.getByText('确认取回').tap();
   await expect(page.locator('[data-hand-id]')).toHaveCount(2);
   expect((await lastMoves(page)).at(-1)?.[0]).toBe('reclaim');
 });
@@ -142,9 +147,9 @@ test('older eight-card sessions restore with an expandable hand', async ({ page 
   await load(page, game);
   await expect(page.locator('[data-hand-id]')).toHaveCount(8);
   await page.locator('#spread').tap();
-  await expect(page.getByRole('dialog').locator('[data-type]')).toHaveCount(8);
-  await page.getByRole('dialog').locator('button:has([data-type])').first().tap();
-  await page.getByRole('button', { name: /回到牌桌/ }).tap();
+  await expect(page.locator('#stage #tableChoices').locator('[data-type]')).toHaveCount(8);
+  await page.locator('#stage #tableChoices').locator('button:has([data-type])').first().tap();
+  await page.getByRole('button', { name: '收起手牌' }).tap();
   await expect(page.locator('#hand button[aria-pressed=true]')).toHaveCount(1);
 });
 
@@ -161,6 +166,8 @@ test('horizontal sweep forms a pair, then drag directly onto a valid opponent', 
   await page.mouse.move(last.x + last.width * 0.5, middle, { steps: 10 });
   await page.mouse.up();
   await expect(page.locator('#hand [aria-pressed=true]')).toHaveCount(2);
+  await expect(page.locator('#tableDropdown')).toHaveCount(0);
+  await page.getByText('说明', { exact: true }).tap();
   await expect(page.locator('#tableDropdown')).toBeVisible();
   const target = (await page.locator('#seat-1').boundingBox())!;
   await page.mouse.move(first.x + first.width * 0.5, middle);

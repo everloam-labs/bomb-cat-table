@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, test, restore } from './fixtures';
 
 test.use({ serviceWorkers: 'allow' });
 
@@ -93,7 +93,8 @@ test('shows tailored step-by-step install guide on WeChat and iOS Safari', async
   const wxPage = await wxContext.newPage();
   await wxPage.goto('/');
   await wxPage.locator('#lobbyPwaInstall').tap();
-  const wxDialog = wxPage.getByRole('dialog');
+  const wxDialog = wxPage.getByRole('article', { name: /装到桌面/ });
+  await expect(wxPage.getByRole('dialog')).toHaveCount(0);
   await expect(wxDialog).toBeVisible();
   await expect(wxDialog).toContainText('在默认浏览器打开');
   await expect(wxDialog.getByRole('button', { name: '复制网址' })).toBeVisible();
@@ -109,9 +110,31 @@ test('shows tailored step-by-step install guide on WeChat and iOS Safari', async
   const iosPage = await iosContext.newPage();
   await iosPage.goto('/');
   await iosPage.locator('#lobbyPwaInstall').tap();
-  const iosDialog = iosPage.getByRole('dialog');
+  const iosDialog = iosPage.getByRole('article', { name: /装到桌面/ });
+  await expect(iosPage.getByRole('dialog')).toHaveCount(0);
   await expect(iosDialog).toBeVisible();
   await expect(iosDialog).toContainText('分享');
   await expect(iosDialog).toContainText('添加到主屏幕');
   await iosContext.close();
+});
+
+test('resizing an open install guide keeps it on the phone table, and Back returns to settings', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1260, height: 800 });
+  await restore(page, 22);
+  await page.locator('[data-tool=game]').click();
+  await page.getByRole('button', { name: '装到桌面', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: /装到桌面/ })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const settings = page.locator('#arena > #tableDropdown[data-felt-tool]');
+  const guide = settings.getByRole('article', { name: /装到桌面/ });
+  await expect(guide).toBeInViewport();
+  await page.goBack();
+  await expect(guide).toHaveCount(0);
+  await expect(settings.getByRole('button', { name: '装到桌面', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(settings).toHaveCount(0);
+  await expect(page.locator('#stock')).toBeVisible();
 });

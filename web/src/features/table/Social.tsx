@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo } from 'react';
 import { Popup, PopupClose } from '../../ui/Popup';
 import { AnimatePresence, motion } from 'motion/react';
 import clsx from 'clsx';
@@ -108,7 +108,7 @@ export function Sticker({ seat }: { seat: number }) {
 }
 
 function Emotes() {
-  const [visible, set] = useState(false);
+  const visible = useGame((x) => x.tool?.kind === 'faces');
   // Only a displayed sticker confirms a send, including the server echo in a room.
   const playing = !!useSticker(0);
   const enabled = useGame(canEmote);
@@ -117,8 +117,6 @@ function Emotes() {
     <Popup
       id="faces"
       label="快捷表情"
-      open={open}
-      onOpenChange={set}
       className="w-[238px] grid-cols-3 gap-1.5 bg-[#33241b] p-2 text-xs phone:w-[min(76vw,308px)] phone:rounded-[20px] phone:border-2 phone:border-ink phone:bg-linear-to-br phone:from-[#503424] phone:to-[#251815] phone:shadow-[0_0_0_2px_#d99950,0_4px_#231713,0_12px_26px_#170c0aa0] desk:w-[300px] desk:p-3"
       trigger={
         <motion.button
@@ -149,7 +147,7 @@ function Emotes() {
   );
 }
 
-export function Self({ target }: { target?: TargetCue }) {
+export const Self = memo(function Self({ target }: { target?: TargetCue }) {
   const table = useTable(),
     { s } = table;
   const speaking = useGame((x) => x.speaking.has(x.room?.mySeat ?? 0));
@@ -172,4 +170,4 @@ export function Self({ target }: { target?: TargetCue }) {
       <VoiceMenu compact />
     </div>
   );
-}
+});

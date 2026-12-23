@@ -95,7 +95,7 @@ export function CodexCards({
             : 'mb-2 flex-wrap',
           inline && 'shrink-0 px-4 pt-3 pb-1',
           reader &&
-            'sticky -top-4 z-10 -mx-4 bg-[#244438] px-4 py-2 shadow-[0_5px_8px_#12251b44] flat:-top-3',
+            'sticky top-0 z-10 -mx-3 bg-[#244438] px-3 py-2 shadow-[0_5px_8px_#12251b44] flat:py-1',
         )}
       >
         {meta.CODEX_GROUPS.map((g) => (

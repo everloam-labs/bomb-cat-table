@@ -136,44 +136,63 @@ function PlatformSteps({ platform }: { platform: InstallPlatform }) {
   );
 }
 
-export function InstallSheet() {
+export function InstallGuide({
+  inline = false,
+  onClose = back,
+}: {
+  inline?: boolean;
+  onClose?: () => void;
+}) {
   const platform = usePwa((x) => x.platform);
   const showCopy = platform !== 'ios-safari';
-  return (
-    <Sheet
-      title="装到桌面 · 像 App 一样玩"
-      onClose={back}
-      footer={
-        <>
-          {showCopy && (
-            <Button tone="wood" onClick={() => void copyAppUrl()}>
-              <Copy size={16} aria-hidden />
-              复制网址
-            </Button>
-          )}
-          <Button tone="gold" onClick={back}>
-            知道了
-          </Button>
-        </>
-      }
-    >
-      <div className="grid gap-3">
-        <div className="flex items-center gap-3 rounded-2xl border border-gold/30 bg-[#1a332a]/90 p-3">
-          <img
-            src="/pwa/icon-192.png"
-            alt="炸弹猫桌面图标"
-            className="size-12 shrink-0 rounded-[14px] border-2 border-gold/65 shadow-md"
-          />
-          <div className="min-w-0">
-            <strong className="block text-base text-[#ffe6a3]">炸弹猫</strong>
-            <p className="text-xs text-[#cfe0d7] desk:text-sm">
-              无地址栏全屏 · 离线能玩单机 · 自动静默更新
-            </p>
-          </div>
+  const buttons = (
+    <>
+      {showCopy && (
+        <Button tone="wood" onClick={() => void copyAppUrl()}>
+          <Copy size={16} aria-hidden />
+          复制网址
+        </Button>
+      )}
+      <Button tone="gold" onClick={onClose}>
+        知道了
+      </Button>
+    </>
+  );
+  const content = (
+    <div className="grid gap-3">
+      <div className="flex items-center gap-3 rounded-2xl border border-gold/30 bg-[#1a332a]/90 p-3">
+        <img
+          src="/pwa/icon-192.png"
+          alt="炸弹猫桌面图标"
+          className="size-12 shrink-0 rounded-[14px] border-2 border-gold/65 shadow-md"
+        />
+        <div className="min-w-0">
+          <strong className="block text-base text-[#ffe6a3]">炸弹猫</strong>
+          <p className="text-xs text-[#cfe0d7] desk:text-sm">
+            无地址栏全屏 · 离线能玩单机 · 自动静默更新
+          </p>
         </div>
-        <PlatformSteps platform={platform} />
       </div>
-    </Sheet>
+      <PlatformSteps platform={platform} />
+    </div>
+  );
+  const title = '装到桌面 · 像 App 一样玩';
+  if (!inline)
+    return (
+      <Sheet title={title} onClose={onClose} footer={buttons}>
+        {content}
+      </Sheet>
+    );
+  return (
+    <article
+      aria-label={title}
+      data-install-guide=""
+      className="relative mx-auto flex h-full min-h-0 w-full max-w-md flex-col justify-center gap-3 text-sm"
+    >
+      <h2 className="text-center text-lg font-black text-gold">{title}</h2>
+      <div className="min-h-0 overflow-y-auto overscroll-contain">{content}</div>
+      <footer className="flex gap-2 [&>button]:flex-1">{buttons}</footer>
+    </article>
   );
 }
 
@@ -216,19 +235,24 @@ export function PwaLobbyBar() {
   );
 }
 
-export function PwaSettingsRow() {
+export function PwaSettingsRow({ guide }: { guide: () => void }) {
   const installed = usePwa((x) => x.installed);
   const canNativeInstall = usePwa((x) => x.canNativeInstall);
 
   if (installed) return null;
 
   return (
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-gold/20 bg-black/20 px-3 py-2 text-xs flat:col-span-full">
-      <span className="flex min-w-0 items-center gap-1.5 text-cream/90">
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-gold/20 bg-black/20 px-3 py-2 text-xs compact:contents flat:contents">
+      <span className="flex min-w-0 items-center gap-1.5 text-cream/90 compact:hidden flat:hidden">
         <Smartphone size={15} aria-hidden className="shrink-0 text-gold" />
         <span className="truncate">装到桌面 · 全屏畅玩</span>
       </span>
-      <Button size="compact" tone="forest" onClick={() => void triggerInstall()}>
+      <Button
+        size="compact"
+        tone="forest"
+        className="shrink-0 whitespace-nowrap flat:col-span-full"
+        onClick={() => void triggerInstall(guide)}
+      >
         <Download size={14} aria-hidden />
         {canNativeInstall ? '一键安装' : '装到桌面'}
       </Button>

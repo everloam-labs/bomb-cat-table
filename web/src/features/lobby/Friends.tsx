@@ -110,6 +110,7 @@ function Lounge() {
         </Button>
         <VoiceMenu />
       </div>
+      <div id="roomAudio" className="empty:hidden" />
       <Roster variant="room" players={roster} />
       {isHost && (
         <>

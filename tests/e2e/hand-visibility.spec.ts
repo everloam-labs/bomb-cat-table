@@ -25,11 +25,11 @@ test('solo sharing is optional, preserves a selection and survives a reload with
   await page.reload();
   await expect(button(page, '已明牌')).toBeVisible();
   await button(page, '已明牌').tap();
-  const cards = page.getByRole('dialog').locator('[data-type]');
+  const cards = page.locator('#stage #tableChoices').locator('[data-type]');
   expect(await types(cards)).toEqual(await types(page.locator('#hand [data-type]')));
   await cards.first().tap();
-  await expect(page.locator('[data-sheet]')).toHaveCount(1);
-  await expect(page.getByRole('heading', { name: '我的明牌' })).toBeVisible();
+  await expect(page.locator('[role=dialog], [data-sheet]')).toHaveCount(0);
+  await expect(page.locator('#current').getByText('我的明牌')).toBeVisible();
 });
 
 test('a winner may reveal only at settlement and another game starts private', async ({ page }) => {
@@ -196,7 +196,7 @@ test('a spectator can inspect both open hands with no action for their own seat'
   const shared = page.locator('[data-public-hands] button');
   await expect(shared).toHaveCount(2);
   await shared.last().click();
-  const groups = page.getByRole('dialog').locator('[data-paper] section');
+  const groups = page.locator('#stage #tableChoices').locator('section');
   await expect(groups).toHaveCount(2);
   for (const i of [1, 2]) {
     expect(await types(groups.nth(i - 1).locator('[data-type]'))).toEqual(state().p[i].publicHand);

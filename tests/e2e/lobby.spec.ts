@@ -14,7 +14,7 @@ test('the production catalog keeps captions and closes with one Back after a tap
   expect(resources.join(' ')).not.toMatch(/react-grab|table\.js|motion\.js|online\.js|hand\.js/);
   expect(await page.evaluate(() => '__REACT_GRAB__' in window)).toBe(false);
   await page.locator('#lobbyCodex').tap();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.locator('#lobby article[data-lobby-page]');
   await expect(dialog.locator('[data-type]')).toHaveCount(rules.keys.length);
   for (const group of groups) {
     await dialog.getByRole('button', { name: new RegExp(group.label) }).tap();
@@ -23,7 +23,7 @@ test('the production catalog keeps captions and closes with one Back after a tap
   const card = groups.at(-1).types[0];
   const face = dialog.getByRole('figure', { name: rules.name(card), exact: true });
   await face.tap();
-  await expect(page.locator('[data-sheet]')).toHaveCount(1);
+  await expect(page.locator('[role=dialog], [data-sheet]')).toHaveCount(0);
   await expect(face).toContainText(rules.C[card].hint);
   await expect(dialog.locator('[data-type]')).toHaveCount(groups.at(-1).types.length);
   await page.goBack();

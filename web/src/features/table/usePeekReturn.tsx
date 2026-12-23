@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import { desktop } from '../../app/desktop';
 import { useGame } from '../../app/store';
 import { motionEnabled, peekReturnGapMs, peekReturnMs } from '../../game/timing';
 import { Flight } from './Flight';
@@ -31,7 +32,9 @@ function capturePeek(mode: Future) {
 
   // Measure the moving wrapper even if the face is edge-on. Backs that
   // haven't revealed a face yet should stay covered on the way home.
-  const inlineWidth = row.closest('#tableChoices')?.getBoundingClientRect().width;
+  const inlineWidth = desktop.matches
+    ? row.closest('#tableChoices')?.getBoundingClientRect().width
+    : undefined;
   const slots = row.querySelectorAll<HTMLElement>('[data-reveal]');
   const visible = Array.from(slots).filter(
     (el) => el.offsetWidth && getComputedStyle(el).opacity !== '0',
@@ -65,7 +68,7 @@ export function usePeekReturn() {
   const reduced = useReducedMotion();
   const finish = useCallback(() => setPeek(undefined), []);
 
-  // Read the row before React removes it, for both the desk and the phone sheet.
+  // Measure before the cards leave the felt, including on an interrupted reorder.
   useLayoutEffect(() => {
     if (reduced) return finish();
     if (!viewing && !peek) return;

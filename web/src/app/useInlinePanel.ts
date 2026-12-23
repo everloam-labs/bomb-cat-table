@@ -1,11 +1,8 @@
 import { useEffect } from 'react';
 import { back, read, type Sheet } from './store';
-import { useLayoutMode, inlinePanel } from './desktop';
 
 // Keep a single history entry and the same panel state across the desk breakpoint.
-export function useInlinePanel<T extends Sheet>(kind: T | undefined) {
-  const wide = useLayoutMode() === 'desk';
-  const page = inlinePanel(kind, wide);
+export function useInlinePanel<T extends Sheet>(page: T | undefined) {
   useEffect(() => {
     if (!page) return;
     function escape(event: KeyboardEvent) {
@@ -13,7 +10,7 @@ export function useInlinePanel<T extends Sheet>(kind: T | undefined) {
         event.key === 'Escape' &&
         !event.defaultPrevented &&
         !read().tool &&
-        (page === 'finish' || read().panels.length === 1)
+        (page === 'finish' || read().panels.at(-1)?.kind === page)
       ) {
         event.preventDefault();
         back();

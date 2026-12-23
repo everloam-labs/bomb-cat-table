@@ -92,19 +92,12 @@
     }
   }
 
-  /* Radix floats the menu over the table. Size only the menu, keeping the play area stable. */
-  .table-dropdown {
-    width: min(390px, 100vw - 20px);
-    max-height: clamp(106px, 100dvh - var(--rail) - 422px - env(safe-area-inset-bottom), 244px);
-  }
-  .table-dropdown[data-summary] {
-    max-height: min(200px, 32dvh);
-  }
+  /* Desktop dropdowns keep the play area stable. */
   /* Leave another seat in view so the host can tell that the list scrolls. */
   .table-dropdown[data-table-dropdown='takeover'] {
     max-height: min(44dvh, 390px);
   }
-  @media (orientation: portrait) and (width < 900px) {
+  @media (min-height: 540px) and ((width < 900px) or (height < 600px)) {
     /* The selection preview lives below the seats. On short screens share
        the remaining space between the risk label, piles and latest move. */
     #stage:not(:has(#tableChoices, [data-public-hands])) {
@@ -112,10 +105,12 @@
     }
     /* Keep the log and both labels still when a preview opens. Reserve
        horizontal space for two full captions even above very small piles. */
-    .play-log {
-      --fade: 4px;
-      --extra: calc(100% - var(--stock) * 1.45);
-      max-height: clamp(26px, min(var(--extra) / 2 - 18px, var(--extra) - 126px), 82px);
+    @media (orientation: portrait) {
+      .play-log {
+        --fade: 4px;
+        --extra: calc(100% - var(--stock) * 1.45);
+        max-height: clamp(26px, min(var(--extra) / 2 - 18px, var(--extra) - 126px), 82px);
+      }
     }
     @container card-preview (height < 490px) {
       [data-piles] {
@@ -134,6 +129,9 @@
         .table-scene:has([data-summary]) [data-piles] {
           --fit: clamp(38px, (100cqh - 116px) * 0.69, var(--stock));
           translate: 0 17px;
+          @media (orientation: landscape) {
+            translate: 0 24px;
+          }
         }
       }
     }
@@ -173,19 +171,8 @@
     }
   }
   @media (orientation: landscape) and (max-height: 539px) {
-    .table-dropdown {
-      width: min(390px, 54vw - 24px);
-      max-height: max(46px, 15dvh);
-    }
-    .table-dropdown[data-table-dropdown='takeover'] {
-      max-height: clamp(56px, 30dvh - 28px, 118px);
-    }
     .table-scene:has([data-summary]) #stage > div:has(.pile) {
       translate: 0 calc(-0.6 * env(safe-area-inset-bottom));
-    }
-    .table-dropdown[data-summary] {
-      width: min(390px, 46vw - 18px - env(safe-area-inset-left));
-      max-height: min(180px, 54dvh);
     }
   }
 }

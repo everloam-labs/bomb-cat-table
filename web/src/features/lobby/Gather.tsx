@@ -61,6 +61,9 @@ interface Props {
 
 // Only the visible faces travel outside the scroll clip. Measure again on exit
 // so a filtered or scrolled catalog folds from its current positions.
+export const gatherLayout =
+  'grid w-full min-w-0 items-center phone:min-h-0 phone:flex phone:flex-col desk:absolute desk:inset-0';
+
 export function Gather({ children, pile, animate, page }: Props) {
   const [present, remove] = usePresence();
   const [initial] = useState(useContext(PresenceContext)?.initial === false);
@@ -72,11 +75,9 @@ export function Gather({ children, pile, animate, page }: Props) {
   }, [remove]);
 
   useLayoutEffect(() => {
-    const stack = pile.current?.getBoundingClientRect();
     if (
       !animate ||
       page === 'rules' ||
-      !stack?.width ||
       !container.current ||
       document.hidden ||
       (initial && present)
@@ -84,7 +85,8 @@ export function Gather({ children, pile, animate, page }: Props) {
       settle();
       return;
     }
-    const next = visibleCards(container.current, stack);
+    const stack = pile.current?.getBoundingClientRect();
+    const next = stack?.width ? visibleCards(container.current, stack) : [];
     if (!next.length) {
       settle();
       return;
@@ -115,7 +117,7 @@ export function Gather({ children, pile, animate, page }: Props) {
         onScrollCapture={interrupt}
         onKeyDownCapture={interrupt}
         className={clsx(
-          'grid w-full min-w-0 items-center phone:min-h-0 phone:flex phone:flex-col desk:absolute desk:inset-0',
+          gatherLayout,
           paths.length && '[&_[data-fan-angle]]:invisible [&_[data-catalog]]:invisible',
         )}
       >

@@ -65,6 +65,7 @@ const Opponent = memo(function Opponent({
   lock?: number;
   dragging: boolean;
 }) {
+  const showing = useGame((x) => x.panels.at(-1)?.kind === 'shown');
   const aimed = targetable && lock === seat;
   const icon = aimed ? cue : receiving;
   const speaking = useGame((x) => x.speaking.has((seat + (x.room?.mySeat ?? 0)) % n));
@@ -81,7 +82,7 @@ const Opponent = memo(function Opponent({
       data-seat={seat}
       data-effect-source={source || undefined}
       id={'seat-' + seat}
-      disabled={dragging || (!targetable && (!!cue || !shown))}
+      disabled={dragging || (!targetable && (!!cue || !shown || showing))}
       data-focus={
         !cue ? undefined : aimed ? 'locked' : !targetable ? 'off' : lock ? 'other' : 'ready'
       }

@@ -195,7 +195,7 @@ test('a viewport resize during phone sheet entry keeps the staggered reveal', as
   await page.addInitScript(() => {
     // A phone can deliver the initial viewport notification after the sheet mounts.
     const observer = new MutationObserver(() => {
-      if (!document.querySelector('[data-sheet] [data-peek] [data-reveal]')) return;
+      if (!document.querySelector('#stage [data-peek] [data-reveal]')) return;
       observer.disconnect();
       window.dispatchEvent(new Event('resize'));
       window.performance.mark('peek-resized');

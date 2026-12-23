@@ -101,10 +101,9 @@ test('choose only previously discarded cards and keep the selected id after resi
   const card = options[1];
   await page.locator('#tableChoices button:has([data-type="' + card.type + '"])').click();
   await page.setViewportSize({ width: 600, height: 780 });
-  await expect(page.getByRole('dialog').locator('[aria-pressed=true] [data-type]')).toHaveAttribute(
-    'data-type',
-    card.type,
-  );
+  await expect(
+    page.locator('#stage #tableChoices').locator('[aria-pressed=true] [data-type]'),
+  ).toHaveAttribute('data-type', card.type);
   await page.setViewportSize({ width: 1280, height: 860 });
   await onFelt(page);
   await submit.click();

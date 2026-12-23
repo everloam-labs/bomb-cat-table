@@ -1,9 +1,11 @@
 @import 'tailwindcss' source('../');
 @import './surfaces.css';
 @import '../features/table/table.css';
+@import '../features/table/decisions.css';
 @import '../features/table/seatHand.css';
 @import '../features/table/targeting.css';
 @import '../features/table/tableNav.css';
+@import '../features/table/feltTools.css';
 @import '../features/table/bombPlacement.css';
 @import '../features/table/pairSpread.css';
 @import '../features/table/bombMark.css';

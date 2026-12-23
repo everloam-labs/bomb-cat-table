@@ -14,7 +14,10 @@ import { Lanterns } from './Fan';
 import { Showcase } from './Showcase';
 import type { ReferencePage } from './useLobbyReference';
 import { Friends } from './Friends';
-import { PwaLobbyBar } from '../panels/InstallGuide';
+import { MobileReference } from '../panels/Reference';
+import { useLayoutMode } from '../../app/desktop';
+import { useInlinePanel } from '../../app/useInlinePanel';
+import { InstallGuide, PwaLobbyBar } from '../panels/InstallGuide';
 
 function Solo() {
   const n = useGame((x) => x.seats);
@@ -105,18 +108,31 @@ function Dock({ reference }: { reference?: ReferencePage }) {
 }
 
 export function Lobby({ reference }: { reference?: ReferencePage }) {
+  const mobile = useLayoutMode() !== 'desk';
+  const installing = useGame((x) => x.panels.at(-1)?.kind === 'install');
+  const guide = useInlinePanel(mobile && installing ? 'install' : undefined);
+  const reading = mobile && reference;
   const mode = useGame((x) => x.mode);
   const inRoom = useGame((x) => !!x.room);
   const busy = useGame((x) => x.link === 'connecting' || x.link === 'reconnecting');
   return (
     <section
       id="lobby"
-      aria-labelledby="lobbyTitle"
+      aria-labelledby={reading ? 'referenceTitle' : 'lobbyTitle'}
       className="night-market relative h-dvh overflow-x-hidden overflow-y-auto rounded-2xl border-[3px] border-[#392015]"
     >
       <Lanterns />
-      <div className="pointer-events-none relative mx-auto grid min-h-full max-w-[1100px] place-content-center justify-items-center phone:h-full phone:flex phone:flex-col phone:items-center phone:justify-start gap-6 px-[14px] py-5 short:gap-3 phone:pt-[max(14px,env(safe-area-inset-top))] phone:pb-[max(14px,env(safe-area-inset-bottom))] compact:gap-2 tablet:gap-8 desk:max-w-[1240px] desk:grid-cols-[minmax(0,1fr)_clamp(460px,40vw,520px)] desk:items-center desk:px-6 flat:grid-cols-[1fr_minmax(300px,1.6fr)] flat:items-center flat:py-3 [&>*]:pointer-events-auto">
-        <Showcase page={reference} />
+      {guide && (
+        <section className="signboard relative h-full px-5 pt-[max(24px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">
+          <InstallGuide inline />
+        </section>
+      )}
+      {reading && <MobileReference key={reading} page={reading} />}
+      <div
+        hidden={!!(reading || guide)}
+        className="[&[hidden]]:hidden! pointer-events-none relative mx-auto grid min-h-full max-w-[1100px] place-content-center justify-items-center phone:h-full phone:flex phone:flex-col phone:items-center phone:justify-start gap-6 px-[14px] py-5 short:gap-3 phone:pt-[max(14px,env(safe-area-inset-top))] phone:pb-[max(14px,env(safe-area-inset-bottom))] compact:gap-2 tablet:gap-8 desk:max-w-[1240px] desk:grid-cols-[minmax(0,1fr)_clamp(460px,40vw,520px)] desk:items-center desk:px-6 flat:grid-cols-[1fr_minmax(300px,1.6fr)] flat:items-center flat:py-3 [&>*]:pointer-events-auto"
+      >
+        <Showcase mobile={mobile} page={reference} />
         <div className="signboard grid w-[min(356px,calc(100vw-34px))] phone:relative phone:mb-auto phone:shrink-0 phone:w-[min(488px,calc(100vw-34px))] tablet:p-6 gap-2 rounded-[24px] border-2 border-ink p-3 text-center short:gap-1.5 phone:short:py-2 desk:w-full desk:px-[clamp(20px,2vw,32px)] desk:py-[clamp(16px,3dvh,32px)] desk:text-left flat:w-full">
           <OrientationControl className="phone:short:absolute phone:short:top-2 phone:short:right-3 phone:short:z-10 phone:short:has-[p]:rounded-xl phone:short:has-[p]:bg-ink phone:short:has-[p]:p-1 flat:absolute flat:top-[max(10px,env(safe-area-inset-top))] flat:left-[max(10px,env(safe-area-inset-left))] flat:z-20 flat:has-[p]:rounded-xl flat:has-[p]:bg-ink/95 flat:has-[p]:p-1">
             <div className="mx-auto w-fit rounded-full border-2 border-ink bg-linear-to-b from-[#2e594d] to-felt px-3 py-1 text-[11px] tracking-widest text-gold phone:short:hidden tablet:text-sm pointer-coarse:mx-0 desk:mx-0 desk:text-[14px] flat:hidden">

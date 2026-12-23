@@ -11,7 +11,7 @@ import {
   read,
   type Sheet,
 } from '../app/store';
-import { desktop, inlinePanel } from '../app/desktop';
+import { desktop } from '../app/desktop';
 import { addedCard } from './presentation';
 import { transfers, trading } from './transfers';
 import { brain, onlineView, rules, sessions, soloView } from './core';
@@ -83,7 +83,7 @@ export function startSolo(n: number, restored?: Session) {
   const table = soloView(solo, revealed);
   patch({ ...reset, table, solo, seats: n, round: read().round + 1, dealing, mode: 'solo' });
   if (!restored) vault.save(solo);
-  if (restored && solo.s.serial > 1 && solo.s.phase !== 'end')
+  if (restored && desktop.matches && solo.s.serial > 1 && solo.s.phase !== 'end')
     notify('已恢复上一局 · ' + n + ' 人桌');
   promptFor(table);
 }
@@ -152,7 +152,8 @@ function promptFor(table: View, previous?: View | null) {
     const impact = kind === 'placement' ? 370 : desktop.matches ? 720 : 380;
     return deferPrompt(table, kind, flight + impact);
   }
-  if (persistentTool(false) && !inlinePanel(kind, desktop.matches))
+  // On a phone, finish reading a deliberately opened tool before dealing into its space.
+  if (persistentTool(false) && !desktop.matches && kind !== 'finish' && kind !== 'placement')
     return deferPrompt(table, kind, 'untilClosed');
   open(kind);
 }

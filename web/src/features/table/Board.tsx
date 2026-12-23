@@ -2,6 +2,8 @@ import { Info, Layers, PawPrint } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import clsx from 'clsx';
 import { discardPose, discardTop, easeFlight, stackAngle } from './cardMotion';
+import { useLayoutMode } from '../../app/desktop';
+import { RevealNotice, ShownHands } from '../panels/SharedHands';
 import { DiscardSpread } from './DiscardSpread';
 import { TopCards } from './TopCards';
 import { usePeekReturn } from './usePeekReturn';
@@ -171,20 +173,29 @@ function Discard({ compact, expanded }: { compact: boolean; expanded: boolean })
 }
 
 function TableChoices({ action, placement }: { action: TableAction; placement?: PlacementExit }) {
+  const desk = useLayoutMode() === 'desk';
   switch (action) {
+    case 'reveal':
+      return (
+        <section className="max-h-full overflow-y-auto overscroll-contain px-3 text-sm leading-relaxed">
+          <RevealNotice inline />
+        </section>
+      );
+    case 'shown':
+      return <ShownHands />;
     case 'memory':
     case 'order':
-      return <TopCards mode={action} inline />;
+      return <TopCards mode={action} />;
     case 'placement':
       return <BombPlacement exit={placement} />;
     case 'reclaim':
-      return <ReclaimCards inline />;
+      return <ReclaimCards inline={desk} />;
     case 'wanted':
       return <WantedCards />;
     case 'reaction':
       return <ReactionDetails />;
     case 'hand':
-      return <HandCards inline />;
+      return <HandCards />;
   }
 }
 
@@ -196,14 +207,17 @@ export function Board({ action, placement }: { action?: TableAction; placement?:
   const peek = usePeekReturn();
   const choice = peek?.inlineWidth ? peek.mode : action;
   const spread = placement ? 'placement' : choice && choice !== 'out' ? choice : undefined;
+  // Only the desktop layout moves the piles apart for inline choices.
+  const desk = useLayoutMode() === 'desk';
   const slide = {
-    layout: true,
+    layout: desk,
     layoutDependency: spread,
     transition: { duration: 0.2, ease: easeFlight },
   };
   return (
     <section
       id="stage"
+      data-decision={spread}
       aria-label="牌桌"
       className="relative flex min-h-0 items-center justify-center"
     >
@@ -222,6 +236,8 @@ export function Board({ action, placement }: { action?: TableAction; placement?:
           <div
             key={placement?.serial ?? s.serial}
             id="tableChoices"
+            role="region"
+            aria-labelledby="current"
             inert={!!placement}
             className="absolute inset-0 flex min-w-0 items-center justify-center desk:relative desk:inset-auto"
           >

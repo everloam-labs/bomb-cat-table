@@ -28,7 +28,12 @@ export function VoiceMenu({ compact = false }: { compact?: boolean }) {
   );
   if (!joined) return trigger;
   return (
-    <Popup trigger={trigger} label="房间语音" className="modal-trim min-w-44 gap-2 p-3 text-sm">
+    <Popup
+      id="voice"
+      trigger={trigger}
+      label="房间语音"
+      className="modal-trim min-w-44 gap-2 p-3 text-sm"
+    >
       <Button size="compact" onClick={call.toggleMute}>
         {muted ? '打开麦克风' : '关闭麦克风'}
       </Button>

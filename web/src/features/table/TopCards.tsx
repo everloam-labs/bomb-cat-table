@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { motion, Reorder, useReducedMotion } from 'motion/react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import clsx from 'clsx';
+import { useLayoutMode } from '../../app/desktop';
 import { useGame, useTable } from '../../app/store';
 import { rules } from '../../game/core';
 import { stageOrder } from '../../game/selection';
@@ -10,7 +11,7 @@ import { RevealCard, useRevealedCount } from './RevealCard';
 
 export type Future = 'memory' | 'order';
 
-const row = 'flex gap-[clamp(14px,1.6vw,28px)]';
+const row = 'flex gap-[clamp(6px,2cqw,12px)] desk:gap-[clamp(14px,1.6vw,28px)]';
 const position = (i: number) => (i ? '第 ' + (i + 1) + ' 张' : '下一张');
 
 function Positions({ count, revealed }: { count: number; revealed: number }) {
@@ -43,7 +44,8 @@ function Positions({ count, revealed }: { count: number; revealed: number }) {
   );
 }
 
-export function TopCards({ mode, inline = false }: { mode: Future; inline?: boolean }) {
+export function TopCards({ mode }: { mode: Future }) {
+  const desk = useLayoutMode() === 'desk';
   const { s } = useTable();
   const cards = mode === 'memory' ? s.p[0].known : (s.pending?.top ?? []);
   const staged = useGame((x) => x.panels.find((p) => p.kind === 'order')?.order);
@@ -62,7 +64,7 @@ export function TopCards({ mode, inline = false }: { mode: Future; inline?: bool
   // slots in a single frame, so finish against the stationary row geometry.
   function settle(id: number, x: number) {
     const list = strip.current;
-    if (!list || !inline || !movable) return;
+    if (!list || !movable) return;
     const bounds = list.getBoundingClientRect();
     const width = list.children[0].clientWidth;
     const pitch = (bounds.width - width) / (order.length - 1);
@@ -108,14 +110,8 @@ export function TopCards({ mode, inline = false }: { mode: Future; inline?: bool
 
   return (
     <div id="topCards" data-peek="" role="group" aria-label="重排牌顶" className="relative">
-      {inline && <Positions revealed={revealed} count={order.length} />}
-      <Reorder.Group
-        ref={strip}
-        axis="x"
-        values={order}
-        onReorder={reorder}
-        className={inline ? row : 'mt-3 flex gap-2'}
-      >
+      <Positions revealed={revealed} count={order.length} />
+      <Reorder.Group ref={strip} axis="x" values={order} onReorder={reorder} className={row}>
         {order.map((id, i) => {
           const { type } = cards.find((c) => c.id === id)!;
           const name = rules.name(type);
@@ -123,8 +119,8 @@ export function TopCards({ mode, inline = false }: { mode: Future; inline?: bool
             <Reorder.Item
               value={id}
               key={id}
-              className={clsx('relative touch-none', inline ? 'w-(--stock)' : 'min-w-0 flex-1')}
-              tabIndex={inline ? -1 : undefined}
+              className="relative w-(--stock) touch-none"
+              tabIndex={-1}
               dragListener={movable}
               onDragStart={() => setPicked(undefined)}
               onDragEnd={(event, info) => {
@@ -132,47 +128,46 @@ export function TopCards({ mode, inline = false }: { mode: Future; inline?: bool
                 settle(id, 'clientX' in event ? event.clientX : info.point.x);
               }}
             >
-              {inline ? (
-                <button
-                  type="button"
-                  disabled={!movable}
-                  aria-pressed={picked === id}
-                  aria-label={position(i) + '，' + name}
-                  className="block w-full touch-none rounded-[8%] enabled:cursor-grab enabled:hover:brightness-105 enabled:active:cursor-grabbing"
-                  onClick={() => choose(i)}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-                    event.preventDefault();
-                    const to = i + (event.key === 'ArrowLeft' ? -1 : 1);
-                    if (to >= 0 && to < order.length) swap(i, to);
-                  }}
+              <button
+                type="button"
+                disabled={!movable}
+                aria-pressed={picked === id}
+                aria-label={position(i) + '，' + name}
+                className="block w-full touch-none rounded-[8%] enabled:cursor-grab enabled:hover:brightness-105 enabled:active:cursor-grabbing"
+                onClick={() => choose(i)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                  event.preventDefault();
+                  const to = i + (event.key === 'ArrowLeft' ? -1 : 1);
+                  if (to >= 0 && to < order.length) swap(i, to);
+                }}
+              >
+                <RevealCard revealed={revealed} type={type} index={i} selected={picked === id} />
+              </button>
+              {!desk && movable && (
+                <div
+                  className="mt-2 flex justify-center gap-0.5"
+                  onPointerDown={(e) => e.stopPropagation()}
                 >
-                  <RevealCard revealed={revealed} type={type} index={i} selected={picked === id} />
-                </button>
-              ) : (
-                <>
-                  <RevealCard revealed={revealed} type={type} index={i} inPlace />
-                  <div className="mt-3 flex justify-center gap-1">
-                    <Button
-                      size="compact"
-                      className="px-1.5!"
-                      disabled={!i}
-                      aria-label={name + ' 左移'}
-                      onClick={() => swap(i, i - 1)}
-                    >
-                      <ChevronLeft size={18} />
-                    </Button>
-                    <Button
-                      size="compact"
-                      className="px-1.5!"
-                      disabled={i === order.length - 1}
-                      aria-label={name + ' 右移'}
-                      onClick={() => swap(i, i + 1)}
-                    >
-                      <ChevronRight size={18} />
-                    </Button>
-                  </div>
-                </>
+                  <Button
+                    size="compact"
+                    className="h-10! w-[min(45%,42px)] px-0! flat:h-8!"
+                    disabled={!i}
+                    aria-label={name + ' 左移'}
+                    onClick={() => swap(i, i - 1)}
+                  >
+                    <ChevronLeft size={18} />
+                  </Button>
+                  <Button
+                    size="compact"
+                    className="h-10! w-[min(45%,42px)] px-0! flat:h-8!"
+                    disabled={i === order.length - 1}
+                    aria-label={name + ' 右移'}
+                    onClick={() => swap(i, i + 1)}
+                  >
+                    <ChevronRight size={18} />
+                  </Button>
+                </div>
               )}
             </Reorder.Item>
           );

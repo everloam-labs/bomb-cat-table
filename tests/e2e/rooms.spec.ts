@@ -1,4 +1,4 @@
-import { virtualMic } from './voice';
+import { leaveCall, virtualMic } from './voice';
 import { type Page } from '@playwright/test';
 import { test as base, expect } from './fixtures';
 declare global {
@@ -250,11 +250,7 @@ test('two browser WebRTC peers connect using virtual microphones, mute and hang 
       )
       .toBeGreaterThan(0);
   }
-  await page.locator('#roomMic').tap();
-  await page.getByRole('button', { name: '关闭麦克风' }).tap();
-  await expect(page.locator('#roomMic')).toHaveAttribute('aria-label', '已静音');
-  await page.getByRole('button', { name: '退出语音' }).tap();
-  await expect(page.locator('#roomMic')).toHaveAttribute('aria-label', '加入语音');
+  await leaveCall(page, 'lobby', true);
   await expect
     .poll(() =>
       guest.evaluate(
@@ -292,9 +288,7 @@ test(
     expect(await preference()).toEqual(['on', '0.25']);
     await shortcut.tap();
     await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '语音中');
-    await page.locator('#micBtn').tap();
-    await page.getByRole('button', { name: '退出语音' }).tap();
-    await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '加入语音');
+    await leaveCall(page, 'table');
     expect(await preference()).toEqual(['off', '0.25']);
   },
 );

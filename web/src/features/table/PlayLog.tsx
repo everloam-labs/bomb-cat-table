@@ -142,7 +142,7 @@ const LogRow = memo(function LogRow({
   );
 });
 
-export function PlayLog() {
+export const PlayLog = memo(function PlayLog() {
   const tokens = useLogTokens();
   const { s } = useTable();
   const incoming = useGame((x) => x.incoming);
@@ -196,4 +196,4 @@ export function PlayLog() {
       </ol>
     </div>
   );
-}
+});

@@ -1,7 +1,7 @@
 import { DismissableLayer } from '@radix-ui/react-dismissable-layer';
 import * as Popover from '@radix-ui/react-popover';
 import clsx from 'clsx';
-import { useRef, useState, type RefObject } from 'react';
+import { memo, useRef, useState, type RefObject } from 'react';
 import {
   BookOpen,
   ChevronLeft,
@@ -52,7 +52,7 @@ function Dropdown({ tool, title, slim, listMounted, backToList }: Reader) {
   const card = useGame((x) => x.tool?.card);
   const reduced = useReducedMotion();
   const scroll =
-    'min-h-0 overflow-y-auto overscroll-contain px-3 py-2 text-sm leading-relaxed focus-visible:-outline-offset-4 desk:px-4 desk:py-3 flat:py-1 [scrollbar-color:var(--color-gold)_transparent] [scrollbar-width:thin]';
+    'min-h-0 overflow-y-auto overscroll-contain px-3 py-2 text-sm leading-relaxed focus-visible:-outline-offset-4 desk:px-4 desk:py-3 flat:py-1 compact:py-1 [scrollbar-color:var(--color-gold)_transparent] [scrollbar-width:thin]';
   return (
     <motion.div
       initial={reduced ? false : { opacity: 0, y: -7 }}
@@ -121,6 +121,7 @@ function Dropdown({ tool, title, slim, listMounted, backToList }: Reader) {
           )}
         >
           <div
+            data-reference-face=""
             className={clsx(
               'shrink-0',
               slim
@@ -148,21 +149,18 @@ function ToolPanel({
   title: string;
   nav: RefObject<HTMLElement | null>;
 }) {
-  const cardAnchor = useRef<HTMLSpanElement>(null);
   const showingCard = useGame((x) => !!x.tool?.card);
   const reviewing = useGame((x) => x.panels[0]?.kind === 'finish');
   const layout = useLayoutMode();
-  const slim = showingCard && layout !== 'desk' && !reviewing;
   const followsSelection = useGame((x) => !!x.tool?.card && x.tool.followsSelection);
-  // A selected card has a fixed place in the grid. The full catalog and tools
-  // still float so that they can flip or shift near a viewport edge.
+  // Keep a catalog and its scroll position mounted through card details and results.
   const [listMounted, setListMounted] = useState(!showingCard);
-  const pinned = layout !== 'flat' && !reviewing && followsSelection && !listMounted;
+  const slim = showingCard && layout !== 'desk' && !listMounted && !reviewing;
+  const pinned = !reviewing && followsSelection && !listMounted;
   function backToList() {
     setListMounted(true);
     patch({ tool: { kind: 'codex' } });
   }
-  const belowDeck = slim && layout === 'flat';
   const panel = {
     role: 'region',
     id: 'tableDropdown',
@@ -178,10 +176,8 @@ function ToolPanel({
       if (target instanceof Element && target.closest('#arena :is(button, input, nav, #hand)'))
         event.preventDefault();
     },
-    className: clsx(
+    className:
       'table-dropdown z-35 flex flex-col overflow-hidden rounded-2xl border border-gold/60 bg-linear-to-b from-[#264b3d] to-[#152920] text-cream shadow-2xl outline-none',
-      pinned && slim && 'absolute top-1 right-[max(10px,env(safe-area-inset-right))] row-start-2',
-    ),
     children: (
       <Dropdown
         tool={tool}
@@ -192,30 +188,32 @@ function ToolPanel({
       />
     ),
   };
+  if (layout !== 'desk') {
+    return (
+      <DismissableLayer
+        {...panel}
+        data-felt-tool={slim ? undefined : ''}
+        className={clsx(slim ? 'felt-summary' : 'felt-tool', 'flex flex-col justify-center')}
+        onDismiss={() => patch({ tool: undefined })}
+      />
+    );
+  }
   if (pinned) {
-    const preview = <DismissableLayer {...panel} onDismiss={() => patch({ tool: undefined })} />;
-    return slim ? (
-      preview
-    ) : (
-      <div className="table-pinned absolute z-35 will-change-transform">{preview}</div>
+    return (
+      <div className="table-pinned absolute z-35 will-change-transform">
+        <DismissableLayer {...panel} onDismiss={() => patch({ tool: undefined })} />
+      </div>
     );
   }
   return (
     <>
-      <Popover.Anchor virtualRef={slim ? cardAnchor : nav} />
-      {slim && (
-        <span
-          aria-hidden
-          ref={cardAnchor}
-          className="pointer-events-none absolute top-0 right-2 row-start-2 size-px flat:top-auto flat:bottom-[env(safe-area-inset-bottom)] flat:left-[max(8px,env(safe-area-inset-left))] flat:row-start-3"
-        />
-      )}
+      <Popover.Anchor virtualRef={nav} />
       <Popover.Content
         {...panel}
-        side={belowDeck ? 'top' : 'bottom'}
-        align={belowDeck ? 'start' : 'end'}
-        sideOffset={slim ? 3 : 7}
-        collisionPadding={belowDeck ? 4 : 10}
+        side="bottom"
+        align="end"
+        sideOffset={7}
+        collisionPadding={10}
         onOpenAutoFocus={(event) => {
           if (!nav.current?.querySelector(':focus-visible')) event.preventDefault();
         }}
@@ -224,7 +222,7 @@ function ToolPanel({
   );
 }
 
-export function TableNav() {
+export const TableNav = memo(function TableNav() {
   const online = useGame((x) => !!x.room);
   const speed = useGame((x) => (x.fast ? 4 : x.speed));
   const tool = useGame((x) => x.tool?.kind);
@@ -282,4 +280,4 @@ export function TableNav() {
       )}
     </Popover.Root>
   );
-}
+});

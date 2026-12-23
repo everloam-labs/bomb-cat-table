@@ -20,7 +20,10 @@ export const call = createCall({
     (read().link === 'reconnecting' && msg.type === 'rtc_state' && msg.joined) || read().send(msg),
   onState: (state) => {
     duck(state.joined);
-    patch({ call: state });
+    patch({
+      call: state,
+      ...(!state.joined && read().tool?.kind === 'voice' && { tool: undefined }),
+    });
   },
   onNotice: notify,
   onSpeaking: (seats) => patch({ speaking: seats }),

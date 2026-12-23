@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useLayoutMode } from '../../app/desktop';
 import { trading } from '../../game/transfers';
 import { useGame } from '../../app/store';
 import { Button } from '../../ui/Button';
@@ -34,6 +35,8 @@ export function ActionBar({ primary, tone = 'gold', left, right, hint }: BarProp
   const busy = useGame(
     (x) => trading(x.transfer) || x.waiting || x.paused || (!!x.room && x.link !== 'open'),
   );
+  const inline = useLayoutMode() !== 'desk';
+  const notice = useGame((x) => (inline ? x.toast : ''));
   const passive = !primary && !left && !right;
   const empty = passive && hint == null;
   function item(action: Action, main = false) {
@@ -69,7 +72,11 @@ export function ActionBar({ primary, tone = 'gold', left, right, hint }: BarProp
         id="hintline"
         className="flex w-full items-center justify-center text-center font-semibold text-[#e1ccb2]"
       >
-        {empty ? (
+        {notice ? (
+          <span role="status" className="line-clamp-2 max-w-full text-gold">
+            {notice}
+          </span>
+        ) : empty ? (
           <span aria-hidden className="h-lh" />
         ) : passive ? (
           <span className="-translate-y-6 flat:-translate-y-4">{hint}</span>
