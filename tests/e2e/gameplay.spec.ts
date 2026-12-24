@@ -1,5 +1,15 @@
 import { dragAcross } from './touch';
-import { test, expect, restore, sessions, lastMoves, handCard, tapCard, load } from './fixtures';
+import {
+  test,
+  expect,
+  restore,
+  sessions,
+  lastMoves,
+  handCard,
+  tapCard,
+  load,
+  resizeWithOpenHand,
+} from './fixtures';
 
 test('select, inspect, cancel and play a targeted pair without accidental draws', async ({
   page,
@@ -149,7 +159,7 @@ test('older eight-card sessions restore with an expandable hand', async ({ page 
   const game = sessions.resume(JSON.stringify({ n: 4, v: 2, seed: 9, moves: [] }))!;
   await load(page, game);
   await expect(page.locator('[data-hand-id]')).toHaveCount(8);
-  await page.locator('#spread').tap();
+  await resizeWithOpenHand(page);
   await expect(page.locator('#stage #tableChoices').locator('[data-type]')).toHaveCount(8);
   await page.locator('#stage #tableChoices').locator('button:has([data-type])').first().tap();
   await page.getByRole('button', { name: '收起手牌' }).tap();

@@ -6,6 +6,7 @@ const { QUIPS, deckCountSummary } = require('../../shared/card-meta.js');
 
 for (const [width, height] of [
   [1366, 768],
+  [390, 844],
   [844, 390],
   [568, 320],
 ]) {
@@ -26,22 +27,25 @@ for (const [width, height] of [
   );
 }
 
-test('the touch instructions are separate from help, which only selects a legal combination', async ({
+test('touch instructions stay in the lobby and help only selects a legal combination', async ({
   page,
 }) => {
   await page.goto('/');
   await expect(page.getByText(/点牌选中.*上滑直接出/)).toBeVisible();
   const game = await restore(page, 7, '', 4);
   const selected = page.locator('[data-hand-id][aria-pressed=true]');
-  await page
-    .locator('#hintline')
-    .getByText(/点牌选中/)
-    .tap();
+  const controls = page.getByRole('region', { name: '我的操作区' });
+  await expect(controls).not.toContainText(/点牌堆|向下拖动|点牌选中|上滑直接出/);
+  await expect(controls.locator('img[src*="/avatar"], #bgmBtn')).toHaveCount(0);
+  await expect(controls.locator('#spread')).toHaveCount(0);
+  await expect(controls.getByRole('button', { name: '摸牌' })).toBeEnabled();
   await expect(selected).toHaveCount(0);
   const help = page.getByRole('button', { name: '帮我选牌' });
   await expect(help).toHaveText('帮我选牌');
   await help.tap();
   await expect(selected).toHaveCount(2);
+  await expect(controls.locator('#play')).toHaveText('出牌 ×2');
+  await expect(controls.locator('#draw')).toBeEnabled();
   const actual = await selected.evaluateAll((els) =>
     els.map((el) => Number(el.getAttribute('data-hand-id'))),
   );
@@ -140,4 +144,40 @@ test('a compact preview leaves the piles, seats, log and actions accessible thro
   await page.locator('#seat-7').tap();
   await expect(page.locator('#play')).toBeEnabled();
   expect(await lastMoves(page)).toEqual([]);
+});
+
+test('releasing the previous turn’s button cannot draw when my turn starts', async ({ page }) => {
+  const room = await privateRoom(page, 3);
+  const view = page.getByRole('button', { name: '查看手牌' });
+  const rect = (await view.boundingBox())!;
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  room.draw();
+  const draw = page.locator('#commands button#draw');
+  await expect(draw).toBeEnabled();
+  const turn = room.snapshot().state!;
+  await page.mouse.up();
+  await expect(page.locator('#hand [aria-pressed=true], #tableChoices')).toHaveCount(0);
+  await expect(draw).toBeEnabled();
+  expect(room.snapshot().state!.serial).toBe(turn.serial);
+  await draw.tap();
+  await expect.poll(() => room.snapshot().state!.serial).toBe(turn.serial + 1);
+});
+
+test('a bot passing the same reaction cannot turn a held press into a veto', async ({ page }) => {
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+  const game = await restore(page, 12, 'db', 3);
+  const view = page.getByRole('button', { name: '查看手牌' });
+  const rect = (await view.boundingBox())!;
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await page.clock.runFor(1000);
+  const veto = page.getByRole('button', { name: '否决', exact: true });
+  await expect(veto).toBeEnabled();
+  await page.mouse.up();
+  await expect(veto).toBeEnabled();
+  expect(game.advanceBots()).toBe(true);
+  expect(await lastMoves(page)).toEqual(JSON.parse(game.snapshot()).moves);
 });

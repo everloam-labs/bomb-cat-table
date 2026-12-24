@@ -210,7 +210,11 @@ export function Flights({ returningBomb }: { returningBomb: boolean }) {
   }, [dealing, paused, reduced, returningBomb, s, speed, selection, table]);
   if (!plan || paused || reduced) return null;
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-30 overflow-hidden">
+    <div
+      data-flight-layer=""
+      aria-hidden
+      className="pointer-events-none fixed inset-0 z-30 overflow-hidden"
+    >
       {preview && (
         <CoveredPreview
           key={preview.serial}

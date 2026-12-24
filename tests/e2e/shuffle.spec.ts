@@ -101,3 +101,16 @@ test('reduced motion resolves a full shuffle without covering the stock', async 
   ).toBe(0);
   await expect(page.locator('#stock')).toBeEnabled();
 });
+
+test('a mobile picker hides an ongoing shuffle without interrupting it', async ({ page }) => {
+  await shuffle(page);
+  const packets = page.locator('[data-flight=shuffle]');
+  await expect(packets.first()).toBeVisible();
+  await page.locator('#faceBtn').tap();
+  await expect(page.locator('#faces')).toBeVisible();
+  await expect(packets.first()).toHaveCSS('visibility', 'hidden');
+  await expect(packets).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#stock')).toBeVisible();
+  await expect(page.locator('#draw')).toBeEnabled();
+});

@@ -42,9 +42,7 @@
 }
 #stage :is(.pile:has(#stock), [data-public-hands], .defuse-notice),
 .play-log {
-  transition:
-    opacity 0.16s,
-    visibility 0.16s;
+  transition: var(--pile-transition, opacity 0.16s, visibility 0.16s);
 }
 #stage:has([data-discard-spread]) :is(.pile:has(#stock), [data-public-hands], .defuse-notice),
 #stage:has([data-discard-spread]) + .play-log {

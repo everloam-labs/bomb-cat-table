@@ -22,7 +22,7 @@ import { InstallGuide, PwaLobbyBar } from '../panels/InstallGuide';
 function Solo() {
   const n = useGame((x) => x.seats);
   return (
-    <div className="grid gap-2.5 short:gap-1.5 tablet:gap-3.5">
+    <div className="grid h-full content-between gap-2.5 short:gap-1.5 tablet:gap-3.5">
       <Seats value={n} onSelect={(seats) => patch({ seats })} id="lobbySeats" />
       <Roster variant="lobby" count={n} />
       <div className="flex items-center justify-center gap-[5%]">
@@ -107,6 +107,8 @@ function Dock({ reference }: { reference?: ReferencePage }) {
   );
 }
 
+const modePanel = 'col-start-1 row-start-1 min-w-0 data-[state=inactive]:invisible';
+
 export function Lobby({ reference }: { reference?: ReferencePage }) {
   const mobile = useLayoutMode() !== 'desk';
   const installing = useGame((x) => x.panels.at(-1)?.kind === 'install');
@@ -130,7 +132,7 @@ export function Lobby({ reference }: { reference?: ReferencePage }) {
       {reading && <MobileReference key={reading} page={reading} />}
       <div
         hidden={!!(reading || guide)}
-        className="[&[hidden]]:hidden! pointer-events-none relative mx-auto grid min-h-full max-w-[1100px] place-content-center justify-items-center phone:h-full phone:flex phone:flex-col phone:items-center phone:justify-start gap-6 px-[14px] py-5 short:gap-3 phone:pt-[max(14px,env(safe-area-inset-top))] phone:pb-[max(14px,env(safe-area-inset-bottom))] compact:gap-2 tablet:gap-8 desk:max-w-[1240px] desk:grid-cols-[minmax(0,1fr)_clamp(460px,40vw,520px)] desk:items-center desk:px-6 flat:grid-cols-[1fr_minmax(300px,1.6fr)] flat:items-center flat:py-3 [&>*]:pointer-events-auto"
+        className="[&[hidden]]:hidden! pointer-events-none relative mx-auto grid min-h-full max-w-[1100px] place-content-center justify-items-center phone:h-full phone:flex phone:flex-col phone:items-center phone:justify-start gap-6 px-[14px] py-5 short:gap-3 phone:pt-[max(14px,env(safe-area-inset-top))] phone:pb-[max(14px,env(safe-area-inset-bottom))] compact:gap-2 tablet:gap-8 desk:max-w-[1240px] desk:grid-cols-[minmax(0,1fr)_clamp(460px,40vw,520px)] desk:items-center desk:px-6 desk:short:py-3 flat:grid-cols-[1fr_minmax(300px,1.6fr)] flat:items-center flat:py-2 [&>*]:pointer-events-auto"
       >
         <Showcase mobile={mobile} page={reference} />
         <div className="signboard grid w-[min(356px,calc(100vw-34px))] phone:relative phone:mb-auto phone:shrink-0 phone:w-[min(488px,calc(100vw-34px))] tablet:p-6 gap-2 rounded-[24px] border-2 border-ink p-3 text-center short:gap-1.5 phone:short:py-2 desk:w-full desk:px-[clamp(20px,2vw,32px)] desk:py-[clamp(16px,3dvh,32px)] desk:text-left flat:w-full">
@@ -172,12 +174,27 @@ export function Lobby({ reference }: { reference?: ReferencePage }) {
                 </Tabs.Trigger>
               ))}
             </Tabs.List>
-            <Tabs.Content value="solo">
-              <Solo />
-            </Tabs.Content>
-            <Tabs.Content value="online">
-              <Friends />
-            </Tabs.Content>
+            {/* Share the taller panel's space until the room takes over the lobby. */}
+            <div className="grid grid-cols-1">
+              <Tabs.Content
+                value="solo"
+                aria-labelledby="tabSolo"
+                forceMount={inRoom ? undefined : true}
+                inert={mode !== 'solo'}
+                className={modePanel}
+              >
+                <Solo />
+              </Tabs.Content>
+              <Tabs.Content
+                value="online"
+                aria-labelledby="tabOnline"
+                forceMount
+                inert={mode !== 'online'}
+                className={modePanel}
+              >
+                <Friends />
+              </Tabs.Content>
+            </div>
           </Tabs.Root>
           {!inRoom && <Dock reference={reference} />}
           {!inRoom && <PwaLobbyBar />}

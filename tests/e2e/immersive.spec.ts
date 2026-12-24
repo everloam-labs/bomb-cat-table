@@ -1,5 +1,15 @@
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, sessions, restore, load, lastMoves, tapCard, revealTools } from './fixtures';
+import {
+  test,
+  expect,
+  sessions,
+  restore,
+  load,
+  lastMoves,
+  tapCard,
+  revealTools,
+  resizeWithOpenHand,
+} from './fixtures';
 
 const rules: { keys: string[] } = require('../../dist/engine.js');
 
@@ -117,7 +127,7 @@ test('portrait felt fits twelve cards and preserves their order when rotated', a
   const types = (faces: Locator) =>
     faces.evaluateAll((els) => els.map((el) => el.getAttribute('data-type')));
   const order = await types(page.locator('#hand [data-type]'));
-  await page.locator('#spread').tap();
+  await resizeWithOpenHand(page);
   const spread = page.getByRole('group', { name: '展开的手牌' });
   const cards = spread.locator('[data-type]');
   await expect(cards).toHaveCount(12);
@@ -139,7 +149,7 @@ test('a long hand folds without discarding its draft or playing any card', async
   const count = await cards.count();
   expect(count).toBeGreaterThan(6);
   const before = await lastMoves(page);
-  await page.locator('#spread').tap();
+  await resizeWithOpenHand(page);
   const spread = page.getByRole('group', { name: '展开的手牌' });
   await expect(spread.locator('[data-type]')).toHaveCount(count);
   for (const size of [narrow, landscape, phone]) {
@@ -200,7 +210,8 @@ for (const size of [narrow, landscape]) {
       await expect(faces.locator('button').last()).toBeInViewport({ ratio: 0.97 });
       await page.goBack();
       await expect(faces).toHaveCount(0);
-      await page.locator('[data-tool=game]').tap();
+      await revealTools(page);
+      await page.getByRole('button', { name: '牌局设置' }).tap();
       const settings = page.locator('#arena > #tableDropdown[data-felt-tool]');
       const showGuide = settings.getByRole('button', { name: '装到桌面', exact: true });
       await expect(showGuide).toBeInViewport({ ratio: 0.98 });
@@ -268,7 +279,7 @@ test('expanding and changing a gift never gives away the original choice', async
   const before = await lastMoves(page);
   const gift = game.s.p[0].h.find((c) => c.type === 'shuffle')!;
   await tapCard(page, 'defuse');
-  await page.locator('#spread').tap();
+  await resizeWithOpenHand(page);
   await onFelt(page, 'hand');
   const hand = page.getByRole('group', { name: '展开的手牌' });
   await expect(page.locator('[data-target-line]')).toBeHidden();

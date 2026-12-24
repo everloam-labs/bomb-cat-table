@@ -79,5 +79,10 @@
     "decision": "keep",
     "hash": "2e6a9e9e0a6400e5bf831c5d93b89337bf6e0efea3d45e0df11d57ecca656ba6",
     "reason": "同一个可控场景与时钟检查牌桌按需重绘、触摸区域和画布释放。长手牌的 90 次横移要同时核对前后印刷次数、卡片编号和画布面积，保留在这组渲染测试中。下拉手势和盲抽选择另由 minigame-pull 验证。"
+  },
+  "tests/e2e/immersive.spec.ts": {
+    "decision": "keep",
+    "hash": "8f90f7958f7eda2e699c5e17b60c5eaf4ff2578f8b067385ce4e25cffa567696",
+    "reason": "这些用例共同验证在牌桌内查看和操作内容时不会弹出模态窗口。保留整组用例共用的挂载监听和桌面区域断言，跨尺寸展开手牌的步骤已提取到 fixtures.ts，供手牌可见性和旧存档回归复用。"
   }
 }

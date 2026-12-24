@@ -109,9 +109,10 @@ for (const [width, height, n] of [
 }
 
 test(
-  'the music shortcut and menu share one saved switch without changing other tracks',
+  'the desktop music shortcut and menu share one saved switch without changing other tracks',
   { tag: '@music-controls' },
   async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 850 });
     await restore(page, 7, '', 3);
     const shortcut = page.getByRole('button', { name: '背景音乐', exact: true });
     await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
@@ -157,6 +158,7 @@ test('opening and restarting reserve the controls until the deal finishes', asyn
   };
   await page.locator('#lobbyStart').tap();
   await checkOpening();
+  await revealTools(page);
   await page.getByRole('button', { name: '牌局设置' }).tap();
   await page.getByText('换人数').tap();
   await page.getByRole('button', { name: /开始 .* 人局/ }).tap();

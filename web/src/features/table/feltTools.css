@@ -2,7 +2,15 @@
    left in place for any card still travelling when the tool opens. */
 @media (width < 900px), (height < 600px) {
   .table-scene:has(> [data-felt-tool], > .felt-summary details[open])
-    :is(#stage > *, .play-log, [data-target-line], #results [data-round-content]) {
+    :is(
+      #stage > *,
+      .play-log,
+      [data-target-line],
+      [data-flight-layer],
+      #results [data-round-content]
+    ) {
+    /* Cancel even an in-progress discard fade on the nested stock and the log. */
+    --pile-transition: none;
     visibility: hidden;
     pointer-events: none;
   }

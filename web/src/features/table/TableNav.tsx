@@ -17,6 +17,7 @@ import { useLayoutMode } from '../../app/desktop';
 import { patch, useGame, type TableTool } from '../../app/store';
 import { rules } from '../../game/core';
 import { inspect } from '../../game/selection';
+import { TableToolStrip } from './TableToolStrip';
 import { Button } from '../../ui/Button';
 import { CardView } from '../../ui/CardView';
 import { CardDescription, CodexCards } from '../panels/CodexCards';
@@ -174,7 +175,10 @@ function ToolPanel({
     onInteractOutside: (event: Event) => {
       // Let the same press play a card or switch tools. Bare felt dismisses the dropdown.
       const target = event.target;
-      if (target instanceof Element && target.closest('#arena :is(button, input, nav, #hand)'))
+      if (
+        target instanceof Element &&
+        (!target.isConnected || target.closest('#arena :is(button, input, nav, #hand)'))
+      )
         event.preventDefault();
     },
     className:
@@ -193,6 +197,7 @@ function ToolPanel({
     return (
       <DismissableLayer
         {...panel}
+        deferPointerDownOutside
         data-felt-tool={slim ? undefined : ''}
         className={clsx(slim ? 'felt-summary' : 'felt-tool', 'flex flex-col justify-center')}
         onDismiss={() => patch({ tool: undefined })}
@@ -224,8 +229,6 @@ function ToolPanel({
 }
 
 export const TableNav = memo(function TableNav() {
-  const layout = useLayoutMode();
-  const turn = useGame((x) => (layout !== 'desk' ? x.table?.s.turn : undefined));
   const online = useGame((x) => !!x.room);
   const speed = useGame((x) => (x.fast ? 4 : x.speed));
   const tool = useGame((x) => x.tool?.kind);
@@ -252,12 +255,7 @@ export const TableNav = memo(function TableNav() {
         if (!open) patch({ tool: undefined });
       }}
     >
-      <nav
-        ref={nav}
-        aria-label="牌桌设置"
-        data-folded={layout !== 'desk' && !current ? '' : undefined}
-        className="table-nav absolute z-20 flex items-center rounded-2xl border border-gold/50 bg-ink/95 p-0.5 shadow-lg"
-      >
+      <TableToolStrip nav={nav} active={!!current}>
         {items.map(({ key, icon: Icon, name, title }) => (
           <Button
             key={key}
@@ -271,23 +269,14 @@ export const TableNav = memo(function TableNav() {
             onClick={() => patch({ tool: tool === key ? undefined : { kind: key } })}
             className="h-9 phone:h-[41px] tablet:h-11 w-(--tool-button) flex-col gap-0.5! rounded-xl border-0! bg-transparent! text-xs leading-none shadow-none! hover:bg-white/10! aria-expanded:bg-gold! aria-expanded:text-ink! desk:w-auto desk:flex-row desk:gap-1.5! desk:px-3 desk:text-sm flat:size-8"
           >
-            {key === 'game' && turn && !current ? (
-              <span className="flex items-center gap-2 px-2 text-sm font-bold whitespace-nowrap text-gold flat:text-xs">
-                第 {turn} 回合
-                <Icon aria-hidden size={17} />
-              </span>
-            ) : (
-              <>
-                <Icon aria-hidden className="size-[17px] desk:size-[18px]" />
-                <span className="flat:hidden">{name}</span>
-              </>
-            )}
+            <Icon aria-hidden className="size-[17px] desk:size-[18px]" />
+            <span className="flat:hidden">{name}</span>
             {key === 'speed' && (
               <span className="hidden text-xs opacity-80 desk:inline">{speed}×</span>
             )}
           </Button>
         ))}
-      </nav>
+      </TableToolStrip>
       {current && (
         <ToolPanel key={current.key} tool={current.key} title={current.title} nav={nav} />
       )}

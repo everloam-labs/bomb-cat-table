@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, lastMoves, restore, tapCard, test } from './fixtures';
+import { expect, lastMoves, restore, revealTools, tapCard, test } from './fixtures';
 
 const portrait = { width: 390, height: 844 };
 const landscape = { width: 844, height: 390 };
@@ -72,6 +72,7 @@ test('landscape from the lobby carries into a game and can be released there', a
   await expect(page.getByText('请横握手机')).toHaveCount(0);
   await expect(button(page, '恢复自动')).toBeInViewport();
   await page.locator('#lobbyStart').tap();
+  await revealTools(page);
   await button(page, '牌局设置').tap();
   await checkControls(page, ['换人数', '返回主页']);
   await button(page, '恢复自动').tap();
@@ -89,6 +90,7 @@ test('turning manually keeps a selected card and follows both directions', async
   await device(page, 'missing');
   await restore(page, 22);
   await tapCard(page, 'soda');
+  await revealTools(page);
   await button(page, '牌局设置').tap();
   await button(page, '横屏玩').tap();
   await expect(page.getByText('请横握手机')).toBeVisible();
@@ -111,6 +113,7 @@ test('rejected locks unwind fullscreen and leave start playable', async ({ page 
   expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
   await page.locator('#lobbyStart').tap();
   await expect(page.locator('#draw')).toBeEnabled();
+  await revealTools(page);
   await button(page, '牌局设置').tap();
   await expect(button(page, '横屏玩')).toBeVisible();
 });
@@ -126,6 +129,7 @@ test('rotating in a live room keeps the room, cards and turn', async ({ page }) 
   await expect(hand.first()).toBeVisible();
   const cards = () => hand.evaluateAll((els) => els.map((el) => el.getAttribute('data-hand-id')));
   const before = await cards();
+  await revealTools(page);
   await button(page, '房间设置').tap();
   await button(page, '横屏玩').tap();
   await checkControls(page, ['复制邀请链接', '离开房间']);
