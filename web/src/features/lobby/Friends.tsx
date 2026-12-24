@@ -27,26 +27,28 @@ export function Friends() {
   if (room) return <Lounge />;
   return (
     <form
-      className="grid gap-2 text-left text-xs"
+      className="grid h-full content-between gap-2 text-left text-xs flat:gap-1.5"
       onSubmit={(e) => {
         e.preventDefault();
         if (!busy) join(code, nick);
       }}
     >
-      <label htmlFor="nickInput">你的昵称</label>
-      <input
-        id="nickInput"
-        className={field}
-        autoComplete="nickname"
-        placeholder="输入昵称（如 阿亮）"
-        value={nick}
-        maxLength={12}
-        onChange={(e) => setNick(e.target.value)}
-      />
+      <div className="grid items-center gap-2 phone:short:grid-cols-[auto_1fr] flat:grid-cols-[auto_1fr]">
+        <label htmlFor="nickInput">你的昵称</label>
+        <input
+          id="nickInput"
+          className={field}
+          autoComplete="nickname"
+          placeholder="输入昵称（如 阿亮）"
+          value={nick}
+          maxLength={12}
+          onChange={(e) => setNick(e.target.value)}
+        />
+      </div>
       <Button
         id="createRoomBtn"
         tone="gold"
-        className="mb-1"
+        className="mb-1 phone:short:mb-0 flat:mb-0"
         onClick={() => void createRoom(nick)}
         disabled={busy}
       >
@@ -80,7 +82,13 @@ export function Friends() {
           加入房间
         </Button>
       </div>
-      <p role="status" className={clsx('py-1 text-center', error ? 'text-gold' : 'text-cream/75')}>
+      <p
+        role="status"
+        className={clsx(
+          'py-1 text-center phone:short:py-0 flat:py-0',
+          error ? 'text-gold' : 'text-cream/75',
+        )}
+      >
         {busy ? '正在连接牌桌…' : (error ?? '发链接给朋友免登录直接入座，空位可由电脑补齐。')}
       </p>
       {busy && (
