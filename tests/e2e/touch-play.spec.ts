@@ -9,6 +9,7 @@ import {
   tapCard,
   revealTools,
 } from './fixtures';
+import { privateRoom } from './private-room';
 import { centerOf, dragAcross } from './touch';
 
 test('the round marker is the only tool at rest, and pulling the actual stock draws once', async ({
@@ -19,7 +20,7 @@ test('the round marker is the only tool at rest, and pulling the actual stock dr
   const tools = page.getByRole('navigation', { name: '牌桌设置' });
   await expect(tools.getByRole('button')).toHaveCount(1);
   await expect(tools).toContainText('第 1 回合');
-  await expect(page.locator('#commands button')).toHaveCount(0);
+  await expect(page.locator('#commands button#draw')).toHaveText('摸牌');
   const pile = page.locator('#stock');
   const start = await centerOf(pile);
   const end = { x: start.x + 28, y: start.y + 108 };
@@ -56,18 +57,16 @@ test('a quick tap on a highlighted seat stages a private target without playing 
   ]);
 });
 
-test('the avatar opens the current four cards, and selecting a card keeps it private', async ({
+test('the mobile rail stays directly selectable without a separate hand button', async ({
   page,
 }) => {
   await restore(page, 42, '', 4);
-  await page.locator('#self').tap();
-  const hand = page.getByRole('group', { name: '展开的手牌' });
-  await expect(hand.locator('[data-type]')).toHaveCount(4);
-  await hand.getByRole('button').first().tap();
-  await page.getByRole('button', { name: '收起手牌' }).tap();
+  await expect(page.locator('#hand [data-hand-id]')).toHaveCount(4);
+  await tapCard(page, 'reverse');
+  await expect(page.locator('#spread, #tableChoices')).toHaveCount(0);
+  await expect(page.locator('#play')).toBeEnabled();
   await expect(page.locator('#hand [aria-pressed=true]')).toHaveCount(1);
   expect(await lastMoves(page)).toEqual([]);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 for (const reduced of [false, true]) {
@@ -246,21 +245,22 @@ for (const reduced of [false, true]) {
   );
 }
 
-test('the same avatar, the felt, and a downward pull fold the hand without playing', async ({
+test('the waiting hand closes by button, felt or downward pull without playing', async ({
   page,
   browserName,
 }) => {
-  await restore(page, 42, '', 4);
-  const avatar = page.locator('#self #spread');
+  const room = await privateRoom(page, 3);
+  const before = room.snapshot().state!.serial;
+  const spread = page.getByRole('button', { name: '查看手牌' });
   const hand = page.getByRole('group', { name: '展开的手牌' });
-  await avatar.tap();
-  await hand.getByRole('button').first().tap();
-  await avatar.tap();
+  await spread.tap();
+  await expect(page.locator('#spread')).toHaveCount(0);
+  await page.getByRole('button', { name: '收起手牌' }).tap();
   await expect(hand).toHaveCount(0);
-  await avatar.tap();
+  await spread.tap();
   await page.locator('#tableChoices').tap({ position: { x: 5, y: 5 } });
   await expect(hand).toHaveCount(0);
-  await avatar.tap();
+  await spread.tap();
   const p = await centerOf(hand.getByRole('button').first());
   const to = { ...p, y: p.y + 98 };
   await dragAcross(page, p, { ...p, y: p.y + 30 });
@@ -268,8 +268,8 @@ test('the same avatar, the felt, and a downward pull fold the hand without playi
   await expect(hand).toBeVisible();
   await dragAcross(page, p, to);
   await expect(hand).toHaveCount(0);
-  await expect(page.locator('#hand [aria-pressed=true]')).toHaveCount(1);
-  expect(await lastMoves(page)).toEqual([]);
+  await expect(page.locator('#hand [aria-pressed=true]')).toHaveCount(0);
+  expect(room.snapshot().state!.serial).toBe(before);
 });
 
 test('dropping a gift requires the requesting seat, not a swipe across the felt', async ({

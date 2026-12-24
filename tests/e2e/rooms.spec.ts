@@ -273,9 +273,12 @@ test(
     expect(await page.evaluate(() => localStorage.getItem('miao.bgmVol'))).toBeNull();
     await page.locator('#startRoomBtn').tap();
     await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '语音中');
+    await expect(page.locator('#bgmBtn')).toHaveCount(0);
     await revealTools(page);
-    await page.getByRole('button', { name: '声音设置' }).tap();
-    await page.getByRole('button', { name: '背景音乐开关' }).tap();
+    const settings = page.getByRole('button', { name: '声音设置' });
+    const toggle = page.getByRole('button', { name: '背景音乐开关' });
+    await settings.tap();
+    await toggle.tap();
     const music = page.locator('#bgm');
     await expect(music).toHaveValue('24');
     await music.press('ArrowRight');
@@ -283,12 +286,11 @@ test(
     const preference = () =>
       page.evaluate(() => [localStorage.getItem('miao.bgm'), localStorage.getItem('miao.bgmVol')]);
     expect(await preference()).toEqual(['off', '0.25']);
-    await page.getByRole('button', { name: '声音设置' }).tap();
-    const shortcut = page.locator('#bgmBtn');
-    await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
-    await shortcut.tap();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await toggle.tap();
     expect(await preference()).toEqual(['on', '0.25']);
-    await shortcut.tap();
+    await toggle.tap();
+    await settings.tap();
     await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '语音中');
     await leaveCall(page, 'table');
     expect(await preference()).toEqual(['off', '0.25']);

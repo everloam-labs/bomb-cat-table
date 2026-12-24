@@ -107,3 +107,14 @@ export async function loadLongHand(page: Page) {
   }
   await load(page, game);
 }
+
+// A private hand opened on a wide table stays open as the viewport narrows.
+export async function resizeWithOpenHand(page: Page) {
+  const compact = page.viewportSize()!;
+  await expect(page.locator('#spread')).toHaveCount(0);
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await page.getByRole('button', { name: '展开手牌' }).tap();
+  await page.setViewportSize(compact);
+  await expect(page.locator('#spread')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '收起手牌' })).toBeVisible();
+}

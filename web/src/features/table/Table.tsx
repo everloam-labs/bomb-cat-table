@@ -5,7 +5,6 @@ import { selected } from '../../game/selection';
 import { rules } from '../../game/core';
 import { PlayerName } from '../../ui/PlayerName';
 import { PreviewTarget, publicTarget, type DragTarget } from './Targeting';
-import clsx from 'clsx';
 import { Eye, Layers } from 'lucide-react';
 import { useGame, useTable, back, open, none } from '../../app/store';
 import { Results } from './Results';
@@ -85,7 +84,8 @@ export function Table({ action }: { action?: TableAction | 'finish' }) {
 }
 
 function Play({ action }: { action?: TableAction }) {
-  const { s } = useTable();
+  const table = useTable();
+  const { s } = table;
   const desk = useLayoutMode() === 'desk';
   const placement = usePlacementExit(action);
   const [drag, setDrag] = useState<DragTarget>();
@@ -93,10 +93,7 @@ function Play({ action }: { action?: TableAction }) {
   const aim = useGame((x) => x.choice.aim);
   const busy = useGame((x) => trading(x.transfer) || x.dealing || x.choice.targeting || x.waiting);
   const canSpread =
-    !busy &&
-    s.phase !== 'steal' &&
-    s.p[0].h.length > (desk ? 4 : 0) &&
-    (!action || action === 'memory');
+    !busy && s.phase !== 'steal' && s.p[0].h.length > 4 && (!action || action === 'memory');
   function spreadHand() {
     if (action === 'memory') back();
     open('hand');
@@ -136,19 +133,8 @@ function Play({ action }: { action?: TableAction }) {
         className="player-controls relative z-10 mx-auto flex w-full max-w-[800px] flex-col px-2 phone:px-[max(12px,4.2vw)] desk:w-[calc(100%_-_2_*_var(--log-space))]"
         aria-label="我的操作区"
       >
-        <div
-          className={clsx(
-            'player-bar mb-1.5 grid grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-1.5',
-            action === 'placement' && 'flat:grid-cols-[auto_1fr] flat:[&_#spread]:hidden',
-          )}
-        >
-          <Self
-            target={effect?.seat === 0 ? effect.cue : undefined}
-            expanded={action === 'hand'}
-            spread={
-              desk ? undefined : action === 'hand' ? back : canSpread ? spreadHand : undefined
-            }
-          />
+        <div className="player-bar mb-1.5 grid grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-1.5 phone:px-[3vw]">
+          <Self target={effect?.seat === 0 ? effect.cue : undefined} />
           <div className="grid min-w-0 grid-cols-1 justify-items-center text-center leading-tight">
             <span
               role="status"
@@ -174,22 +160,24 @@ function Play({ action }: { action?: TableAction }) {
             </span>
             {!action && <NextTurn />}
           </div>
-          {desk ? (
+          {desk && (
             <button
               id="spread"
               aria-label="展开手牌"
-              className="flex w-max items-center justify-self-end gap-1 rounded-full bg-black/30 px-2 py-1 text-xs text-cream phone:min-h-8 phone:border phone:border-gold/30 phone:text-gold disabled:invisible desk:gap-2 desk:px-4 desk:py-1.5 desk:text-base"
+              className="flex w-max items-center justify-self-end gap-2 rounded-full bg-black/30 px-4 py-1.5 text-base text-cream disabled:invisible"
               disabled={!canSpread}
               onClick={spreadHand}
             >
               <Layers size={14} />
               展开
             </button>
-          ) : (
-            <span />
           )}
         </div>
-        <Commands action={action} />
+        {/* A press on an old action must never release onto a new turn's button. */}
+        <Commands
+          key={`${s.serial}-${s.phase}-${s.reactionId}-${table.humanAction()}`}
+          action={action}
+        />
       </section>
       <PreviewTarget.Provider value={setDrag}>
         <Hand action={action} />

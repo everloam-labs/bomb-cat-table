@@ -1,5 +1,4 @@
 import { useLayoutMode } from '../../app/desktop';
-import { useDrawOnStock } from './Stock';
 import { targetHint } from './Targeting';
 import { ActionBar, Seconds } from './ActionBar';
 import { PendingAction } from '../../ui/PendingAction';
@@ -31,7 +30,6 @@ const hintButton =
 export function Commands({ action }: { action?: TableAction }) {
   const table = useTable(),
     { s } = table;
-  const direct = useDrawOnStock();
   const phone = useLayoutMode() !== 'desk';
   const fast = useGame((x) => x.fast);
   const canSpeedUp = useGame((x) => !!x.solo && x.speed < 4);
@@ -51,14 +49,7 @@ export function Commands({ action }: { action?: TableAction }) {
   if (!table.humanAction())
     return (
       <ActionBar
-        primary={direct ? undefined : { label: '查看手牌', run: () => open('hand') }}
-        guide={
-          direct && (
-            <span className="main-action flex w-auto! items-center justify-center text-sm! text-cream/90 flat:text-xs!">
-              {s.p[0].h.length ? '点头像查看手牌' : '等待下一回合'}
-            </span>
-          )
-        }
+        primary={s.p[0].h.length ? { label: '查看手牌', run: () => open('hand') } : undefined}
         right={
           canSpeedUp
             ? {
@@ -67,7 +58,7 @@ export function Commands({ action }: { action?: TableAction }) {
               }
             : undefined
         }
-        tone="mint"
+        tone={phone ? 'wood' : 'mint'}
         hint={eventLine(s.event, s, incoming)}
       />
     );
@@ -173,16 +164,7 @@ export function Commands({ action }: { action?: TableAction }) {
     const five = fivePossible(table);
     return (
       <ActionBar
-        primary={direct ? undefined : draw}
-        guide={
-          direct && (
-            <span className="main-action flex w-auto! items-center justify-center gap-2 px-0! text-sm! text-cream/90 flat:text-xs!">
-              <span className="h-px w-5 bg-linear-to-r from-transparent to-gold/70" />
-              点牌堆或向下拖动摸牌
-              <span className="h-px w-5 bg-linear-to-l from-transparent to-gold/70" />
-            </span>
-          )
-        }
+        primary={draw}
         tone="mint"
         left={
           five
@@ -196,10 +178,14 @@ export function Commands({ action }: { action?: TableAction }) {
             </button>
           ) : (
             <>
-              <span className="pointer-fine:hidden">点牌选中 · 上滑直接出</span>
-              <span className="hidden pointer-fine:inline">
-                点击选牌，再点出牌 · 向上拖动直接出
-              </span>
+              {!phone && (
+                <>
+                  <span className="pointer-fine:hidden">点牌选中 · 上滑直接出</span>
+                  <span className="hidden pointer-fine:inline">
+                    点击选牌，再点出牌 · 向上拖动直接出
+                  </span>
+                </>
+              )}
               <button onClick={suggest} className={hintButton}>
                 帮我选牌
               </button>
@@ -220,16 +206,12 @@ export function Commands({ action }: { action?: TableAction }) {
     <ActionBar
       primary={{
         id: 'play',
-        quiet: !!(direct && allowed && kind && rules.needsTarget(kind)),
-        label:
-          direct && allowed && kind && rules.needsTarget(kind)
-            ? '点亮起的对手头像'
-            : '出牌' + (cards.length > 1 ? ' ×' + cards.length : ''),
+        label: '出牌' + (cards.length > 1 ? ' ×' + cards.length : ''),
         run: () => play(),
         disabled: !allowed,
       }}
       left={clear}
-      right={direct ? undefined : draw}
+      right={draw}
       hint={
         <>
           {hint}{' '}
