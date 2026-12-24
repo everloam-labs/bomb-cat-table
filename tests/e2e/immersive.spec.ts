@@ -200,7 +200,8 @@ for (const size of [narrow, landscape]) {
       await expect(faces.locator('button').last()).toBeInViewport({ ratio: 0.97 });
       await page.goBack();
       await expect(faces).toHaveCount(0);
-      await page.locator('[data-tool=game]').tap();
+      await revealTools(page);
+      await page.getByRole('button', { name: '牌局设置' }).tap();
       const settings = page.locator('#arena > #tableDropdown[data-felt-tool]');
       const showGuide = settings.getByRole('button', { name: '装到桌面', exact: true });
       await expect(showGuide).toBeInViewport({ ratio: 0.98 });

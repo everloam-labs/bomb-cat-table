@@ -19,7 +19,7 @@ export const tableActions = [
 export type TableAction = (typeof tableActions)[number];
 export type TableTool = 'codex' | 'rules' | 'audio' | 'speed' | 'takeover' | 'game';
 type OpenTool =
-  | { kind: TableTool | 'discard' | 'faces' | 'voice'; card?: never; guide?: never }
+  | { kind: TableTool | 'menu' | 'discard' | 'faces' | 'voice'; card?: never; guide?: never }
   | { kind: 'game'; guide?: true; card?: never }
   | { kind: 'codex'; card: string; followsSelection: boolean };
 export type Sheet =
@@ -112,6 +112,7 @@ export const patch = useGame.setState;
 export function persistentTool(clearSelection = true) {
   const { tool } = read();
   if (
+    tool?.kind === 'menu' ||
     tool?.kind === 'discard' ||
     tool?.kind === 'faces' ||
     tool?.kind === 'voice' ||

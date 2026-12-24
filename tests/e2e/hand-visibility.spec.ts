@@ -1,6 +1,6 @@
 import type { Locator, Page, WebSocketRoute } from '@playwright/test';
 import type { Room, State } from '../../web/src/game/types';
-import { loadLongHand, test, expect, restore, tapCard, lastMoves } from './fixtures';
+import { loadLongHand, test, expect, restore, tapCard, lastMoves, revealTools } from './fixtures';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const types = (cards: Locator) =>
@@ -118,6 +118,7 @@ test('a guest sees live cards after elimination and can show out of turn with no
   advance((s) => s.actor === 2);
   await expect(cards).toHaveCount(state().p[1].h.length);
   await expect(page.locator('#stock')).toBeEnabled();
+  await revealTools(page);
   for (const [width, height] of [
     [390, 844],
     [428, 760],

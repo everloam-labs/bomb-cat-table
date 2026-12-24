@@ -43,7 +43,7 @@ test('browse card details while choosing a target and play once without losing f
   await expect(guide).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('Escape');
   await expect(drop).toHaveCount(0);
-  await expect(guide).toBeFocused();
+  await expect(nav.getByRole('button', { name: /展开牌桌设置/ })).toBeFocused();
   await page.locator('#seat-1').tap();
   await expect(page.locator('#play')).toBeEnabled();
   await revealTools(page);
@@ -72,7 +72,8 @@ test('settings keep the table geometry through rotations and tool switches', asy
   const buttons = nav.getByRole('button');
   await expect(buttons).toHaveCount(1);
   await revealTools(page);
-  await expect(buttons).toHaveCount(5);
+  await expect(nav.locator('[data-tool]:visible')).toHaveCount(5);
+  await expect(nav.getByRole('button', { name: '收起牌桌设置' })).toBeVisible();
   const guide = nav.getByRole('button', { name: '玩法规则' });
   const drop = page.locator('#tableDropdown');
   const layout = () =>
@@ -200,3 +201,61 @@ test('switch speed and AI and cancel both destructive actions with a pending sel
   await expect(drop.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
   await expect(drop.getByRole('button', { name: '2×' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+for (const reduced of [false, true]) {
+  test(
+    'round opens only the tools and keeps the pending target, reduced = ' + reduced,
+    async ({ page }) => {
+      if (!reduced) await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await restore(page, 42, '', 8);
+      const round = page.locator('[data-round-toggle]');
+      const nav = page.locator('.table-nav');
+      const stock = page.locator('#stock');
+      const cards = page.locator('[data-hand-id][aria-pressed=true]');
+      const tools = nav.locator('[data-tool]:visible');
+      const folded = (await nav.boundingBox())!.width;
+      const width = await nav.evaluate(async (node) => {
+        node.querySelector<HTMLButtonElement>('[data-round-toggle]')!.click();
+        await new Promise(requestAnimationFrame);
+        return node.getBoundingClientRect().width;
+      });
+      await expect(tools).toHaveCount(5);
+      await expect(nav.locator('[data-tool][aria-expanded=true]')).toHaveCount(0);
+      await expect(page.locator('#tableDropdown')).toHaveCount(0);
+      await expect(cards).toHaveCount(0);
+      await expect(stock).toBeVisible();
+      await expect(page.locator('#draw')).toBeEnabled();
+      await expect.poll(async () => (await nav.boundingBox())!.width).toBeGreaterThan(folded * 2);
+      const expanded = (await nav.boundingBox())!.width;
+      if (reduced) expect(width).toBeCloseTo(expanded);
+      else expect(width).toBeLessThan(expanded);
+      await round.tap();
+      await expect(round).toHaveAttribute('aria-expanded', 'false');
+
+      await handCard(page, 'target').tap();
+      const target = page.locator('#seat-2');
+      await target.tap();
+      await expect(target).toHaveAttribute('aria-pressed', 'true');
+      for (const close of ['outside', 'escape', 'back']) {
+        await round.tap();
+        await expect(tools).toHaveCount(5);
+        await expect(page.locator('#tableDropdown')).toHaveCount(0);
+        if (close === 'outside') await page.locator('#stage').tap({ position: { x: 5, y: 5 } });
+        if (close === 'escape') await page.keyboard.press('Escape');
+        if (close === 'back') await page.goBack();
+        await expect(round).toHaveAttribute('aria-expanded', 'false');
+        await expect(target).toHaveAttribute('aria-pressed', 'true');
+        await expect(cards).toHaveCount(1);
+      }
+      await round.tap();
+      await nav.getByRole('button', { name: '牌局设置' }).tap();
+      await expect(page.locator('[data-table-dropdown=game]')).toBeVisible();
+      await nav.getByRole('button', { name: '声音设置' }).tap();
+      await expect(page.locator('[data-table-dropdown=audio]')).toBeVisible();
+      await page.locator('#stage').click({ position: { x: 5, y: 5 } });
+      await expect(page.locator('#tableDropdown')).toHaveCount(0);
+      await expect(target).toHaveAttribute('aria-pressed', 'true');
+      expect(await lastMoves(page)).toEqual([]);
+    },
+  );
+}

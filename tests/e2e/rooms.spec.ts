@@ -163,6 +163,7 @@ test('two players join, send an emote, draw, reconnect and leave independently',
   await expect(guest.locator('#stock')).toBeEnabled();
   expect(await guest.locator('#hand').innerText()).toBe(hand);
   expect(await guest.evaluate(() => sessionStorage.getItem('miaoyu.game.v2:/'))).toBeNull();
+  await revealTools(guest);
   await guest.getByRole('button', { name: '房间设置' }).tap();
   await guest.getByRole('region', { name: '房间设置' }).getByText('离开房间').tap();
   await guest.getByText('确认离开').tap();

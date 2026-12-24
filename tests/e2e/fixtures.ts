@@ -90,7 +90,7 @@ export async function revealTools(page: Page) {
   const nav = page.locator('.table-nav');
   await expect(nav).toBeVisible();
   if (!(await nav.locator('[data-tool=audio]').isVisible())) {
-    await nav.locator('[data-tool=game]').click();
+    await nav.getByRole('button', { name: /展开牌桌设置/ }).click();
     await expect(nav.locator('[data-tool=audio]')).toBeVisible();
   }
 }

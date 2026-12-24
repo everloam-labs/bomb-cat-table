@@ -168,11 +168,10 @@ export function Board({ action, placement }: { action?: TableAction; placement?:
       data-decision={spread}
       aria-label="牌桌"
       onClick={(event) => {
-        if (desk) return;
+        const { choice, tool } = read();
+        if (desk || tool) return;
         if (action === 'hand' && !(event.target as Element).closest('button')) return back();
         if (action || event.target !== event.currentTarget) return;
-        const { choice, tool } = read();
-        if (tool) return;
         if (choice.targeting) cancelTarget();
         else if (choice.ids.length || choice.five) clearSelection();
       }}
