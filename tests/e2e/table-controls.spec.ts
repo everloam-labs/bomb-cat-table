@@ -58,11 +58,15 @@ test('turn direction persists after the reversal and uses the next live player',
 }) => {
   const game = await restore(page, 42, '', 4);
   const label = page.locator('[data-turn-order]');
+  await expect(label).toHaveAttribute('data-seat', '1');
   await expect(label).toContainText(game.s.p[1].name);
+  await expect(label.locator('[data-next-mark][aria-label=顺时针]')).toBeVisible();
+  await expect(page.locator('.player-bar [data-turn-order]')).toHaveCount(0);
   await tapCard(page, 'reverse');
   await page.locator('#play').tap();
   await expect(page.locator('#draw')).toBeEnabled();
-  await expect(label.locator('[aria-label=逆时针]')).toBeVisible();
+  await expect(label).toHaveAttribute('data-seat', '3');
+  await expect(label.locator('[data-next-mark][aria-label=逆时针]')).toBeVisible();
   await expect(label).toContainText(game.s.p[3].name);
 });
 

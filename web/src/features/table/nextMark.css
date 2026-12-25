@@ -1,0 +1,85 @@
+@layer components {
+  .next-mark {
+    top: -5px;
+    left: -6px;
+    width: 19px;
+    height: 19px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #43ccf3 0%, #1c85ba 75%, #13628f 100%);
+    border: 1.5px solid #1a151b;
+    color: #ffffff;
+    box-shadow:
+      inset 0 0 0 1px #cef8ffbf,
+      0 1.5px 0 #1a151b,
+      0 3px 6px #051018a6;
+  }
+  .next-mark svg {
+    width: 11px;
+    height: 11px;
+  }
+  .next-mark-crowded {
+    top: -4px;
+    left: -5px;
+    width: 16px;
+    height: 16px;
+  }
+  .next-mark-crowded svg {
+    width: 9.5px;
+    height: 9.5px;
+  }
+  .next-mark-self {
+    top: -5px;
+    left: -6px;
+    width: 17px;
+    height: 17px;
+  }
+  .next-mark-self svg {
+    width: 10px;
+    height: 10px;
+  }
+  .seat-avatar-next {
+    border-color: #6ae2ff;
+    box-shadow:
+      0 0 0 1px #9cf0ff99,
+      0 0 10px #56d6ffa6;
+  }
+  @media (min-width: 900px) and (min-height: 600px) {
+    .next-mark {
+      top: -7px;
+      left: -8px;
+      width: 22px;
+      height: 22px;
+      border-width: 2px;
+      box-shadow:
+        inset 0 0 0 1.2px #cef8ffbf,
+        0 2px 0 #1a151b,
+        0 4px 8px #051018a6;
+    }
+    .next-mark svg {
+      width: 12.5px;
+      height: 12.5px;
+    }
+    .next-mark-self {
+      top: -6px;
+      left: -7px;
+      width: 20px;
+      height: 20px;
+    }
+    .next-mark-self svg {
+      width: 11.5px;
+      height: 11.5px;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 539px) {
+    .next-mark {
+      top: -3px;
+      left: -4px;
+      width: 15px;
+      height: 15px;
+    }
+    .next-mark svg {
+      width: 9px;
+      height: 9px;
+    }
+  }
+}

@@ -40,8 +40,10 @@ test('touch instructions stay in the lobby and help only selects a legal combina
   await expect(controls.locator('#spread')).toHaveCount(0);
   await expect(controls.getByRole('button', { name: '摸牌' })).toBeEnabled();
   await expect(selected).toHaveCount(0);
-  const help = page.getByRole('button', { name: '帮我选牌' });
-  await expect(help).toHaveText('帮我选牌');
+  const help = page.locator('#commands').getByRole('button', { name: '帮我选牌' });
+  await expect(help).toBeVisible();
+  await expect(help).toHaveText('');
+  await expect(page.locator('#hintline')).toHaveText('');
   await help.tap();
   await expect(selected).toHaveCount(2);
   await expect(controls.locator('#play')).toHaveText('出牌 ×2');

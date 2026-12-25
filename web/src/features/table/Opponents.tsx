@@ -19,6 +19,7 @@ import { SeatHand, useOpeningRacks } from './SeatHand';
 import { Avatar } from '../../ui/Artwork';
 import { PlayerName } from '../../ui/PlayerName';
 import { BombMark } from './BombMark';
+import { NextMark } from './NextMark';
 import { Sticker } from './Social';
 
 function badgeFor(player: Player, active: boolean, s: State) {
@@ -41,6 +42,7 @@ interface OpponentProps {
   alive: boolean;
   shown: boolean;
   active: boolean;
+  nextDir?: 1 | -1;
   badge?: string;
   targetable: boolean;
   cue?: TargetCue;
@@ -53,7 +55,7 @@ interface OpponentProps {
 // A phone can light up every eligible seat on a single tap. The badge,
 // rack, speech and sticker stay still until the aim is actually locked.
 const Opponent = memo(function Opponent({ source, dragging, ...content }: OpponentProps) {
-  const { seat, n, name, count, shown, targetable, cue, lock } = content;
+  const { seat, n, name, count, shown, targetable, cue, lock, nextDir } = content;
   const crowded = n >= 6;
   const showing = useGame((x) => x.panels.at(-1)?.kind === 'shown');
   const aimed = targetable && lock === seat;
@@ -61,6 +63,7 @@ const Opponent = memo(function Opponent({ source, dragging, ...content }: Oppone
     <button
       type="button"
       data-seat={seat}
+      data-turn-order={nextDir ? (nextDir === 1 ? 'cw' : 'ccw') : undefined}
       data-effect-source={source || undefined}
       id={'seat-' + seat}
       disabled={dragging || (!targetable && (!!cue || !shown || showing))}
@@ -93,6 +96,7 @@ const SeatContent = memo(function SeatContent({
   alive,
   shown,
   active,
+  nextDir,
   badge,
   targetable,
   cue,
@@ -119,9 +123,11 @@ const SeatContent = memo(function SeatContent({
           className={clsx(
             'seat-avatar',
             active && alive && 'phone:shadow-[0_0_12px_#ffbe427a]!',
+            nextDir && !active && alive && 'seat-avatar-next',
             eliminated,
           )}
         />
+        {nextDir && alive && <NextMark dir={nextDir} crowded={crowded} />}
         {bombed > 0 && <BombMark count={bombed} name={name} crowded={crowded} />}
         {icon && <TargetBadge cue={icon} highlight={!!receiving} />}
       </span>
@@ -160,7 +166,15 @@ const SeatContent = memo(function SeatContent({
   );
 });
 
-export function Opponents({ drag, effect }: { drag?: DragTarget; effect?: PublicTarget }) {
+export function Opponents({
+  drag,
+  effect,
+  nextSeat,
+}: {
+  drag?: DragTarget;
+  effect?: PublicTarget;
+  nextSeat?: number;
+}) {
   const table = useTable(),
     { s } = table;
   const compact = useLayoutMode() !== 'desk';
@@ -211,6 +225,7 @@ export function Opponents({ drag, effect }: { drag?: DragTarget; effect?: Public
           bombed={p.alive ? defusedCount(s, i + 1) : 0}
           alive={p.alive}
           active={active === i + 1 && p.alive}
+          nextDir={nextSeat === i + 1 && p.alive ? (s.dir as 1 | -1) : undefined}
           shown={!!p.publicHand}
           badge={badgeFor(p, active === i + 1, s)}
           seat={i + 1}

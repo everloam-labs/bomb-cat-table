@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react';
 import { useLayoutMode } from '../../app/desktop';
 import { targetHint } from './Targeting';
 import { ActionBar, Seconds } from './ActionBar';
@@ -23,6 +24,14 @@ import { ChoiceBar } from './ChoiceBar';
 const draw = { label: '摸牌', run: () => submit({ action: 'draw' }), id: 'draw' };
 const clear = { label: '取消', run: clearSelection };
 const details = { label: '详情', run: () => open('reaction') };
+const suggestAction = {
+  id: 'suggest',
+  label: <Sparkles size={18} strokeWidth={2.2} aria-hidden />,
+  ariaLabel: '帮我选牌',
+  title: '帮我选牌',
+  iconOnly: true,
+  run: suggest,
+};
 // Keep a generous hit area without increasing the height of a turn prompt.
 const hintButton =
   'relative ml-1 min-h-6 shrink-0 px-2 text-gold underline underline-offset-2 after:absolute after:-inset-y-1 after:inset-x-0';
@@ -171,24 +180,18 @@ export function Commands({ action }: { action?: TableAction }) {
             ? { label: '凑五种', run: () => patch({ choice: { ...none, five: true } }) }
             : undefined
         }
+        right={suggestAction}
         hint={
           s.p[0].known.length ? (
             <button onClick={() => open('memory')}>
               牌顶已知 {s.p[0].known.length} 张 · 点此查看
             </button>
-          ) : (
+          ) : phone ? undefined : (
             <>
-              {!phone && (
-                <>
-                  <span className="pointer-fine:hidden">点牌选中 · 上滑直接出</span>
-                  <span className="hidden pointer-fine:inline">
-                    点击选牌，再点出牌 · 向上拖动直接出
-                  </span>
-                </>
-              )}
-              <button onClick={suggest} className={hintButton}>
-                帮我选牌
-              </button>
+              <span className="pointer-fine:hidden">点牌选中 · 上滑直接出</span>
+              <span className="hidden pointer-fine:inline">
+                点击选牌，再点出牌 · 向上拖动直接出
+              </span>
             </>
           )
         }

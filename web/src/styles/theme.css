@@ -10,6 +10,7 @@
 @import '../features/table/bombPlacement.css';
 @import '../features/table/pairSpread.css';
 @import '../features/table/bombMark.css';
+@import '../features/table/nextMark.css';
 
 @theme {
   --color-ink: #241711;
