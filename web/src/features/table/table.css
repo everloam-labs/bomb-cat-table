@@ -24,10 +24,16 @@
     font-size: clamp(14px, 4.2vw, 21px);
   }
   .main-action,
-  .alt-action {
+  .alt-action,
+  .icon-action {
     border-radius: 999px;
     min-height: clamp(46px, 6dvh, 56px);
     padding: 0 14px;
+  }
+  .icon-action {
+    width: clamp(46px, 6dvh, 56px);
+    padding: 0;
+    flex-shrink: 0;
   }
   .main-action {
     width: clamp(130px, 44vw, 220px);
@@ -37,8 +43,8 @@
     font-size: clamp(12px, 3vw, 15px);
   }
   #hintline {
-    min-height: 36px;
-    padding-top: 6px;
+    min-height: 28px;
+    padding-top: 4px;
     font-size: clamp(11px, 3.15vw, 16px);
     line-height: 1.25;
   }
@@ -136,8 +142,12 @@
       font-size: clamp(16px, min(1.3vw, 2.15dvh), 20px);
     }
     .main-action,
-    .alt-action {
+    .alt-action,
+    .icon-action {
       min-height: clamp(46px, 6.2dvh, 58px);
+    }
+    .icon-action {
+      width: clamp(46px, 6.2dvh, 58px);
     }
     .main-action {
       width: clamp(215px, 18vw, 280px);
@@ -187,11 +197,15 @@
       --rail: calc(var(--card) * 1.45 + 48px);
     }
     .main-action,
-    .alt-action {
+    .alt-action,
+    .icon-action {
       min-height: 41px;
     }
+    .icon-action {
+      width: 41px;
+    }
     #hintline {
-      min-height: 30px;
+      min-height: 24px;
     }
   }
   @media (orientation: landscape) and (max-height: 539px) {
@@ -222,11 +236,15 @@
       font-size: 13px;
     }
     .main-action,
-    .alt-action {
+    .alt-action,
+    .icon-action {
       min-height: 34px;
     }
+    .icon-action {
+      width: 34px;
+    }
     #hintline {
-      min-height: 30px;
+      min-height: 24px;
     }
     #stage {
       grid-row: 2 / 4;

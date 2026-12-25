@@ -15,6 +15,7 @@ import { Artwork, Avatar } from '../../ui/Artwork';
 import { SpeechBubble } from '../../ui/SpeechBubble';
 import { VoiceMenu } from '../../ui/VoiceMenu';
 import { BombMark } from './BombMark';
+import { NextMark } from './NextMark';
 import { TargetBadge, type TargetCue } from './Targeting';
 
 function EmoteIcon({
@@ -148,28 +149,37 @@ function Emotes() {
   );
 }
 
-export const Self = memo(function Self({ target }: { target?: TargetCue }) {
+export const Self = memo(function Self({
+  target,
+  nextDir,
+}: {
+  target?: TargetCue;
+  nextDir?: 1 | -1;
+}) {
   const table = useTable(),
     { s } = table;
   const desk = useLayoutMode() === 'desk';
   const speaking = useGame((x) => x.speaking.has(x.room?.mySeat ?? 0));
   const bombed = s.p[0].alive ? defusedCount(s, 0) : 0;
+  const active = activeSeat(table) === 0;
   return (
     <div className="flex w-max items-center gap-1">
       <div
         id="self"
+        data-turn-order={nextDir ? (nextDir === 1 ? 'cw' : 'ccw') : undefined}
         className={clsx('relative', !desk && speaking && 'rounded-full ring-2 ring-mint')}
       >
         {desk ? (
           <Avatar
             index={s.p[0].avatar ?? 0}
             speaking={speaking}
-            active={activeSeat(table) === 0}
-            className="size-10"
+            active={active}
+            className={clsx('size-10', nextDir && !active && s.p[0].alive && 'seat-avatar-next')}
           />
         ) : (
           <Emotes />
         )}
+        {desk && nextDir && s.p[0].alive && <NextMark dir={nextDir} self />}
         {bombed > 0 && <BombMark count={bombed} name="你" self />}
         {target && <TargetBadge cue={target} highlight />}
         <Sticker seat={0} />

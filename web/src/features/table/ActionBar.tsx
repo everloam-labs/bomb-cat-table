@@ -28,6 +28,9 @@ type Action = {
   run: () => void;
   id?: string;
   disabled?: boolean;
+  iconOnly?: boolean;
+  ariaLabel?: string;
+  title?: string;
 };
 interface BarProps {
   primary?: Action;
@@ -51,7 +54,9 @@ export function ActionBar({ primary, tone = 'gold', left, right, hint }: BarProp
         disabled={busy || action.disabled}
         size="custom"
         key={action.id}
-        className={main ? 'main-action' : 'alt-action'}
+        aria-label={action.ariaLabel}
+        title={action.title}
+        className={main ? 'main-action' : action.iconOnly ? 'icon-action text-gold' : 'alt-action'}
         tone={main ? tone : 'wood'}
         onClick={action.run}
       >

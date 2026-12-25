@@ -48,31 +48,10 @@ function Status() {
   if (s.due > 1) return '还要打 ' + s.due + ' 个回合';
   return s.serial === 1 ? '你先手' : '轮到你';
 }
-function NextTurn() {
-  const table = useTable();
+function nextSeatOf(table: ReturnType<typeof useTable>, hidden: boolean): number | undefined {
   const { s } = table;
-  const hidden = useGame((x) => x.dealing || x.choice.targeting);
-  if (hidden || s.phase === 'end' || s.phase === 'steal') return null;
-  const next = s.due > 1 ? s.actor : table.next(s.actor);
-  const direction = s.dir === 1 ? '顺时针' : '逆时针';
-  return (
-    <span
-      data-turn-order=""
-      className="flex max-w-[min(100%,36vw)] truncate text-[11px] leading-tight text-cream/90 phone:text-[clamp(11px,3.1vw,14px)] desk:text-sm flat:text-[10px]"
-    >
-      <PlayerName
-        name={s.p[next].name}
-        before={
-          <>
-            <span aria-label={direction} title={direction}>
-              {s.dir === 1 ? '↻' : '↺'}
-            </span>
-            {s.due > 1 ? ' 连打 ' + s.due + ' · ' : ' '}下一位{' '}
-          </>
-        }
-      />
-    </span>
-  );
+  if (hidden || s.phase === 'end' || s.phase === 'steal') return undefined;
+  return s.due > 1 ? s.actor : table.next(s.actor);
 }
 export function Table({ action }: { action?: TableAction | 'finish' }) {
   return (
@@ -92,6 +71,8 @@ function Play({ action }: { action?: TableAction }) {
   const effect = publicTarget(s);
   const aim = useGame((x) => x.choice.aim);
   const busy = useGame((x) => trading(x.transfer) || x.dealing || x.choice.targeting || x.waiting);
+  const hideNext = useGame((x) => x.dealing || x.choice.targeting);
+  const nextSeat = nextSeatOf(table, hideNext || !!action);
   const canSpread =
     !busy && s.phase !== 'steal' && s.p[0].h.length > 4 && (!action || action === 'memory');
   function spreadHand() {
@@ -126,7 +107,7 @@ function Play({ action }: { action?: TableAction }) {
   return (
     <EmoteLayoutProvider>
       <RevealControls busy={!!action} />
-      <Opponents drag={drag} effect={effect} />
+      <Opponents drag={drag} effect={effect} nextSeat={nextSeat} />
       <Board action={action} placement={placement} />
       <PlayLog />
       <section
@@ -134,7 +115,10 @@ function Play({ action }: { action?: TableAction }) {
         aria-label="我的操作区"
       >
         <div className="player-bar mb-1.5 grid grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-1.5 phone:px-[3vw]">
-          <Self target={effect?.seat === 0 ? effect.cue : undefined} />
+          <Self
+            target={effect?.seat === 0 ? effect.cue : undefined}
+            nextDir={nextSeat === 0 ? (s.dir as 1 | -1) : undefined}
+          />
           <div className="grid min-w-0 grid-cols-1 justify-items-center text-center leading-tight">
             <span
               role="status"
@@ -158,7 +142,6 @@ function Play({ action }: { action?: TableAction }) {
                 <Status />
               )}
             </span>
-            {!action && <NextTurn />}
           </div>
           {desk && (
             <button
