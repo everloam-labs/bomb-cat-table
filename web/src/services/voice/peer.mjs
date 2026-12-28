@@ -47,13 +47,14 @@ export function connect({
   };
   pc.ontrack = ({ streams, receiver }) => {
     if (!current() || !streams[0]) return;
+    // Give mobile/WeChat networks enough jitter cushion to avoid choppy underruns.
     try {
-      if (receiver && 'playoutDelayHint' in receiver) receiver.playoutDelayHint = 0.04;
+      if (receiver && 'playoutDelayHint' in receiver) receiver.playoutDelayHint = 0.12;
     } catch {
       /* Optional on older devices. */
     }
     try {
-      if (receiver && 'jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 40;
+      if (receiver && 'jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 120;
     } catch {
       /* Optional on older devices. */
     }
@@ -79,6 +80,7 @@ export function connect({
     delays = [1500, 3000, 5000, 8000],
     limit = offerer ? 4 : 3;
   let attempts = 0,
+    lastRetryAt = 0,
     state,
     grace = false,
     warned = false;
@@ -105,6 +107,7 @@ export function connect({
       return;
     }
     attempts++;
+    lastRetryAt = Date.now();
     if (offerer)
       link.enqueue(async () => {
         if (!attempts) return;
@@ -116,7 +119,6 @@ export function connect({
         }
       });
     else relay({ type: 'ice_restart' });
-    // Allow the last offer time to connect before warning.
     schedule(delays[attempts] ?? 8000);
   }
   function connection(next) {
@@ -133,7 +135,6 @@ export function connect({
   }
   link.restore = () => {
     if (link.retryTimer != null || attempts >= limit) return;
-    // A peer may have offered while our signaling socket was down.
     if (
       state === 'failed' ||
       state === 'disconnected' ||
@@ -141,6 +142,23 @@ export function connect({
       (!offerer && !pc.remoteDescription)
     )
       retry();
+  };
+  link.recover = (force = false) => {
+    if (!current()) return;
+    const unhealthy = state === 'failed' || state === 'disconnected';
+    if (!force && !unhealthy) return;
+    if (Date.now() - lastRetryAt < 1500) return;
+    reset();
+    retry();
+  };
+  link.replaceTrack = (track) => {
+    if (!current() || !track) return;
+    for (const sender of pc.getSenders?.() || []) {
+      if (sender.track?.kind === 'audio' || !sender.track) {
+        sender.replaceTrack?.(track)?.catch(() => {});
+        return;
+      }
+    }
   };
   pc.onconnectionstatechange = () => connection(pc.connectionState);
   pc.oniceconnectionstatechange = () => connection(pc.iceConnectionState);
@@ -162,7 +180,7 @@ export function connect({
     (link.queue = link.queue
       .then(() => current() && job())
       .catch(() => {
-        if (current() && !attempts) onNotice('语音连接异常，请退出语音后重试');
+        if (current() && !attempts) onNotice('语音连接异常，请点重连或重新加入');
       }));
   link.receive = (signal) =>
     link.enqueue(async () => {

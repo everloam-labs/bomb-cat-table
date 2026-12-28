@@ -2,9 +2,10 @@ import { getKind, matchPrefix, parseRtpMap, parseFmtp, splitSections, writeFmtp 
 
 // Keep all browser extensions and unrelated codecs intact. The SDP library
 // reads and writes codec parameters. WebRTC owns SDP negotiation and ICE.
+// Disable DTX so mobile speakerphone AEC does not chop speech into segments.
 const audio = {
   useinbandfec: 1,
-  usedtx: 1,
+  usedtx: 0,
   minptime: 10,
   ptime: 20,
   maxaveragebitrate: 48000,

@@ -1,4 +1,4 @@
-import { leaveCall, virtualMic } from './voice';
+import { holdToTalk, leaveCall, virtualMic } from './voice';
 import { type Page } from '@playwright/test';
 import { test as base, expect, revealTools } from './fixtures';
 declare global {
@@ -222,8 +222,9 @@ test('two browser WebRTC peers connect using virtual microphones, mute and hang 
   }
   await page.locator('#roomMic').tap();
   await guest.locator('#roomMic').tap();
-  await expect(page.locator('#roomMic')).toHaveAttribute('aria-label', '语音中');
-  await expect(guest.locator('#roomMic')).toHaveAttribute('aria-label', '语音中');
+  await expect(page.locator('#roomMic')).toHaveAttribute('aria-label', '按住说话');
+  await expect(guest.locator('#roomMic')).toHaveAttribute('aria-label', '按住说话');
+  await holdToTalk(page, 'lobby');
   for (const tab of [page, guest]) {
     await expect
       .poll(
@@ -269,10 +270,10 @@ test(
     await virtualMic(page);
     await lobby(page, guest);
     await page.locator('#roomMic').tap();
-    await expect(page.locator('#roomMic')).toHaveAttribute('aria-label', '语音中');
+    await expect(page.locator('#roomMic')).toHaveAttribute('aria-label', '按住说话');
     expect(await page.evaluate(() => localStorage.getItem('miao.bgmVol'))).toBeNull();
     await page.locator('#startRoomBtn').tap();
-    await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '语音中');
+    await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '按住说话');
     await expect(page.locator('#bgmBtn')).toHaveCount(0);
     await revealTools(page);
     const settings = page.getByRole('button', { name: '声音设置' });
@@ -291,7 +292,7 @@ test(
     expect(await preference()).toEqual(['on', '0.25']);
     await toggle.tap();
     await settings.tap();
-    await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '语音中');
+    await expect(page.locator('#micBtn')).toHaveAttribute('aria-label', '按住说话');
     await leaveCall(page, 'table');
     expect(await preference()).toEqual(['off', '0.25']);
   },

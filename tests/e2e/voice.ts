@@ -37,6 +37,20 @@ export async function virtualMic(page: Page, relay?: RTCIceServer) {
   }, relay);
 }
 
+export async function holdToTalk(page: Page, location: 'lobby' | 'table') {
+  const trigger = page.locator(location === 'lobby' ? '#roomMic' : '#micBtn');
+  const box = (await trigger.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(trigger).toHaveAttribute('aria-label', '正在说话');
+  expect(await page.evaluate(() => window.micTrack?.enabled)).toBe(true);
+  await page.waitForTimeout(260);
+  await page.mouse.up();
+  await expect(trigger).toHaveAttribute('aria-label', '按住说话');
+  expect(await page.evaluate(() => window.micTrack?.enabled)).toBe(false);
+  await expect(page.locator('#voice')).toHaveCount(0);
+}
+
 export async function leaveCall(page: Page, location: 'lobby' | 'table', muteFirst = false) {
   const lobby = location === 'lobby';
   const trigger = page.locator(lobby ? '#roomMic' : '#micBtn');
@@ -47,6 +61,10 @@ export async function leaveCall(page: Page, location: 'lobby' | 'table', muteFir
   await expect(menu).toBeInViewport();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   if (muteFirst) {
+    await menu.getByRole('button', { name: '切为自由开麦' }).tap();
+    await expect(trigger).toHaveAttribute('aria-label', '语音中');
+    await trigger.tap();
+    await expect(menu).toBeInViewport();
     await menu.getByRole('button', { name: '关闭麦克风' }).tap();
     await expect(trigger).toHaveAttribute('aria-label', '已静音');
   }

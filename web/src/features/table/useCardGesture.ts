@@ -72,8 +72,8 @@ export function useCardHold() {
       if (onHold()) held.current = suppress.current = true;
     }, delay);
   }
-  function moved(dx: number, dy: number) {
-    if (Math.hypot(dx, dy) > 5) {
+  function moved(dx: number, dy: number, limit = 5) {
+    if (Math.hypot(dx, dy) > limit) {
       cancelHold();
       suppress.current = true;
     }
@@ -141,7 +141,8 @@ export function useCardGesture(card: Card, scrollable: boolean) {
         });
       }
       const origin = start.current;
-      moved(dx, dy);
+      const isTouch = 'pointerType' in event && event.pointerType === 'touch';
+      moved(dx, dy, isTouch ? 10 : 5);
       if (last || canceled || !active) {
         guard.end();
         cancelHold();
@@ -190,6 +191,8 @@ export function useCardGesture(card: Card, scrollable: boolean) {
         }
         return;
       }
+      // While building a 5-card set (< 5 cards), never hijack slight upward drift into an invalid drag.
+      if (choice.five && origin.ids.length < 5) return;
       if (dy >= -5) return;
       if (!origin.home) {
         const slot = ref.current;

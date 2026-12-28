@@ -165,14 +165,14 @@ test('Opus tuning preserves other formats, adjusts sender, speech capture and in
   assert.deepEqual(pc.localDescription,sent[1].signal);
   await rtc.signal({fromSeat:1,fromEpoch:12,toEpoch:11,signal:{type:'answer',sdp:sdp.replace(/a=fmtp:109.*\r\n/,'')}});
   for(const desc of [pc.localDescription,pc.remoteDescription]){
-    assert.match(desc.sdp,/a=fmtp:109 (foo=bar;)?useinbandfec=1;usedtx=1;minptime=10;ptime=20;maxaveragebitrate=48000;stereo=0;sprop-stereo=0\r\n/);
+    assert.match(desc.sdp,/a=fmtp:109 (foo=bar;)?useinbandfec=1;usedtx=0;minptime=10;ptime=20;maxaveragebitrate=48000;stereo=0;sprop-stereo=0\r\n/);
     assert.match(desc.sdp,/a=ptime:20\r\na=fmtp:0 unchanged=1/);
-    assert.doesNotMatch(desc.sdp,/usedtx=0|stereo=1/);
+    assert.doesNotMatch(desc.sdp,/usedtx=1|stereo=1/);
   }
   const receiver={playoutDelayHint:null,jitterBufferTarget:null};
   pc.ontrack({streams:[stream],receiver});
   assert.equal(audio[0].playsInline,true);assert.deepEqual(attr,['playsinline','']);
-  assert.equal(receiver.playoutDelayHint,.04);assert.equal(receiver.jitterBufferTarget,40);
+  assert.equal(receiver.playoutDelayHint,.12);assert.equal(receiver.jitterBufferTarget,120);
   rtc.leave();
 });
 
