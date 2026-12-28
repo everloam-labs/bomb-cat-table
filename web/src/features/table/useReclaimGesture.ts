@@ -8,12 +8,13 @@ import { useCardHold } from './useCardGesture';
 interface Sweep {
   left: number;
   previous?: number;
+  touch: boolean;
   direction?: number;
   scroll?: { stop: () => void };
 }
 
-// A quick swipe pans the strip. After a hold the finger instead picks the face
-// underneath, including new faces arriving while held at either edge.
+// Touch uses native horizontal momentum scrolling (touch-pan-x) so swipes never
+// freeze on diagonal thumb motion. Mouse/pen retains drag-scroll and hold-scrub.
 export function useReclaimGesture(row: RefObject<HTMLDivElement | null>, enabled: boolean) {
   const { beginHold, cancelHold, held, suppress, moved } = useCardHold();
   const sweep = useRef<Sweep | null>(null);
@@ -36,6 +37,7 @@ export function useReclaimGesture(row: RefObject<HTMLDivElement | null>, enabled
     ({ first, last, canceled, event, xy: [x], movement: [dx, dy] }) => {
       const rail = row.current;
       if (!rail?.childElementCount) return;
+      const touch = 'pointerType' in event && event.pointerType === 'touch';
       const bounds = rail.getBoundingClientRect();
       const pickAt = () => {
         const cards = rail.children;
@@ -49,20 +51,27 @@ export function useReclaimGesture(row: RefObject<HTMLDivElement | null>, enabled
         stageReclaim(Number(card.dataset.reclaimId));
       };
       if (first) {
-        sweep.current = { left: rail.scrollLeft, previous: read().panels[0]?.value };
-        beginHold(300, () => {
-          if (!sweep.current || !rail.isConnected) return false;
-          pickAt();
-          return true;
-        });
+        suppress.current = held.current = false;
+        sweep.current = { left: rail.scrollLeft, previous: read().panels[0]?.value, touch };
+        if (!touch) {
+          beginHold(300, () => {
+            if (!sweep.current || !rail.isConnected) return false;
+            pickAt();
+            return true;
+          });
+        }
       }
       const gesture = sweep.current;
       if (!gesture) return;
-      moved(dx, dy);
+      moved(dx, dy, gesture.touch ? 10 : 5);
       if (last || canceled) {
         cancelHold();
         gesture.scroll?.stop();
         sweep.current = null;
+        if (gesture.touch) {
+          if (canceled || event.type.includes('cancel')) suppress.current = false;
+          return;
+        }
         if (held.current && (canceled || event.type.includes('cancel')))
           stageReclaim(gesture.previous);
         else if (held.current)
@@ -71,6 +80,7 @@ export function useReclaimGesture(row: RefObject<HTMLDivElement | null>, enabled
             ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         return;
       }
+      if (gesture.touch) return;
       if (!held.current) {
         if (suppress.current) rail.scrollLeft = gesture.left - dx;
         return;

@@ -57,7 +57,7 @@
   },
   "tests/rtc.test.cjs": {
     "decision": "keep",
-    "hash": "a8d7f4052348d9ff81dea0a0d23568289eaff3ef202c4652e95c103f0c8a3190",
+    "hash": "c934c22dd81ebed4e85168c36a1093d1685d1106516f9b84eb9522d23ff46be2",
     "reason": "同一套 WebRTC 替身覆盖通话和清理流程，保留作为替换 SDP 实现的对照。浏览器配对另在 rooms.spec.ts。"
   },
   "tests/minigame-table.test.cjs": {

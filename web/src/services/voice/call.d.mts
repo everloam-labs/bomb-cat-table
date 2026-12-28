@@ -1,9 +1,11 @@
 import type { VoiceState } from '../../app/store';
 import type { Inbound, Outbound, Peer } from '../../game/types';
 interface Call {
-  join(): Promise<void>;
+  join(options?: { startMuted?: boolean }): Promise<void>;
   leave(): void;
+  setMuted(muted: boolean): void;
   toggleMute(): void;
+  reconnect(): void;
   setPeerMuted(seat: number, muted: boolean): void;
   reannounce(): void;
   sync(list: Peer[], seat?: number, revision?: number): void;

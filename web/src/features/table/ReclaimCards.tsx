@@ -64,7 +64,7 @@ export function ReclaimCards({ inline = false }: { inline?: boolean }) {
         'relative isolate flex h-[calc(var(--slot)*2.35)] items-center select-none',
         inline
           ? 'reclaim-fan pt-[calc(var(--slot)*.4)]'
-          : 'touch-pan-y scroll-px-2 justify-center-safe gap-2.5 overflow-x-auto overscroll-x-contain px-2 pt-[max(40px,var(--slot)*.4)] [--slot:min(28vw,18dvh,42cqh,126px)] flat:[--slot:min(24dvh,42cqh,98px)] [scrollbar-width:none]',
+          : 'touch-pan-x scroll-px-2 gap-2.5 overflow-x-auto overscroll-x-contain px-2 pt-[max(40px,var(--slot)*.4)] [-webkit-overflow-scrolling:touch] [--slot:min(28vw,18dvh,42cqh,126px)] flat:[--slot:min(24dvh,42cqh,98px)] [scrollbar-width:none]',
       )}
       style={{ '--count': count } as CSSProperties}
     >
@@ -86,6 +86,7 @@ export function ReclaimCards({ inline = false }: { inline?: boolean }) {
             className={clsx(
               'group relative min-w-0 rounded-lg focus-visible:outline-none',
               inline && !selected && !last ? 'flex-1' : 'w-(--slot) shrink-0',
+              !inline && 'first:ml-auto last:mr-auto',
               selected && 'z-10',
               selected && overlap && 'mx-[calc(var(--slot)*.1)] first:ml-0 last:mr-0',
             )}

@@ -25,6 +25,7 @@ test('a swipe browses, a hold scrubs both ways and only confirmation takes one c
   page,
 }) => {
   const { row, cards, ids, confirm } = await openDiscards(page);
+  await expect(row).toHaveCSS('touch-action', 'pan-x');
   const box = (await row.boundingBox())!;
   const y = box.y + box.height * 0.6;
   const center = box.x + box.width / 2;
